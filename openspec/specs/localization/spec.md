@@ -1,10 +1,10 @@
-# Spec Delta
+# localization Specification
 
 ## Purpose
 
 Lets every user read and use the simulator in English or Brazilian Portuguese, with numbers and dates formatted the way they expect, and keeps the two languages complete and in sync.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Language selector
 The header’s top-right controls SHALL include a language chip offering English and Português (Brasil). Choosing a language SHALL update all visible text and formatting immediately, keeping the current event, stage, page, viewing point, cards and open simulations.
@@ -25,7 +25,7 @@ On first visit the app SHALL use Portuguese when the browser’s preferred langu
 - **THEN** it opens in English
 
 ### Requirement: All user-facing text is translated
-Every user-facing text SHALL be available in both languages: page text, buttons, tooltips, screen-reader labels and placeholders, text built at runtime (headlines, notices, timeline, drawer, dialogs, model check, explanations), messages produced by data validation and card import, and stage labels from event data. Team names, numbers and source titles are not translated.
+Every user-facing text SHALL be available in both languages: page text, buttons, tooltips, screen-reader labels and placeholders, text built at runtime (headlines, notices, timeline, drawer, dialogs, model check, explanations), messages from the shipped-results check and card import, and stage labels from event data. Team names, numbers, source titles and developer errors for a malformed event file are not translated.
 
 #### Scenario: Runtime messages
 - **WHEN** an import fails because the cards belong to another event, with Portuguese selected
@@ -47,7 +47,7 @@ The Portuguese translation SHALL follow the vocabulary Brazilian CS players use:
 - **THEN** it refers to the user’s Pick’Em as “redondo”
 
 ### Requirement: Busted cards
-A card SHALL show a “Busted” badge (Portuguese: “Redondo esfolado”) once real results make its stage’s Pick’Em requirement impossible to meet, regardless of the model. Cards that can still pass do not show it.
+A card SHALL show a “Busted” badge (Portuguese: “Redondo esfolado”) in place of its headline chance once real results at the viewing point make it impossible to pass, regardless of the model: for a Swiss card, right picks plus still-open picks fall below its target (5 by default); for a playoff card, any of the three goals (2+ quarterfinals, 1+ semifinal, champion) is out of reach. Cards that can still pass do not show it.
 
 #### Scenario: Swiss card busted
 - **WHEN** real results leave a Swiss card with 2 right picks and 2 still open
