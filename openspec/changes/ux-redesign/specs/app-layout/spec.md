@@ -1,0 +1,57 @@
+# Spec Delta
+
+## Purpose
+
+Defines the page structure, what lives on each page, how pages are addressed, and the visual theme, so the app reads top-down as event → stage → moment → page.
+
+## ADDED Requirements
+
+### Requirement: Top-down structure
+The page SHALL be ordered: header (CS2 logo, app name, event, ranking chip, Model shortcut), stage switcher, stage timeline, page tabs, page content. Page tabs SHALL be below the stage switcher and timeline.
+
+#### Scenario: Reading order
+- **WHEN** the app opens
+- **THEN** the stage switcher and timeline appear above the page tabs, and switching pages does not move them
+
+### Requirement: Four pages per stage
+Each stage SHALL have the pages My picks (default), Bracket, Odds and Model lab.
+
+#### Scenario: Default page
+- **WHEN** the user opens a stage without a page in the URL
+- **THEN** My picks is shown
+
+### Requirement: Page contents
+My picks SHALL hold the cards, the team pool (build mode only), Add card, target and the collapsed ranking-dependence verdict with its chart. Bracket SHALL hold the bracket at the viewing point, favorites / sampled draw, what-if pins, the bracket results shortcut and the cards’ what-if scores. Odds SHALL hold finish (or round) odds, insights, the ranking-sensitivity chart and, for finished stages, the model check. Model lab SHALL hold the Upsets level, ranking trust (“Odds from”), bracket count and seed, team adjustments, ratings, head-to-head (slider, matchup check, matrix), raw scales and the ranking-bias explainer.
+
+#### Scenario: Settings in one place
+- **WHEN** the user wants to change the Upsets level
+- **THEN** it is on the Model lab page, reachable from the header’s Model shortcut
+
+#### Scenario: Ranking chip
+- **WHEN** the user clicks the header’s ranking chip
+- **THEN** a small menu changes the “Odds from” view used by every page
+
+### Requirement: URLs and old links
+The URL SHALL encode event, stage and page (`picks`, `bracket`, `odds`, `model`). Old page names SHALL map to the new ones: `scenario` → `bracket`, `lab` → `model`.
+
+#### Scenario: Old link
+- **WHEN** the user opens `#singapore-2026/stage-1/lab`
+- **THEN** Stage 1 opens on Model lab and the URL is rewritten to `#singapore-2026/stage-1/model`
+
+### Requirement: Short help
+Explanations SHALL appear as “?” tips next to the thing they explain, with at most one short sentence of visible text per section.
+
+#### Scenario: Help on demand
+- **WHEN** the user hovers or focuses a “?” tip
+- **THEN** the explanation appears and disappears when they leave
+
+### Requirement: Visual theme
+The app SHALL use the CS2 logo in the header, a heavily blurred and darkened background image with an orange and blue glow, and translucent “glass” panels (background blur, light edge) that keep text contrast at WCAG AA. Browsers without background-blur support SHALL get solid dark panels. All theme assets SHALL be embedded in the single-file bundle.
+
+#### Scenario: Offline bundle
+- **WHEN** the bundled file is opened with the network disabled
+- **THEN** the logo, background and team logos all display
+
+#### Scenario: No backdrop blur
+- **WHEN** the browser does not support backdrop blur
+- **THEN** panels are opaque dark surfaces and text stays readable

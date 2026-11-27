@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prototype · Pick’Em Simulator redesign</title>
+<!-- Static prototype for the ux-redesign OpenSpec change. Example data only (Stage 2 shown as live after round 2). -->
+<style>
+:root {
+  --bg: #06080d; --text: #eef2f8; --muted: #a4afc4; --dim: #6f7a90;
+  --glass: rgba(20, 26, 38, .52); --glass-strong: rgba(16, 21, 31, .72); --edge: rgba(255, 255, 255, .10); --edge-hi: rgba(255, 255, 255, .22);
+  --accent: #5b9bff; --accent-2: #9cc2ff; --orange: #ff9a3c; --good: #3fd39a; --bad: #ff6b81; --warn: #f5c04a;
+  --radius: 18px;
+}
+* { box-sizing: border-box; }
+body { margin: 0; font: 14px/1.45 Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--text); background: var(--bg); min-height: 100vh; }
+/* Heavily blurred, darkened backdrop + CS2 orange/blue glow */
+body::before { content: ""; position: fixed; inset: -60px; z-index: -2; background: url("../assets/brand/background.png") center / cover no-repeat; filter: blur(38px) saturate(1.25) brightness(.55); }
+body::after { content: ""; position: fixed; inset: 0; z-index: -1;
+  background: radial-gradient(900px 520px at 8% -10%, rgba(255, 140, 50, .28), transparent 60%),
+              radial-gradient(900px 600px at 100% 0%, rgba(70, 120, 255, .22), transparent 60%),
+              linear-gradient(180deg, rgba(6, 8, 13, .2), rgba(6, 8, 13, .75)); }
+/* Liquid glass: translucent fill, backdrop blur, bright top edge, inner glow */
+.glass { background: var(--glass); backdrop-filter: blur(22px) saturate(160%); -webkit-backdrop-filter: blur(22px) saturate(160%);
+  border: 1px solid var(--edge); border-radius: var(--radius);
+  box-shadow: inset 0 1px 0 var(--edge-hi), inset 0 0 0 1px rgba(255, 255, 255, .02), 0 20px 50px rgba(0, 0, 0, .35); }
+.wrap { max-width: 1400px; margin: 0 auto; padding: 0 22px; }
+
+/* Header */
+header.top { position: sticky; top: 0; z-index: 20; padding: 12px 0; }
+header.top .bar { display: flex; align-items: center; gap: 16px; padding: 10px 16px; }
+.brand { display: flex; align-items: center; gap: 14px; }
+.brand img.cs2 { height: 22px; width: auto; filter: brightness(0) invert(1) drop-shadow(0 2px 10px rgba(255, 150, 60, .45)); }
+.brand .sub { display: grid; line-height: 1.15; }
+.brand .sub b { font-size: .95rem; letter-spacing: .01em; }
+.brand .sub span { font-size: .74rem; color: var(--muted); }
+.spacer { flex: 1; }
+.chip-btn { display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px; border-radius: 999px; border: 1px solid var(--edge); background: rgba(255,255,255,.04); color: var(--text); font: inherit; font-size: .8rem; cursor: pointer; }
+.chip-btn:hover { border-color: var(--edge-hi); background: rgba(255,255,255,.08); }
+
+/* Stage + timeline */
+.stagezone { margin-top: 6px; padding: 14px 18px 16px; display: grid; gap: 14px; }
+.stages { display: flex; gap: 8px; }
+.stage { flex: 1; display: grid; gap: 2px; padding: 10px 14px; border-radius: 14px; border: 1px solid var(--edge); background: rgba(255,255,255,.03); color: var(--muted); cursor: pointer; text-align: left; font: inherit; }
+.stage b { color: var(--text); font-size: .95rem; }
+.stage small { font-size: .7rem; letter-spacing: .08em; text-transform: uppercase; font-weight: 700; }
+.stage.done small { color: var(--muted); } .stage.live small { color: var(--good); } .stage.soon small { color: var(--accent-2); }
+.stage.live small::before { content: "● "; }
+.stage[aria-current="true"] { border-color: rgba(91, 155, 255, .7); background: linear-gradient(180deg, rgba(91,155,255,.20), rgba(91,155,255,.06)); box-shadow: inset 0 1px 0 rgba(255,255,255,.18); }
+.timeline { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 18px; }
+.timeline .label { font-size: .72rem; color: var(--muted); text-transform: uppercase; letter-spacing: .09em; font-weight: 700; }
+.track { position: relative; display: grid; grid-template-columns: repeat(7, 1fr); align-items: center; }
+.track { --played: 33.3%; }
+.track::before { content: ""; position: absolute; left: 7.1%; right: 7.1%; top: 8px; height: 4px; border-radius: 4px;
+  background: linear-gradient(90deg, var(--orange), var(--good)) 0 0 / var(--played) 100% no-repeat, rgba(255,255,255,.08); }
+.pt { position: relative; z-index: 1; display: grid; justify-items: center; gap: 6px; background: none; border: 0; color: var(--muted); font: inherit; font-size: .78rem; cursor: pointer; }
+.pt i { width: 16px; height: 16px; margin-top: 2px; border-radius: 50%; background: #1b2232; border: 2px solid rgba(255,255,255,.25); }
+.pt.played i { background: var(--good); border-color: var(--good); }
+.pt.lock i { background: var(--orange); border-color: var(--orange); }
+.pt[aria-current="true"] { color: var(--text); font-weight: 700; }
+.pt[aria-current="true"] i { width: 20px; height: 20px; margin-top: 0; box-shadow: 0 0 0 5px rgba(91,155,255,.25), 0 0 18px rgba(91,155,255,.6); border-color: #fff; }
+.btn { display: inline-flex; align-items: center; gap: 8px; padding: 9px 14px; border-radius: 12px; border: 1px solid var(--edge); background: rgba(255,255,255,.06); color: var(--text); font: inherit; font-weight: 600; font-size: .82rem; cursor: pointer; }
+.btn:hover { border-color: var(--edge-hi); }
+.btn.primary { background: linear-gradient(180deg, #ffb062, #ff8a2a); border-color: transparent; color: #241303; box-shadow: 0 6px 20px rgba(255, 138, 42, .35), inset 0 1px 0 rgba(255,255,255,.5); }
+.btn.small { padding: 6px 10px; font-size: .76rem; border-radius: 10px; }
+.viewing { font-size: .78rem; color: var(--muted); }
+.viewing b { color: var(--text); }
+
+/* Page tabs */
+.tabs { display: flex; gap: 4px; padding: 5px; margin: 14px 0; width: max-content; border-radius: 14px; }
+.tab { padding: 8px 16px; border-radius: 10px; border: 0; background: none; color: var(--muted); font: inherit; font-weight: 600; cursor: pointer; }
+.tab[aria-selected="true"] { background: rgba(255,255,255,.12); color: var(--text); box-shadow: inset 0 1px 0 rgba(255,255,255,.18); }
+main section[hidden] { display: none; }
+
+/* Cards */
+.cards { display: grid; gap: 16px; }
+.card { padding: 18px 20px; display: grid; gap: 14px; }
+.card-head { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 20px; }
+.card-head h3 { margin: 0; font-size: 1rem; display: flex; align-items: center; gap: 8px; }
+.dot { width: 10px; height: 10px; border-radius: 50%; }
+.headline { display: flex; align-items: center; gap: 26px; }
+.big { display: grid; }
+.big b { font-size: 2rem; line-height: 1; letter-spacing: -.02em; }
+.big span { font-size: .74rem; color: var(--muted); }
+.trend { display: grid; gap: 2px; }
+.trend span { font-size: .68rem; color: var(--dim); }
+.progress { display: flex; gap: 12px; font-size: .84rem; }
+.progress b { font-size: 1.05rem; }
+.ok { color: var(--good); } .no { color: var(--bad); } .open { color: var(--muted); }
+.tracking-note { display: flex; align-items: center; gap: 10px; font-size: .76rem; color: var(--muted); }
+.lock-badge { padding: 3px 8px; border-radius: 999px; background: rgba(255, 154, 60, .14); color: var(--orange); font-weight: 700; font-size: .7rem; letter-spacing: .04em; }
+.zones { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; }
+.zone { padding: 10px; border-radius: 14px; border: 1px solid var(--edge); background: rgba(255,255,255,.03); }
+.zone h4 { margin: 0 0 8px; font-size: .7rem; letter-spacing: .09em; text-transform: uppercase; }
+.zone.z0 h4 { color: var(--good); } .zone.z1 h4 { color: var(--accent-2); } .zone.z2 h4 { color: var(--bad); }
+.row { display: flex; gap: 8px; flex-wrap: wrap; }
+.pick { position: relative; width: 78px; height: 84px; display: grid; justify-items: center; align-content: center; gap: 3px; border-radius: 12px; border: 1px solid var(--edge); background: rgba(255,255,255,.05); }
+.pick img { width: 36px; height: 36px; object-fit: contain; }
+.pick span { font-size: .8rem; font-weight: 700; }
+.pick.right { border-color: rgba(63, 211, 154, .7); background: linear-gradient(180deg, rgba(63,211,154,.22), rgba(63,211,154,.06)); }
+.pick.wrong { opacity: .45; filter: grayscale(.7); }
+.pick .mk { position: absolute; top: 5px; left: 5px; width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center; font-size: .62rem; font-weight: 900; }
+.pick.right .mk { background: var(--good); color: #06281a; } .pick.wrong .mk { background: var(--bad); color: #2b0a10; }
+details.depends { padding: 12px 16px; border-radius: 14px; border: 1px solid var(--edge); background: rgba(255,255,255,.03); }
+details.depends summary { cursor: pointer; font-weight: 600; }
+details.depends summary span { color: var(--muted); font-weight: 400; margin-left: 8px; }
+
+/* Results drawer */
+.drawer { position: fixed; top: 0; right: 0; bottom: 0; width: 420px; z-index: 40; padding: 22px; display: grid; align-content: start; gap: 12px; transform: translateX(110%); transition: transform .25s ease; border-radius: 22px 0 0 22px; background: var(--glass-strong); }
+.drawer.open { transform: none; }
+.drawer h2 { margin: 0; font-size: 1.1rem; }
+.mrow { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; }
+.mrow button { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 12px; border: 1px solid var(--edge); background: rgba(255,255,255,.05); color: var(--text); font: inherit; cursor: pointer; }
+.mrow button img { width: 24px; height: 24px; object-fit: contain; }
+.mrow button.win { border-color: var(--good); background: rgba(63,211,154,.18); }
+.mrow small { color: var(--dim); font-size: .7rem; }
+.placeholder { padding: 40px; text-align: center; color: var(--muted); }
+.placeholder b { color: var(--text); display: block; font-size: 1.05rem; margin-bottom: 6px; }
+</style>
+</head>
+<body>
+
+<header class="top"><div class="wrap"><div class="bar glass">
+  <div class="brand"><img class="cs2" src="../assets/brand/cs2-logo.svg" alt="Counter-Strike 2"><div class="sub"><b>Pick’Em Simulator</b><span>PGL Major Singapore 2026</span></div></div>
+  <div class="spacer"></div>
+  <button class="chip-btn" title="Which ranking the odds trust">Ranking: Blend of all</button>
+  <button class="chip-btn">⚙ Model</button>
+</div></div></header>
+
+<div class="wrap">
+  <div class="stagezone glass">
+    <div class="stages">
+      <button class="stage done"><b>Stage 1</b><small>Finished</small></button>
+      <button class="stage live" aria-current="true"><b>Stage 2</b><small>Live · round 3</small></button>
+      <button class="stage soon"><b>Stage 3</b><small>Dec 2</small></button>
+      <button class="stage soon"><b>Playoffs</b><small>Dec 10</small></button>
+    </div>
+    <div class="timeline">
+      <span class="label">Stage 2</span>
+      <div class="track" id="track">
+                <button class="pt lock" data-p="0"><i></i>Picks lock</button>
+        <button class="pt played" data-p="1"><i></i>After R1</button>
+        <button class="pt played" data-p="2" aria-current="true"><i></i>After R2</button>
+        <button class="pt" data-p="3"><i></i>After R3</button>
+        <button class="pt" data-p="4"><i></i>After R4</button>
+        <button class="pt" data-p="5"><i></i>After R5</button>
+        <button class="pt" data-p="6"><i></i>Final</button>
+      </div>
+      <button class="btn primary" id="enter">+ Enter round 3 results</button>
+    </div>
+    <div class="viewing">Viewing <b id="viewing">after round 2</b> · 16 of 33 matches played · later rounds are simulated</div>
+  </div>
+
+  <nav class="tabs glass" role="tablist">
+    <button class="tab" data-tab="picks" aria-selected="true">My picks</button>
+    <button class="tab" data-tab="bracket" aria-selected="false">Bracket</button>
+    <button class="tab" data-tab="odds" aria-selected="false">Odds</button>
+    <button class="tab" data-tab="lab" aria-selected="false">Model lab</button>
+  </nav>
+
+  <main>
+    <section data-page="picks" class="cards" id="cards"></section>
+    <section data-page="bracket" hidden><div class="glass placeholder"><b>Bracket at the viewing point</b>Real results up to the selected round, the rest simulated. Favorites win / sampled draw, what-if pins, and each card’s what-if score.</div></section>
+    <section data-page="odds" hidden><div class="glass placeholder"><b>Odds at the viewing point</b>Finish probabilities, most likely 3–0 / 0–3, whose fate depends on the ranking, and the model check once the stage is finished.</div></section>
+    <section data-page="lab" hidden><div class="glass placeholder"><b>Model lab</b>Upsets level, ranking weights, team adjustments, head-to-head matrix, matchup check, raw scales and the ranking-bias explainer.</div></section>
+  </main>
+</div>
+
+<aside class="drawer glass" id="drawer" aria-label="Enter results">
+  <div style="display:flex;justify-content:space-between;align-items:center"><h2>Round 3 results</h2><button class="btn small" id="close">Done</button></div>
+  <p style="margin:0;color:var(--muted);font-size:.82rem">Click the winner of each match. Simulations and your cards update right away.</p>
+  <div id="matches" style="display:grid;gap:8px"></div>
+</aside>
+
+<script>
+const T = { fut: "FUT", nemiga: "Nemiga", g2: "G2", "1win": "1win", navi: "NAVI", astralis: "Astralis", "the-mongolz": "The MongolZ", mibr: "MIBR",
+  flyquest: "FlyQuest", nip: "NIP", liquid: "Liquid", "eternal-fire": "Eternal Fire", parivision: "PARIVISION", imperial: "Imperial", "lynn-vision": "Lynn Vision", "100-thieves": "100 Thieves" };
+const logo = (k) => `../assets/logos/${k}.png`;
+// Example picks with example statuses after round 2.
+const cards = [
+  { name: "Card A", color: "#5b9bff", chance: [53, 58, 62], right: 0, wrong: 1,
+    z0: [["the-mongolz", "open", 42], ["fut", "wrong"]], z1: [["navi", "open", 71], ["nemiga", "open", 64], ["g2", "open", 48], ["parivision", "open", 66], ["1win", "open", 39], ["liquid", "open", 35]],
+    z2: [["lynn-vision", "open", 58], ["imperial", "open", 44]] },
+  { name: "Card B", color: "#ff9a3c", chance: [54, 49, 41], right: 0, wrong: 2,
+    z0: [["the-mongolz", "open", 42], ["navi", "wrong"]], z1: [["fut", "open", 47], ["nemiga", "open", 64], ["g2", "open", 48], ["parivision", "open", 66], ["1win", "open", 39], ["liquid", "open", 35]],
+    z2: [["lynn-vision", "wrong"], ["imperial", "open", 44]] },
+];
+const spark = (vals, color) => {
+  const w = 120, h = 34, max = Math.max(...vals) + 5, min = Math.min(...vals) - 5;
+  const pts = vals.map((v, i) => `${(i / (vals.length - 1)) * w},${h - ((v - min) / (max - min)) * h}`).join(" ");
+  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linejoin="round"/>${vals.map((v, i) => `<circle cx="${(i / (vals.length - 1)) * w}" cy="${h - ((v - min) / (max - min)) * h}" r="3" fill="${color}"/>`).join("")}</svg>`;
+};
+const pick = ([k, st, p]) => `<div class="pick ${st === "wrong" ? "wrong" : st === "right" ? "right" : ""}" title="${T[k]}">${st !== "open" ? `<span class="mk">${st === "right" ? "✓" : "✗"}</span>` : ""}<img src="${logo(k)}" alt=""><span class="${st === "open" ? "" : "no"}">${st === "open" ? p + "%" : "out"}</span></div>`;
+document.getElementById("cards").innerHTML = cards.map((c) => `<article class="card glass">
+  <div class="card-head">
+    <h3><i class="dot" style="background:${c.color}"></i>${c.name}</h3>
+    <div class="headline">
+      <div class="big"><b>${c.chance.at(-1)}%</b><span>chance of 5+ right, after round 2</span></div>
+      <div class="trend">${spark(c.chance, c.color)}<span>picks lock → R1 → R2</span></div>
+      <div class="progress"><span class="ok"><b>${c.right}</b> right</span><span class="no"><b>${c.wrong}</b> wrong</span><span class="open"><b>${10 - c.right - c.wrong}</b> open</span></div>
+    </div>
+    <div class="tracking-note"><span class="lock-badge">🔒 LOCKED NOV 28</span><button class="btn small">Edit picks</button></div>
+  </div>
+  <div class="zones">
+    <div class="zone z0"><h4>3–0</h4><div class="row">${c.z0.map(pick).join("")}</div></div>
+    <div class="zone z1"><h4>Advance · 3–1 / 3–2</h4><div class="row">${c.z1.map(pick).join("")}</div></div>
+    <div class="zone z2"><h4>0–3</h4><div class="row">${c.z2.map(pick).join("")}</div></div>
+  </div>
+</article>`).join("") + `<details class="depends glass"><summary>Does my card depend on which ranking you trust?<span>Card A leads at every VRS weight</span></summary><p style="color:var(--muted)">(the cards-across-weights chart goes here)</p></details>`;
+
+const r3 = [["nemiga", "fut"], ["navi", "g2"], ["the-mongolz", "liquid"], ["parivision", "1win"], ["nip", "astralis"], ["flyquest", "imperial"], ["eternal-fire", "mibr"], ["lynn-vision", "100-thieves"]];
+document.getElementById("matches").innerHTML = r3.map(([a, b], i) => `<div class="mrow">
+  <button data-m="${i}"><img src="${logo(a)}" alt="">${T[a]}</button><small>${i < 2 ? "2–0 · BO3" : i < 6 ? "1–1 · BO1" : "0–2 · BO3"}</small><button data-m="${i}"><img src="${logo(b)}" alt="">${T[b]}</button></div>`).join("");
+document.getElementById("matches").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; b.parentElement.querySelectorAll("button").forEach((x) => x.classList.toggle("win", x === b)); });
+document.getElementById("enter").onclick = () => document.getElementById("drawer").classList.add("open");
+document.getElementById("close").onclick = () => document.getElementById("drawer").classList.remove("open");
+document.querySelectorAll(".tab").forEach((t) => t.onclick = () => {
+  document.querySelectorAll(".tab").forEach((x) => x.setAttribute("aria-selected", String(x === t)));
+  document.querySelectorAll("main section").forEach((s) => (s.hidden = s.dataset.page !== t.dataset.tab));
+});
+document.getElementById("track").addEventListener("click", (e) => {
+  const p = e.target.closest(".pt"); if (!p) return;
+  document.querySelectorAll(".pt").forEach((x) => x.setAttribute("aria-current", String(x === p)));
+  document.getElementById("viewing").textContent = p.textContent.trim().toLowerCase();
+});
+</script>
+
+</body>
+</html>

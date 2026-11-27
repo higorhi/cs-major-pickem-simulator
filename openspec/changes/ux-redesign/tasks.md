@@ -1,0 +1,37 @@
+# Tasks
+
+## 1. Theme and shell
+
+- [ ] 1.1 Add the glass theme (tokens, blurred fixed backdrop with orange/blue glow, glass panels, `@supports` fallback) and the CS2 logo header; verify with a Playwright screenshot against the prototype and a contrast check of body text on panels (WCAG AA)
+- [ ] 1.2 Embed `assets/brand/*` in the bundle like team logos; verify the bundled file shows logo and background with the network disabled
+
+## 2. Layout and pages
+
+- [ ] 2.1 Restructure the page: header, stage switcher, timeline area, page tabs, then four sections (My picks, Bracket, Odds, Model lab), re-parenting existing panels by id; verify with a Playwright pass that every panel renders on its page with no console errors
+- [ ] 2.2 Routing for `picks`, `bracket`, `odds`, `model` with My picks as default and old `scenario` / `lab` links rewritten; verify with a Playwright test opening each URL form
+- [ ] 2.3 Replace long help paragraphs with “?” tips and move the ranking chart into a collapsed “Does my card depend on which ranking you trust?” section with its one-line verdict; verify visually and that the chart still updates
+- [ ] 2.4 Move “Odds from” into a header ranking chip (menu) and keep it in Model lab; verify both stay in sync
+
+## 3. Stage timeline
+
+- [ ] 3.1 Build the timeline component (points per stage type, reached points from real results, viewing point = replay state, unreached points disabled with explanation, matches-played summary); remove the Replay buttons from the bracket toolbar; verify on Stage 1 (finished) that clicking After R4 updates My picks, Bracket and Odds, and on a live stage that future points are disabled
+
+## 4. Results entry
+
+- [ ] 4.1 Add the results drawer (`js/app/results.js`): open-round match list with series length, winner buttons, earlier rounds collapsible for corrections, shipped results read-only, cascade notice; verify by recording a full round in the browser and seeing the timeline advance and the button change to the next round
+- [ ] 4.2 Keep the bracket’s “record real results” shortcut on the Bracket page in sync with the drawer and timeline; verify both directions in the browser
+
+## 5. Picks lock, build and tracking
+
+- [ ] 5.1 Derive lock state and mode (build / tracking / edit after lock); show the Locked badge and the edit note; verify with tests for the lock rule and in the browser on upcoming, live and finished stages
+- [ ] 5.2 Add the lock simulation run (no results, 20k per weight, cached) and use it for build mode, the team pool at Picks lock and Maximize (Swiss and playoffs); verify with a test that Maximize returns the same card at every viewing point and that a finished stage at Picks lock shows no 100% / 0% pool values
+- [ ] 5.3 Rebuild cards as tickets in tracking mode (headline chance at the viewing point, right / wrong / open counts, pick status with live chances, builder and pool hidden) for Swiss and playoff cards; move the what-if score to the Bracket page; verify with screenshots on Stage 1 at After R2 and After R4
+
+## 6. Chance over time
+
+- [ ] 6.1 Add the trend scheduler (one run per reached point at 20k per weight, queued after the viewing run, cancelled on result or settings changes, cached by settings and results prefix); verify with tests for cache keys and cancellation
+- [ ] 6.2 Draw each card’s trend line with pending points, the viewing point highlighted and hover values; verify on Stage 1 that the trend has six points and matches the headline chance at each viewing point
+
+## 7. Integration
+
+- [ ] 7.1 Playwright journey tests: (a) build and maximize picks before a stage, (b) enter a round of results and read the updated card, (c) on a finished stage, see the card’s chance after round 4 in one click; record clicks and scroll needed; run `npm test`, bundle, open the bundle offline, update the README and screenshots

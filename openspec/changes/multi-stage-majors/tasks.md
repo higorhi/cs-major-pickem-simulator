@@ -57,6 +57,5 @@
 
 ## 9. Integration
 
-- [ ] 9.0 Fix the navigation hierarchy so stage reads as the parent of the Scenario / Simulations & Model pages (today the page tabs sit in the header above the stage switcher); agree the layout with the user first, then verify in the browser that the order event → stage → page is visually clear
 
 - [ ] 9.1 Run `npm test`, a Playwright pass over every stage and page (no console errors), `npm run bundle`, and open the bundled file from disk to confirm all stages work offline; update the README feature list

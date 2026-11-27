@@ -1,0 +1,64 @@
+# Spec Delta
+
+## Purpose
+
+Makes Pick’Em cards behave like the game: built before a stage locks with only the information available then, and afterwards tracked as results come in, with the chance of success over time.
+
+## ADDED Requirements
+
+### Requirement: Picks lock
+A stage’s picks SHALL count as locked once the stage has any real result or its start date has passed. Before the lock, viewing is always at “Picks lock”.
+
+#### Scenario: Upcoming stage
+- **WHEN** a stage has no results and has not started
+- **THEN** its cards are in build mode with the drag-and-drop builder and team pool
+
+#### Scenario: Locked stage
+- **WHEN** a stage has real results
+- **THEN** its cards open in tracking mode with a “Locked” badge showing the stage start date
+
+### Requirement: Build mode uses start-of-stage odds
+In build mode, and whenever the viewing point is “Picks lock”, the team pool, card stats and Maximize SHALL use simulations without any real result of the stage.
+
+#### Scenario: Building on a finished stage
+- **WHEN** the user views a finished stage at “Picks lock”
+- **THEN** the pool shows pre-stage chances (no 100% / 0% certainties) and Maximize picks the best card from pre-stage odds
+
+### Requirement: Maximize never uses results
+Maximize SHALL always choose cards from start-of-stage simulations, at any viewing point, and say so (“uses the odds at picks lock”).
+
+#### Scenario: Maximize after round 4
+- **WHEN** the user clicks Maximize while viewing “After R4”
+- **THEN** the card chosen is the same one Maximize gives at “Picks lock”, and the button’s tip says it uses the odds at picks lock
+
+### Requirement: Tracking view
+After the lock, each card SHALL show as a ticket: its picks with status (right, wrong, open; open picks show their current chance), a headline chance of reaching the target at the viewing point, and counts of right, wrong and open picks. The builder and team pool are hidden.
+
+#### Scenario: Ticket after round 2
+- **WHEN** viewing “After R2” with a card whose 3–0 pick lost a match
+- **THEN** that pick shows as wrong, the other picks show their chance, and the headline gives the card’s chance of 5+ right after round 2
+
+### Requirement: Editing after the lock
+In tracking mode an “Edit picks” action SHALL reopen the builder for that stage, with a note that in the game picks are locked at the stage start, and a way back to tracking.
+
+#### Scenario: Edit after lock
+- **WHEN** the user clicks “Edit picks” on a locked stage
+- **THEN** the builder opens with the note, and the card stats keep using the viewing point
+
+### Requirement: Chance over time
+Each complete card SHALL show a trend of its headline chance at every reached timeline point, from Picks lock to the latest reached point, with the viewing point highlighted. Points fill in as their simulations finish; until then they show as pending.
+
+#### Scenario: Trend after three rounds
+- **WHEN** rounds 1–3 are complete
+- **THEN** the card’s trend has four values (lock, R1, R2, R3) and hovering a value shows the chance at that point
+
+#### Scenario: Results change
+- **WHEN** a real result is added or changed
+- **THEN** the affected trend points recompute in the background without blocking the page
+
+### Requirement: Ticket headline and what-if score are separate
+The card’s ticket SHALL show only the forecast and real progress; the score of the what-if bracket SHALL appear on the Bracket page.
+
+#### Scenario: What-if draw
+- **WHEN** the user rolls a sampled draw on the Bracket page
+- **THEN** each card’s what-if score appears there, and the ticket on My picks is unchanged

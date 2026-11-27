@@ -90,7 +90,7 @@ Per real match and weight, the model’s probability of the actual winner is com
 
 ## Open Questions
 
-- Navigation hierarchy (user feedback after groups 1–6): the page tabs live in the header while the stage switcher sits below them, which suggests stages belong to pages. The layout should show event → stage → page; to be agreed in the UX pass (task 9.0).
+- Navigation hierarchy (user feedback after groups 1–6): moved to the separate `ux-redesign` change.
 
 
 - Stage 3 series rule for Singapore (all Bo3 vs deciders only): confirm from PGL’s announcement before Stage 3 data entry.
