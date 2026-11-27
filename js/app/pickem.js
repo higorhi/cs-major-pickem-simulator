@@ -3,7 +3,7 @@
   "use strict";
 
   const App = window.App;
-  const { S, N, $, esc, pct, SWEEP, CARD_COLORS, state, scoresHTML, teamLogo, save, viewData, weightLabel, setView } = App;
+  const { S, N, $, esc, pct, SWEEP, CARD_COLORS, state, scoresHTML, teamLogo, save, viewData, weightLabel, setView, activeResults } = App;
   // ------------------------------------------------------------ Pick'Em builder (drag & drop)
 
   const ZONES = [
@@ -73,7 +73,7 @@
 
     // Cards
     const total = state.cards.length;
-    const rec = state.results.size ? App.realRecords() : null;
+    const rec = activeResults().size ? App.realRecords() : null;
     $("addCard").disabled = total >= 4;
     $("cards").classList.toggle("has-sel", !!selected);
     $("cards").innerHTML = state.cards.map((card, c) => {
@@ -133,7 +133,7 @@
     const card = state.cards[c], data = viewData(), all = state.many.data;
     const placed = card.slots.flat().filter((t) => t >= 0).length;
     let scen = `<div class="bigstat scen"><b class="num scen-score" data-card="${c}">${scenarioScore(card)}</b><span>this scenario</span></div>`;
-    if (state.results.size) {
+    if (activeResults().size) {
       const { wins, losses } = App.realRecords();
       const prog = S.cardProgress(card.slots, wins, losses);
       const reached = prog.correct >= state.target;

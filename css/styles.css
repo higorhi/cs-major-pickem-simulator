@@ -510,3 +510,6 @@ body.stage-unset #pickemPanel, body.stage-unset main > .tab, body.stage-unset .t
 #adjustTable tr.has-override .override-cell input { border-color: var(--accent); }
 #adjustTable th:first-child, #adjustTable td:first-child { text-align: left; }
 #adjustTable td:first-child .team { justify-content: flex-start; }
+.seg.replay { align-items: center; }
+.seg.replay .replay-label { padding: 0 10px; font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.seg.replay[hidden] { display: none; }

@@ -39,6 +39,7 @@
     eventAdjusts: {},     // manual Elo per team key for the whole event
     overrides: {},        // per-stage manual Elo overrides by team key
     shippedResults: new Map(),
+    replay: null,         // null = latest; otherwise the last round whose real results are shown
   };
 
   // ------------------------------------------------------------ shared helpers
@@ -74,6 +75,9 @@
 
   /** Real results the user entered (shipped ones live in the event file). */
   const ownResults = () => new Map([...state.results].filter(([key]) => !state.shippedResults.has(key)));
+  /** Real results in effect: all of them, or only rounds up to the replay point. */
+  const activeResults = () => (state.replay == null ? state.results
+    : new Map([...state.results].filter(([key]) => Number(key.split(":")[0]) <= state.replay)));
 
   function save() {
     if (!state.stage || !state.stage.teams) return;
@@ -147,6 +151,7 @@
     state.many.data = null;
     state.many.pendingKey = null;
     state.matchup = { a: 0, b: 1 };
+    state.replay = null;
 
     const shipped = S.checkShippedResults(view);
     const { merged, replaced } = S.mergeResults(shipped.kept, S.resultsFromKeys(saved.results, view.keys));
@@ -219,7 +224,7 @@
 
   /** Everything a simulation run depends on. The VRS weight is not part of it: runs always cover every SWEEP weight. */
   const sweepKey = () => JSON.stringify([state.event.id, state.stage.id, state.settings.vrsScale, state.settings.hltvScaleMode,
-    state.settings.hltvScaleManual, state.adjusts, state.many.count, state.many.seed, [...state.results].sort()]);
+    state.settings.hltvScaleManual, state.adjusts, state.many.count, state.many.seed, [...activeResults()].sort()]);
 
   function requestMany(delay) {
     const key = sweepKey();
@@ -251,7 +256,7 @@
     const token = ++m.token;
     const { count, seed } = m, key = m.pendingKey;
     const probs = SWEEP.map((w) => S.buildModel(state.teams, { ...state.settings, vrsWeight: w }, state.adjusts).prob);
-    const play = { fixed: new Map(state.results), series: App.seriesRule() };
+    const play = { fixed: new Map(activeResults()), series: App.seriesRule() };
     const runs = SWEEP.map(() => new Uint8Array(count * N));
     const total = count * SWEEP.length;
     const started = performance.now();
@@ -337,6 +342,6 @@
     if (events.length > 1) select.value = state.event.id;
   }
 
-  Object.assign(App, { S, N, DEFAULT_SEED, $, esc, pct, signed, events, SWEEP, MAX_PER_WEIGHT, CARD_COLORS, state, scoresHTML, teamChip, teamLogo, store, save, computeAdjusts, ownResults, defaultCards, defaultStageId, stageStatusOf, loadStage, renderStageBar, writeRoute, openRoute, showPage, simulatable, recompute, sweepKey, requestMany, viewData, weightLabel, viewLabel, setView, runMany, applyViewMode, bindViewMode, bindTabs, boot });
+  Object.assign(App, { S, N, DEFAULT_SEED, $, esc, pct, signed, events, SWEEP, MAX_PER_WEIGHT, CARD_COLORS, state, scoresHTML, teamChip, teamLogo, store, save, computeAdjusts, ownResults, activeResults, defaultCards, defaultStageId, stageStatusOf, loadStage, renderStageBar, writeRoute, openRoute, showPage, simulatable, recompute, sweepKey, requestMany, viewData, weightLabel, viewLabel, setView, runMany, applyViewMode, bindViewMode, bindTabs, boot });
   document.addEventListener("DOMContentLoaded", boot);
 })();

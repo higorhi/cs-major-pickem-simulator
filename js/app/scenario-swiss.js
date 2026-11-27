@@ -3,7 +3,7 @@
   "use strict";
 
   const App = window.App;
-  const { S, N, $, esc, pct, state, scoresHTML, teamChip, save, requestMany } = App;
+  const { S, N, $, esc, pct, state, scoresHTML, teamChip, save, requestMany, activeResults } = App;
   // ------------------------------------------------------------ real results
 
   const seriesRule = () => state.stage.series;
@@ -19,7 +19,7 @@
   /** Real W-L per team from the settled real results. */
   function realRecords() {
     const wins = new Array(N).fill(0), losses = new Array(N).fill(0);
-    for (const [key, winner] of state.results) {
+    for (const [key, winner] of activeResults()) {
       const [, a, b] = key.split(":").map(Number);
       wins[winner]++; losses[winner === a ? b : a]++;
     }
@@ -57,10 +57,11 @@
     const s = state.single;
     let res;
     for (let guard = 0; guard < 10; guard++) {
-      res = S.runScenario(state.model.prob, { seed: s.seed, forced: s.forced, fixed: state.results, series: seriesRule(), mode: s.mode });
+      const fixed = activeResults();
+      res = S.runScenario(state.model.prob, { seed: s.seed, forced: s.forced, fixed, series: seriesRule(), mode: s.mode });
       const active = new Set(res.trace.map((m) => m.key));
       let pruned = false;
-      for (const key of [...s.forced.keys()]) if (!active.has(key) || state.results.has(key)) { s.forced.delete(key); pruned = true; }
+      for (const key of [...s.forced.keys()]) if (!active.has(key) || fixed.has(key)) { s.forced.delete(key); pruned = true; }
       if (!pruned) break;
     }
     s.result = res;
@@ -131,7 +132,15 @@
     $("resultsNote").textContent = [progress, realMode ? `Click a team in round ${Math.min(s.openRound, 5)} or earlier to mark the real winner.` : "", s.notice].filter(Boolean).join(" ");
     $("dataWarnings").hidden = !state.dataWarnings.length;
     $("dataWarnings").innerHTML = state.dataWarnings.map((w) => `<div>⚠ ${esc(w)}</div>`).join("");
-    $("clearReal").hidden = !n;
+    $("clearReal").hidden = !App.ownResults().size;
+    // Replay: before round 1 … after the last complete round, then latest.
+    const lastComplete = Math.min(5, s.openRound - 1);
+    const points = n ? [...Array(lastComplete).keys()] : [];
+    $("replay").hidden = !points.length;
+    $("replay").innerHTML = points.length ? `<span class="replay-label">Replay</span>` + points.map((r) =>
+      `<button data-replay="${r}" aria-pressed="${state.replay === r}" title="${r ? `Show the stage after round ${r}; later rounds are simulated` : "Show the stage before any result; everything is simulated"}">${r ? "After R" + r : "Start"}</button>`).join("") +
+      `<button data-replay="latest" aria-pressed="${state.replay == null}" title="All real results">Latest</button>` : "";
+    $("bracket").classList.toggle("replaying", state.replay != null);
     document.querySelectorAll(".scen-score").forEach((el) => { el.textContent = App.scenarioScore(state.cards[+el.dataset.card]); });
   }
 
@@ -213,10 +222,11 @@
       const btn = e.target.closest("button[data-key]"); if (!btn) return;
       const { key, team } = btn.dataset, f = state.single.forced;
       if (state.single.entry === "real") {
+        if (state.replay != null) { state.single.notice = "Return the replay to “Latest” to change real results."; renderScenario(); return; }
         if (+btn.dataset.round > state.single.openRound) return;
         setRealResult(key, +team);
       } else {
-        if (state.results.has(key)) return;
+        if (activeResults().has(key)) return;
         if (f.get(key) === +team) f.delete(key); else f.set(key, +team);
         state.single.notice = "";
         renderScenario();
@@ -229,13 +239,20 @@
     $("clearPins").addEventListener("click", () => { state.single.forced.clear(); renderScenario(); });
     $("modeRandom").addEventListener("click", () => { if (state.single.mode !== "random") roll(); });
     $("modeChalk").addEventListener("click", () => { state.single.mode = "chalk"; renderScenario(); });
+    $("replay").addEventListener("click", (e) => {
+      const btn = e.target.closest("button[data-replay]"); if (!btn) return;
+      state.replay = btn.dataset.replay === "latest" ? null : +btn.dataset.replay;
+      state.single.notice = "";
+      renderScenario(); App.renderPickem(); requestMany(0);
+    });
     $("entryMode").addEventListener("click", (e) => {
       const btn = e.target.closest("button[data-entry]"); if (!btn) return;
       state.single.entry = btn.dataset.entry; state.single.notice = ""; renderScenario();
     });
     $("clearReal").addEventListener("click", () => {
-      if (!confirm(`Remove all ${state.results.size} real results for this stage?`)) return;
-      state.results.clear(); state.single.notice = ""; save(); renderScenario(); App.renderPickem(); requestMany(0);
+      const own = App.ownResults().size;
+      if (!confirm(`Remove the ${own} real ${own === 1 ? "result" : "results"} you entered for this stage?`)) return;
+      state.results = new Map(state.shippedResults); state.single.notice = ""; save(); renderScenario(); App.renderPickem(); requestMany(0);
     });
   }
 
