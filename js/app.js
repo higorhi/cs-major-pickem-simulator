@@ -119,6 +119,7 @@
 
   function recompute(immediate = false) {
     state.model = S.buildModel(state.teams, state.settings, state.adjusts);
+    updateModelLabels();
     updateRatings();
     renderMatchup();
     renderMatrix();
@@ -131,7 +132,7 @@
   function syncControls() {
     const s = state.settings;
     $("weight").value = $("scenarioWeight").value = Math.round(s.vrsWeight * 100);
-    $("vrsScale").value = s.vrsScale;
+    $("vrsScale").value = $("upsets").value = s.vrsScale;
     $("hltvManual").value = s.hltvScaleManual;
     $("gValue").textContent = S.GLICKO_G.toFixed(3);
     $("count").value = state.many.count;
@@ -148,6 +149,16 @@
     document.querySelectorAll("#hltvMode button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === s.hltvScaleMode)));
     $("hltvManual").disabled = s.hltvScaleMode !== "manual";
     document.querySelectorAll("#countPresets button").forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.count === state.many.count)));
+    const gap100 = S.logistic(100 * Math.LN10 * S.GLICKO_G / s.vrsScale);
+    $("upsetsReadout").textContent = s.vrsScale === 400 ? "Valve’s calibration" : s.vrsScale < 400 ? "Fewer upsets than Valve" : "More upsets than Valve";
+    let fav = 0;
+    SWEEP.forEach((w) => {
+      const prob = S.buildModel(state.teams, { ...s, vrsWeight: w }, state.adjusts).prob;
+      for (let i = 0; i < N / 2; i++) fav += Math.max(prob[i][i + N / 2], prob[i + N / 2][i]);
+    });
+    fav /= SWEEP.length * N / 2;
+    $("upsetsExample").innerHTML = `A 100-point VRS gap gives the favorite <b>${pct(gap100, 0)}</b>. The average round-1 favorite wins <b>${pct(fav, 0)}</b> of Bo1s. ` +
+      `Valve’s default (marked) was fitted on all matches, including lopsided tier-2 games; Major fields are closer, so a bit toward Chaos is reasonable.`;
     const auto = S.calibrateHltvScale(state.teams, s);
     const r = S.vrsHltvCorrelation(state.teams);
     $("hltvNote").textContent = s.hltvScaleMode === "auto"
@@ -163,9 +174,10 @@
       const b = e.target.closest("button"); if (!b) return;
       state.settings.vrsWeight = +b.dataset.w / 100; syncControls(); recompute();
     });
+    $("upsets").addEventListener("input", (e) => { state.settings.vrsScale = +e.target.value; syncControls(); recompute(); });
     $("vrsScale").addEventListener("change", (e) => {
       const v = +e.target.value;
-      if (v >= 100 && v <= 1500) { state.settings.vrsScale = v; updateModelLabels(); recompute(); } else e.target.value = state.settings.vrsScale;
+      if (v >= 100 && v <= 1500) { state.settings.vrsScale = v; syncControls(); recompute(); } else e.target.value = state.settings.vrsScale;
     });
     $("hltvMode").addEventListener("click", (e) => {
       const b = e.target.closest("button"); if (!b) return;
@@ -284,7 +296,7 @@
         <li><span class="chip ok">Verified</span>Format rules match Valve’s Major supplemental rulebook: 3 wins / 3 losses, Bo3 for elimination and advancement, round-1 pairings, priority table, Buchholz and seed tie-breaks. Automated tests confirm no rematches, round sizes of 8-8-8-6-3 and finish counts of 2/3/3/3/3/2 in every simulated bracket.</li>
         <li><span class="chip fix">Fixed</span>The earlier version converted VRS with a divisor of 560, which understated VRS gaps by ~27% (a 400-point gap gave ~84% instead of Valve’s ~90%). Combined with the HLTV term, a “50% VRS” setting behaved more like 45% VRS / 55% HLTV. VRS now uses Valve’s Glicko formula and the HLTV scale is calibrated to match.</li>
         <li><span class="chip fix">Fixed</span>Finishes are now tracked in full (3–0, 3–1, 3–2, 2–3, 1–3, 0–3) and the random generator is a proper seeded PRNG; single-bracket results are stable when you pin another match.</li>
-        <li><span class="chip assume">Assumption</span>A VRS/HLTV win chance applies to one map and to Bo1 matches alike. Map vetoes, side picks, form, roster changes and rating uncertainty are not modelled. If upsets look too rare, raise the VRS scale or lower the weight on the more confident signal.</li>
+        <li><span class="chip assume">Assumption</span>A VRS/HLTV win chance applies to one map and to Bo1 matches alike. Map vetoes, side picks, form, roster changes and rating uncertainty are not modelled. If upsets look too rare, move the Upsets slider toward Chaos.</li>
         <li><span class="chip assume">Assumption</span>Rematch edge cases: if every pairing option contains a rematch, the option with the fewest rematches is used (the rulebook does not specify this).</li>
       </ul>
       <p class="note">Ratings: VRS as of ${esc(asOf.vrs || "n/a")}, HLTV as of ${esc(asOf.hltv || "n/a")}. Sources: ${sources}</p>`;

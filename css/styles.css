@@ -451,3 +451,14 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 2px 0; width: 100
 .sl-side { display: grid; gap: 8px; justify-items: end; }
 .sl-side .linkbtn { font-size: .78rem; }
 @media (max-width: 1100px) { .h2h-head, .h2h-slider { grid-template-columns: 1fr; } .sl-side { justify-items: start; } }
+.upsets { gap: 6px; color: var(--text); font-size: .82rem; font-weight: 600; }
+.upsets .labels { display: flex; justify-content: space-between; align-items: baseline; font-size: .72rem; color: var(--muted); font-weight: 500; }
+.readout-md { font-size: .9rem; font-weight: 700; color: var(--text); }
+.upsets input[type=range] { width: 100%; }
+.upsets .note { font-weight: 400; font-size: .74rem; line-height: 1.45; }
+.upsets .note b { color: var(--text); }
+.advanced { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; background: var(--bg-2); }
+.advanced summary { cursor: pointer; font-size: .8rem; color: var(--muted); font-weight: 600; }
+.advanced[open] { display: grid; gap: 10px; }
+.advanced[open] summary { color: var(--text); }
+.advanced > .note { margin: 0; font-size: .74rem; }

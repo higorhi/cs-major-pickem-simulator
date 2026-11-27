@@ -71,7 +71,7 @@
               <li><b>Starts from prize money.</b> A team’s seed is built from its own winnings and the winnings of teams it beat (log-scaled, capped at $1M per event). Teams invited to rich events get a head start.</li>
               <li><b>Counts every ranked match, online included.</b> Dominating a weaker regional scene can inflate a team until it meets other regions.</li>
               <li><b>Rewards volume.</b> Beating many distinct opponents adds to the seed, so busier teams accumulate more.</li>
-              <li><b>May be overconfident.</b> Valve’s own check of its first model found win chances slightly too extreme at both ends. If you agree, raise the VRS scale above 400.</li>
+              <li><b>May be overconfident.</b> Valve’s own check of its first model found win chances slightly too extreme at both ends. If you agree, move the Upsets slider in Simulation settings toward Chaos.</li>
             </ul>
             <h4>Using both</h4>
             <p>Both read the same matches, so they are correlated (see the HLTV scale note in Simulation settings): mixing them cancels some biases rather than adding an independent opinion. Lean HLTV for “who is performing at big LANs right now”, lean VRS when HLTV looks anchored by one old trophy or a team’s form is spread across many smaller events, and distrust both for a team that just changed its roster.</p>
@@ -149,7 +149,16 @@
         </div>
         <div class="runline"><div class="progress" aria-hidden="true"><i id="progress"></i></div><span class="status" id="status" role="status"></span></div>
         <hr class="sep">
-        <div class="scales">
+        <div class="field upsets">How often do upsets happen?
+          <div class="labels"><span>Chalk</span><span class="readout-md num" id="upsetsReadout"></span><span>Chaos</span></div>
+          <input type="range" id="upsets" min="250" max="900" step="10" list="upsetTicks" aria-label="How often upsets happen" aria-describedby="upsetsExample">
+          <datalist id="upsetTicks"><option value="400"></option></datalist>
+          <span class="note" id="upsetsExample"></span>
+        </div>
+        <details class="advanced">
+          <summary>Advanced: raw rating scales</summary>
+          <p class="note">The Upsets slider sets the VRS scale; in Auto mode the HLTV scale follows it so both rankings stay equally confident. Use Manual only if you think HLTV should be more or less decisive than VRS.</p>
+          <div class="scales">
           <div class="field">VRS scale (pts per 10:1 odds)
             <input id="vrsScale" type="number" min="100" max="1500" step="10">
             <span class="note">400 = Valve’s calibration (400-pt gap ≈ 90%). Glicko factor <code id="gValue"></code>.</span>
@@ -162,6 +171,7 @@
             <span class="note" id="hltvNote"></span>
           </div>
         </div>
+        </details>
         <div class="toolbar">
           <button class="btn small" data-scroll="ratingsPanel">Manual Elo adjustments ↓</button>
           <button class="btn small" id="resetModel">Reset settings and adjustments</button>
