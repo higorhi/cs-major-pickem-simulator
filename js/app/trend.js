@@ -75,7 +75,7 @@
       });
       const pending = values.some((v) => v == null);
       el.innerHTML = sparkline(values, view, CARD_COLORS[c % CARD_COLORS.length], labels) +
-        `<span class="spark-k">${esc(labels[0])} → ${esc(labels[labels.length - 1]).toLowerCase()}${pending ? " · simulating…" : ""}</span>`;
+        `<span class="spark-k">${esc(labels[0])} → ${esc(labels[labels.length - 1]).replace(/^./, (x) => x.toLowerCase())}${pending ? " · simulating…" : ""}</span>`;
     });
   }
 

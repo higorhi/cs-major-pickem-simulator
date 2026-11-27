@@ -59,7 +59,7 @@
     panel.classList.toggle("mode-edit", mode === "edit");
     const locked = App.stageLocked();
     const date = state.stage.startDate ? new Date(state.stage.startDate + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "the stage start";
-    $("pickemHelp").hidden = mode === "tracking";
+    $("pickemHelp").hidden = mode !== "build" || locked;
     $("editPicks").hidden = mode === "build";
     $("editPicks").textContent = mode === "edit" ? "Done editing" : "Edit picks";
     $("lockNote").hidden = !locked;

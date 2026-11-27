@@ -729,3 +729,12 @@ body.simulating .sens-grid, body.simulating .insights, body.simulating #poolTile
 .tab.entering .pcard, .tab.entering .panel { animation: page-in var(--t-slow) var(--ease-out-log) both; }
 .tab.entering .pcard:nth-child(2), .tab.entering .panel:nth-child(2) { animation-delay: 50ms; }
 .tab.entering .pcard:nth-child(3), .tab.entering .panel:nth-child(3) { animation-delay: 100ms; }
+
+/* Wide content (the Swiss board, tables) scrolls inside its panel instead of widening the page. */
+main { grid-template-columns: minmax(0, 1fr); }
+.tab { grid-template-columns: minmax(0, 1fr); }
+.tab > *, .lab-right > *, .model-top > * { min-width: 0; }
+/* Head-to-head next to the settings: stack the slider under the title. */
+.model-top .h2h-head { grid-template-columns: 1fr; }
+.model-top .h2h-slider { grid-template-columns: 1fr; }
+.model-top .sl-side { justify-items: start; }

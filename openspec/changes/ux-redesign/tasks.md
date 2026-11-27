@@ -36,4 +36,4 @@
 
 ## 7. Integration
 
-- [ ] 7.1 Playwright journey tests: (a) build and maximize picks before a stage, (b) enter a round of results and read the updated card, (c) on a finished stage, see the card’s chance after round 4 in one click; record clicks and scroll needed; run `npm test`, bundle, open the bundle offline, update the README and screenshots
+- [x] 7.1 Playwright journey tests: (a) build and maximize picks before a stage, (b) enter a round of results and read the updated card, (c) on a finished stage, see the card’s chance after round 4 in one click; record clicks and scroll needed; run `npm test`, bundle, open the bundle offline, update the README and screenshots

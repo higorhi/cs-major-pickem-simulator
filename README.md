@@ -1,12 +1,14 @@
 # CS2 Major Pick’Em Simulator
 
-Swiss-stage simulator for CS2 Majors (16-team Swiss, Bo1 / Bo3 elimination matches).
+Pick’Em simulator for CS2 Majors: every stage of a Major (three 16-team Swiss stages and the 8-team playoffs), built around how a player uses Pick’Em.
 
-- **Scenario**: one interactive bracket. Wide arrows show how teams move between records; hover a team to trace its own path. Pin results and the rest re-pairs.
-- **Simulations**: thousands of brackets and finish odds per team (3–0 … 0–3). Every run covers 0, 25, 50, 75 and 100% VRS weight on the same random numbers; a dumbbell chart shows whose qualify chance depends most on the ranking.
-- **Pick’Em** (always visible on top): drag-and-drop card builder (click-to-place and keyboard also work), live odds, best-card optimisation, and a chart of each card’s odds across the five VRS weights with a paired, noise-aware leader per weight.
-- Teams are shown as logo tiles with win chance and VRS / HLTV points (header button hides the points).
-- **Simulations & Model page**: simulation settings (brackets, seed, VRS/HLTV scales, manual Elo adjustments) apply to everything. A separate **Head-to-head** section holds the VRS/HLTV weight slider, which drives only the matchup check, the matrix and the Scenario page (which has its own synced picker). The “?” next to the cards-across-weights chart explains each ranking’s recency and other biases.
+- **Stage, then moment, then page.** Pick a stage at the top; its **timeline** (Picks lock → after each round → Final) shows how far the real stage has gone and which moment you are viewing. Every page follows the viewing point, so “how was my card after round 4?” is one click.
+- **My picks**: build cards before the stage locks (drag and drop, or Maximize, which always uses the odds at picks lock, as in the game). After the lock, cards become tickets: the chance of reaching your target at the viewing point, a trend line from picks lock to now, and each pick marked right, wrong or still open. Playoff cards are 7-pick brackets scored on Valve’s three goals. “Does my card depend on which ranking you trust?” compares cards across 0–100% VRS.
+- **Enter results** from the timeline: a short list of the round’s matches; simulations and cards update right away. Shipped results (finished stages) are read-only; a model check scores each ranking blend against them.
+- **Bracket**: the bracket at the viewing point, favorites or a sampled draw, what-if pins and each card’s what-if score.
+- **Odds**: finish (or round) odds, insights, whose fate depends on the ranking, and the model check.
+- **Model lab**: upsets level, ranking trust, bracket count and seed, team adjustments, ratings, head-to-head and the ranking-bias explainer.
+- Glass interface with the CS2 logo and a blurred backdrop; liquid refraction in Chromium; motion respects “reduce motion”.
 
 ## Run
 
@@ -95,12 +97,19 @@ The loader validates the file and reports the stage and team at fault. A minimal
 | `js/picks.js` | Pick’Em scoring and card optimisation |
 | `js/events.js` | Event validation and stage conversion |
 | `js/storage.js` | Saved data: keys, versions, migrations |
-| `js/app/core.js` | UI core: state, persistence, event loading, simulation runs, tabs |
+| `js/app/core.js` | UI core: state, persistence, event loading, simulation runs, routing, motion helpers |
+| `js/app/timeline.js`, `js/app/results.js`, `js/app/trend.js` | Stage timeline, results drawer, chance-over-time trend |
 | `js/app/pickem.js` | Pick’Em panel and cards-across-weights chart |
 | `js/app/pickem-playoffs.js` | Playoff Pick’Em cards (7-pick bracket) |
 | `js/playoffs.js`, `js/app/scenario-playoffs.js` | Playoff engine and bracket view |
-| `js/app/scenario-swiss.js` | Swiss bracket view and real-results entry |
-| `js/app/lab.js` | Simulations & Model page |
+| `js/app/scenario-swiss.js` | Swiss bracket view (Bracket page) |
+| `js/app/lab.js` | Odds and Model lab pages |
 | `js/backtest.js`, `js/app/backtest.js` | Model check for finished stages |
 | `events/*.js` | Per-event data |
 | `tests/` | Rules, model and Monte Carlo sanity tests |
+
+## Assets
+
+- `assets/logos/`: team logos from Liquipedia (CC-BY-SA 3.0), fetched with `npm run logos`.
+- `assets/brand/cs2-logo.svg`: Counter-Strike 2 wordmark (Wikimedia Commons, public domain).
+- `assets/brand/background.jpg`: generated backdrop.
