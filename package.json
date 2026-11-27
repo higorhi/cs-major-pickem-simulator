@@ -1,0 +1,11 @@
+{
+  "name": "cs-major-pickem-simulator",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Swiss-stage simulator and Pick'Em helper for CS2 Majors",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "start": "python3 -m http.server 8080",
+    "bundle": "node scripts/bundle.mjs"
+  }
+}

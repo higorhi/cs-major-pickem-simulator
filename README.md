@@ -1,0 +1,32 @@
+# CS2 Major Pick’Em Simulator
+
+Swiss-stage simulator for CS2 Majors (16-team Swiss, Bo1 / Bo3 elimination matches).
+
+- **Scenario**: one interactive bracket. Pin results and the rest re-pairs.
+- **Simulations**: thousands of brackets, finish odds per team (3–0 … 0–3), Pick’Em card scoring and optimisation.
+- **Model**: VRS / HLTV blend, manual adjustments, matchup check, head-to-head matrix.
+
+## Run
+
+Open `index.html` directly (no build, no server needed), or `npm start` and visit http://localhost:8080.
+`npm run bundle` writes a single shareable file to `dist/pickem-simulator.html`.
+`npm test` runs the engine tests (Node 18+).
+
+## Add a new Major / stage
+
+1. Copy `events/singapore-2026-stage2.js` to `events/<your-event>.js`.
+2. Update `id`, `name`, `stage`, `ratingsAsOf`, `teams` (**in initial seed order**) and the default `cards`.
+3. Add a `<script src="events/<your-event>.js"></script>` line in `index.html` before `js/app.js`.
+
+With more than one event loaded, an event picker appears in the header. Settings and cards are saved per event in `localStorage`.
+
+## Layout
+
+| File | Purpose |
+| --- | --- |
+| `js/engine.js` | Swiss pairing and simulation (pure logic) |
+| `js/model.js` | VRS / HLTV → win probabilities |
+| `js/picks.js` | Pick’Em scoring and card optimisation |
+| `js/app.js` | UI |
+| `events/*.js` | Per-event data |
+| `tests/` | Rules, model and Monte Carlo sanity tests |
