@@ -542,9 +542,26 @@ body.stage-playoffs .bracket-scroll, body.stage-playoffs .legend { display: none
 .champion { display: grid; justify-items: center; gap: 8px; padding: 18px 12px; border: 1px solid var(--good); border-radius: 12px; background: color-mix(in srgb, var(--good) 12%, var(--bg-2)); }
 .champion .team .name { display: inline; font-weight: 800; font-size: 1rem; }
 .champion .logo, .champion .mono { width: 52px; height: 52px; }
-.playoff-note { display: none; }
-body.stage-playoffs .playoff-note { display: block; }
-body.stage-playoffs #pickemPanel .pickem-grid, body.stage-playoffs #pickemPanel .sweep, body.stage-playoffs #pickemPanel #pickemHelp,
-body.stage-playoffs #pickemPanel .field, body.stage-playoffs #addCard, body.stage-playoffs #toggleBuilder,
+body.stage-playoffs #pickemPanel .pool, body.stage-playoffs #pickemPanel #pickemHelp, body.stage-playoffs #target,
 body.stage-playoffs #insights { display: none !important; }
+body.stage-playoffs #pickemPanel label.field:has(#target) { display: none; }
+body.stage-playoffs .pickem-grid { grid-template-columns: 1fr; }
+#pickemPanel.collapsed .pobracket { display: none; }
+
+/* playoff cards */
+.pobracket { display: grid; grid-template-columns: 1.35fr 1fr .75fr; gap: 14px; align-items: stretch; }
+.pocol { display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--panel); }
+.pocol h4 { margin: 0 0 2px; font-size: .72rem; text-transform: uppercase; letter-spacing: .09em; color: var(--accent-2); }
+.pocol:nth-child(2) { justify-content: space-around; }
+.pocol:nth-child(3) { justify-content: center; }
+.porow { display: flex; align-items: center; gap: 8px; min-height: 64px; }
+.povs { font-size: .7rem; color: var(--dim); font-weight: 700; }
+.poneed { font-size: .76rem; color: var(--dim); }
+.potile { position: relative; width: 74px; height: 64px; display: grid; justify-items: center; align-content: center; gap: 2px; padding: 4px; border: 1px solid var(--line-2); border-radius: 9px; background: var(--panel-2); color: var(--muted); cursor: pointer; }
+.potile .tlogo .logo, .potile .tlogo .mono { width: 32px; height: 32px; }
+.potile .tprob { font-size: .8rem; font-weight: 700; }
+.potile:hover { border-color: var(--accent-2); }
+.potile.picked { border-color: var(--good); background: color-mix(in srgb, var(--good) 22%, var(--panel-2)); color: var(--text); }
+.potile.pick-wrong { opacity: .5; filter: grayscale(.5); }
+.bigstat.sm b { font-size: 1.05rem; }
 body.stage-playoffs .lab-right { grid-template-rows: 1fr; }

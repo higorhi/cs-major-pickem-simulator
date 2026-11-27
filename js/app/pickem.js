@@ -52,7 +52,8 @@
   const sourceKey = (src) => (src ? (src.type === "pool" ? `pool:${src.team}` : `${src.card}:${src.slot}:${src.pos}`) : "");
 
   function renderPickem() {
-    if (drag.active || state.stage.type === "playoffs") return;
+    if (drag.active) return;
+    if (state.stage.type === "playoffs") { App.renderPlayoffCards(); return; }
     const P = slotProbs();
     const metric = state.poolMetric;
     const zcolor = ["--zc:var(--good)", "--zc:var(--accent)", "--zc:var(--bad)"];
@@ -204,11 +205,15 @@
 
   function renderSweep() {
     const box = $("sweepBody");
-    if (!box || state.stage.type === "playoffs") return;
+    if (!box) return;
     App.renderBacktest();
-    document.querySelectorAll("#sweepMetric button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.metric === state.sweepMetric)));
-    if (!state.many.data) { box.innerHTML = `<p class="muted">Waiting for the simulation…</p>`; return; }
-    const stats = sweepStats();
+    const playoffs = state.stage.type === "playoffs";
+    document.querySelectorAll("#sweepMetric button").forEach((b) => {
+      b.setAttribute("aria-pressed", String(b.dataset.metric === state.sweepMetric));
+      b.textContent = b.dataset.metric === "p" ? (playoffs ? "Chance of all three goals" : "Chance of target+") : "Expected correct";
+    });
+    if (!state.many.data || (state.many.data.type === "playoffs") !== playoffs) { box.innerHTML = `<p class="muted">Waiting for the simulation…</p>`; return; }
+    const stats = playoffs ? App.playoffSweepStats() : sweepStats();
     if (!stats.cards.length) { box.innerHTML = `<p class="muted">Complete a card to see how it holds up across VRS weights.</p>`; return; }
     const byP = state.sweepMetric === "p";
     const fmt = (v) => (byP ? pct(v) : v.toFixed(2));
@@ -234,7 +239,7 @@
         <title>${esc(c.card.name)} at ${weightLabel(w)}: ${fmt(pts[j].values[k])}</title></circle>`).join("");
       return `<polyline points="${path}" style="stroke:${color(k)}"/>${dots}`;
     }).join("");
-    const svg = `<svg class="sweepchart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${byP ? `Chance of ${state.target}+ correct` : "Expected correct picks"} per card at each VRS weight">
+    const svg = `<svg class="sweepchart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${byP ? (playoffs ? "Chance of all three playoff goals" : `Chance of ${state.target}+ correct`) : "Expected correct picks"} per card at each VRS weight">
       ${grid}${xl}${marker}${lines}</svg>`;
 
     // Table: one row per card, one column per weight plus the pooled average
@@ -431,7 +436,8 @@
       if (state.cards.length >= 4) return;
       const used = new Set(state.cards.map((c) => c.name));
       const letter = "ABCD".split("").find((l) => !used.has("Card " + l));
-      state.cards.push({ name: "Card " + letter, slots: [[-1, -1], new Array(6).fill(-1), [-1, -1]] });
+      state.cards.push(state.stage.type === "playoffs" ? App.emptyPlayoffCard("Card " + letter)
+        : { name: "Card " + letter, slots: [[-1, -1], new Array(6).fill(-1), [-1, -1]] });
       $("addCard").disabled = state.cards.length >= 4;
       commit(true);
     });
@@ -444,6 +450,7 @@
   }
 
   async function runCardAction(btn) {
+    if (state.stage.type === "playoffs") { App.playoffCardAction(btn); return; }
     const c = +btn.closest(".pcard").dataset.card, card = state.cards[c], data = viewData();
     const act = btn.dataset.act;
     selected = null;

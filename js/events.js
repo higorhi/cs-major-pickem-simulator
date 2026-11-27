@@ -5,7 +5,7 @@
  *   { id, name, sources?, teams: { key: { name, logo, adjust? } },
  *     stages: [ { id, label, startDate?, type: "swiss" | "playoffs", series?, rounds?, seeds: [key…] | null,
  *                 ratings: { asOf: { vrs, hltv }, values: { key: { vrs, hltv } } },
- *                 results?: [ { round, a, b, winner } ], cards?: [ { name, threeZero, advance, zeroThree } ],
+ *                 results?: [ { round, a, b, winner } ], cards?: [ { name, threeZero, advance, zeroThree } | { name, picks } ],
  *                 sources? } ] }
  * Teams are referenced by key; a stage's seeds are listed best seed first.
  */
@@ -81,10 +81,10 @@
       return { key, name: t.name, logo: t.logo, vrs: r.vrs, hltv: r.hltv, adjust: t.adjust || 0 };
     });
     const results = new Map((stage.results || []).map((r) => [engine.matchKey(r.round, index[r.a], index[r.b]), index[r.winner]]));
-    const cards = (stage.cards || []).map((c) => ({
-      name: c.name,
-      slots: [c.threeZero, c.advance, c.zeroThree].map((list) => (list || []).map((k) => (k in index ? index[k] : -1))),
-    }));
+    const toIndex = (k) => (k in index ? index[k] : -1);
+    const cards = (stage.cards || []).map((c) => (stage.type === "playoffs"
+      ? { name: c.name, picks: (c.picks || []).concat(new Array(7).fill(null)).slice(0, 7).map(toIndex) }
+      : { name: c.name, slots: [c.threeZero, c.advance, c.zeroThree].map((list) => (list || []).map(toIndex)) }));
     return { ...base, teams, keys, results, cards };
   }
 

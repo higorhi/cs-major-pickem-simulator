@@ -68,3 +68,68 @@ test("settleBracket keeps only results on matches that actually happen", () => {
   assert.equal(removed, 1);
   assert.equal(openRound, 1);
 });
+
+// ------------------------------------------------------------------ playoff Pick'Em cards
+
+test("cards and outcomes are the same 128 brackets; picks must follow the bracket", () => {
+  assert.deepEqual(playoffs.decodeBracket(0), [0, 3, 1, 2, 0, 1, 0]);
+  assert.deepEqual(playoffs.decodeBracket(127), [7, 4, 6, 5, 4, 5, 5]);
+  const all = new Set(Array.from({ length: 128 }, (_, c) => playoffs.decodeBracket(c).join(",")));
+  assert.equal(all.size, 128);
+  assert.equal(playoffs.cardCode([0, 3, 1, 2, 0, 1, 0]), 0);
+  assert.equal(playoffs.isPlayoffCardValid([0, 3, 1, 2, 7, 1, 0]), false, "semifinal pick not among the quarterfinal picks");
+  // Changing a quarterfinal pick clears later picks built on it.
+  let card = [0, 3, 1, 2, 0, 1, 0];
+  card = playoffs.setPlayoffPick(card, 0, 7);
+  assert.deepEqual(card, [7, 3, 1, 2, -1, 1, -1]);
+  card = playoffs.setPlayoffPick(card, 4, 3);
+  assert.deepEqual(card, [7, 3, 1, 2, 3, 1, -1]);
+});
+
+test("outcome codes match the simulated brackets", () => {
+  const prob = probAt(0.5);
+  const rng = engine.mulberry32(9);
+  for (let s = 0; s < 300; s++) {
+    const trace = [];
+    const r = playoffs.playBracket(prob, () => rng(), { trace });
+    const code = playoffs.outcomeCode(r.reach, 0);
+    const real = trace.map((t) => t.winner);
+    assert.deepEqual(playoffs.decodeBracket(code), real);
+  }
+});
+
+test("playoff card goals on hand-built outcomes", () => {
+  // Card: favourites everywhere, champion seed 1.
+  const card = playoffs.decodeBracket(0);
+  const hist = new Float64Array(128);
+  hist[0] = 1;                            // exactly the card: 4 QF, 2 SF, champion
+  hist[1] = 1;                            // seed 8 beats seed 1: 3 QF right, SF0 and final wrong (seed 1 out)
+  hist[0b0000011] = 2;                    // seeds 8 and 5 win: 2 QF right, SF1 right, champion wrong
+  const s = playoffs.playoffCardStats(card, hist);
+  assert.equal(s.qf2, 1);
+  assert.equal(s.sf1, 1);
+  assert.equal(s.champ, 0.25);
+  assert.equal(s.all, 0.25);
+  assert.equal(s.expected, (7 + (3 + 1) + 2 * (2 + 1)) / 4);
+  const h = playoffs.playoffHits(card, 1);
+  assert.deepEqual(h, { qf: 3, sf: 1, champ: 0 });
+});
+
+test("exhaustive Maximize beats or ties every card for each goal", () => {
+  const count = 20000, codes = new Uint8Array(count * 8);
+  playoffs.simulateBracket(probAt(0.5), count, engine.mulberry32(21), codes, 0);
+  const hist = playoffs.outcomeHistogram(codes, count);
+  for (const [goal, metric] of [["all", "all"], ["champ", "champ"], ["exp", "expected"]]) {
+    const best = playoffs.playoffCardStats(playoffs.bestPlayoffCard(hist, goal), hist)[metric];
+    for (let c = 0; c < 128; c++) assert.ok(best >= playoffs.playoffCardStats(playoffs.decodeBracket(c), hist)[metric] - 1e-12, `${goal} vs card ${c}`);
+  }
+  const champCard = playoffs.bestPlayoffCard(hist, "champ");
+  const titles = playoffs.tallyReach(codes, count).map((c) => c[3]);
+  assert.equal(champCard[6], titles.indexOf(Math.max(...titles)), "champion pick = most likely champion");
+});
+
+test("decided playoff picks from real results", () => {
+  const card = [0, 3, 1, 2, 0, 1, 0];
+  const fixed = new Map([[engine.matchKey(1, 0, 7), 7], [engine.matchKey(1, 3, 4), 3]]);
+  assert.deepEqual(playoffs.playoffPickStatus(card, fixed), ["wrong", "correct", "open", "open", "wrong", "open", "wrong"]);
+});

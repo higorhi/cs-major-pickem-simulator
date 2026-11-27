@@ -154,7 +154,8 @@
     computeAdjusts();
     const cards = S.cardsFromKeys(saved.cards, view.keys);
     state.cards = cards.length ? cards : defaultCards(view);
-    if (!state.cards.length) state.cards = [{ name: "Card A", slots: [[-1, -1], new Array(6).fill(-1), [-1, -1]] }];
+    if (view.type === "playoffs") state.cards = state.cards.filter((c) => c.picks);
+    if (!state.cards.length) state.cards = [view.type === "playoffs" ? App.emptyPlayoffCard("Card A") : { name: "Card A", slots: [[-1, -1], new Array(6).fill(-1), [-1, -1]] }];
     state.target = saved.target || 5;
     state.many.view = saved.view === "avg" || Number.isInteger(saved.view) ? saved.view : "avg";
     state.single = { seed: DEFAULT_SEED, mode: "chalk", entry: "pin", forced: new Map(), result: null, flow: [], ribbons: [], focused: null, openRound: 1, notice: "" };
@@ -351,7 +352,7 @@
       select.innerHTML = events.map((e) => `<option value="${esc(e.id)}">${esc(e.name)}</option>`).join("");
       select.addEventListener("change", () => { loadStage(select.value); writeRoute(); });
     }
-    bindTabs(); App.bindModelControls(); App.bindScenarioControls(); App.bindPlayoffScenario(); App.bindManyControls(); App.bindPickem(); bindViewMode();
+    bindTabs(); App.bindModelControls(); App.bindScenarioControls(); App.bindPlayoffScenario(); App.bindManyControls(); App.bindPickem(); App.bindPlayoffCards(); bindViewMode();
     openRoute();
     if (events.length > 1) select.value = state.event.id;
   }

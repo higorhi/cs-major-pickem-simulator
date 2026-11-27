@@ -39,12 +39,19 @@
     }
     return out;
   }
-  const cardsToKeys = (cards, keys) => cards.map((c) => ({ name: c.name, slots: c.slots.map((s) => s.map((t) => (t >= 0 ? keys[t] : null))) }));
+  // Swiss cards have `slots` (2 / 6 / 2 teams); playoff cards have 7 bracket `picks`.
+  const toKey = (keys) => (t) => (t >= 0 ? keys[t] : null);
+  const cardsToKeys = (cards, keys) => cards.map((c) => (c.picks
+    ? { name: c.name, picks: c.picks.map(toKey(keys)) }
+    : { name: c.name, slots: c.slots.map((s) => s.map(toKey(keys))) }));
   function cardsFromKeys(cards, keys) {
     const index = Object.fromEntries(keys.map((k, i) => [k, i]));
-    return (cards || [])
-      .filter((c) => Array.isArray(c.slots) && c.slots.map((s) => s.length).join() === "2,6,2")
-      .map((c) => ({ name: String(c.name), slots: c.slots.map((s) => s.map((k) => (k != null && k in index ? index[k] : -1))) }));
+    const fromKey = (k) => (k != null && k in index ? index[k] : -1);
+    return (cards || []).flatMap((c) => {
+      if (Array.isArray(c.picks) && c.picks.length === 7) return [{ name: String(c.name), picks: c.picks.map(fromKey) }];
+      if (Array.isArray(c.slots) && c.slots.map((s) => s.length).join() === "2,6,2") return [{ name: String(c.name), slots: c.slots.map((s) => s.map(fromKey)) }];
+      return [];
+    });
   }
 
   /**

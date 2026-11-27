@@ -98,3 +98,11 @@ test("shipped results win over entered ones; conflicts are reported", () => {
   assert.deepEqual([...own], [["1:1:9", 1]]);
   assert.deepEqual(replaced, ["1:0:8"]);
 });
+
+test("playoff cards round-trip through team keys", () => {
+  const keys8 = ["navi", "the-mongolz", "nemiga", "fut", "parivision", "g2", "liquid", "1win"];
+  const cards = [{ name: "Card A", picks: [0, 3, 1, 2, 0, 1, -1] }];
+  const stored = storage.cardsToKeys(cards, keys8);
+  assert.deepEqual(stored[0].picks, ["navi", "fut", "the-mongolz", "nemiga", "navi", "the-mongolz", null]);
+  assert.deepEqual(storage.cardsFromKeys(stored, keys8), cards);
+});

@@ -89,5 +89,125 @@
     return { trace, ...playBracket(prob, draw, { rounds, fixed, forced, trace }) };
   }
 
-  return { QUARTERFINALS, REACH_LABELS, ROUND_NAMES, playBracket, settleBracket, simulateBracket, tallyReach, runBracketScenario };
+  // ------------------------------------------------------------ playoff Pick'Em cards
+  //
+  // A card is 7 picks [qf0, qf1, qf2, qf3, sf0, sf1, final] (team indices, -1 = empty). Semifinal 0 is chosen from the
+  // picks of quarterfinals 0 and 1, semifinal 1 from quarterfinals 2 and 3, the final from the two semifinal picks.
+  // Both cards and real outcomes are brackets, encoded as 7 bits: bit i (i < 4) = the second team of quarterfinal i won,
+  // bit 4 / 5 = the semifinal went to the winner of the second feeding quarterfinal, bit 6 = the second semifinalist won.
+
+  const EMPTY_CARD = () => [-1, -1, -1, -1, -1, -1, -1];
+
+  /** Teams of a fully specified bracket (7-bit code) as [qf0..qf3 winners, sf0, sf1, champion]. */
+  function decodeBracket(code) {
+    const qf = QUARTERFINALS.map(([a, b], i) => ((code >> i) & 1 ? b : a));
+    const sf0 = (code >> 4) & 1 ? qf[1] : qf[0], sf1 = (code >> 5) & 1 ? qf[3] : qf[2];
+    return [...qf, sf0, sf1, (code >> 6) & 1 ? sf1 : sf0];
+  }
+  const BRACKETS = Array.from({ length: 128 }, (_, c) => decodeBracket(c));
+
+  /** Bracket code of a complete, consistent card, or -1. */
+  function cardCode(picks) {
+    for (let c = 0; c < 128; c++) if (BRACKETS[c].every((t, i) => t === picks[i])) return c;
+    return -1;
+  }
+  const isPlayoffCardValid = (picks) => cardCode(picks) >= 0;
+
+  /** Sets one pick and clears later picks that no longer follow from it. */
+  function setPlayoffPick(picks, slot, team) {
+    const next = [...picks];
+    next[slot] = team;
+    const ok = (slotIdx, from) => next[slotIdx] === -1 || from.includes(next[slotIdx]);
+    if (!ok(4, [next[0], next[1]])) next[4] = -1;
+    if (!ok(5, [next[2], next[3]])) next[5] = -1;
+    if (!ok(6, [next[4], next[5]])) next[6] = -1;
+    return next;
+  }
+
+  /** Actual bracket code of one simulated playoff (8 reach codes starting at `base`). */
+  function outcomeCode(codes, base) {
+    let code = 0;
+    QUARTERFINALS.forEach(([, b], i) => { if (codes[base + b] >= 1) code |= 1 << i; });
+    const [q0, q1, q2, q3] = QUARTERFINALS.map(([a, b]) => (codes[base + a] >= 1 ? a : b));
+    if (codes[base + q1] >= 2) code |= 1 << 4;
+    if (codes[base + q3] >= 2) code |= 1 << 5;
+    const s1 = codes[base + q2] >= 2 ? q2 : q3;
+    if (codes[base + s1] === 3) code |= 1 << 6;
+    return code;
+  }
+
+  /** How often each of the 128 possible real brackets occurred in the simulations. */
+  function outcomeHistogram(codes, count) {
+    const hist = new Float64Array(128);
+    for (let s = 0; s < count; s++) hist[outcomeCode(codes, s * 8)]++;
+    return hist;
+  }
+
+  /** Correct quarterfinal, semifinal and final picks of a card against one real bracket. */
+  function playoffHits(picks, outcome) {
+    const real = BRACKETS[outcome];
+    let qf = 0, sf = 0;
+    for (let i = 0; i < 4; i++) if (picks[i] >= 0 && picks[i] === real[i]) qf++;
+    for (let i = 4; i < 6; i++) if (picks[i] >= 0 && picks[i] === real[i]) sf++;
+    return { qf, sf, champ: picks[6] >= 0 && picks[6] === real[6] ? 1 : 0 };
+  }
+
+  /**
+   * Chances of Valve's three playoff challenges (2+ quarterfinals, 1+ semifinal, champion), all three together,
+   * and the expected number of correct picks, from an outcome histogram.
+   */
+  function playoffCardStats(picks, hist) {
+    let total = 0, qf2 = 0, sf1 = 0, champ = 0, all = 0, expected = 0;
+    for (let o = 0; o < 128; o++) {
+      const w = hist[o]; if (!w) continue;
+      const h = playoffHits(picks, o);
+      total += w;
+      if (h.qf >= 2) qf2 += w;
+      if (h.sf >= 1) sf1 += w;
+      if (h.champ) champ += w;
+      if (h.qf >= 2 && h.sf >= 1 && h.champ) all += w;
+      expected += w * (h.qf + h.sf + h.champ);
+    }
+    const f = (x) => (total ? x / total : 0);
+    return { qf2: f(qf2), sf1: f(sf1), champ: f(champ), all: f(all), expected: f(expected) };
+  }
+
+  const PLAYOFF_GOALS = {
+    all: (s) => [s.all, s.expected],
+    champ: (s) => [s.champ, s.all, s.expected],
+    exp: (s) => [s.expected, s.all],
+  };
+
+  /** Best of the 128 possible cards for a goal ("all", "champ" or "exp"), ties broken by the goal's secondary keys. */
+  function bestPlayoffCard(hist, goal = "all") {
+    const key = PLAYOFF_GOALS[goal];
+    const better = (k, b) => {
+      for (let i = 0; i < k.length; i++) { if (k[i] > b[i] + 1e-12) return true; if (k[i] < b[i] - 1e-12) return false; }
+      return false;
+    };
+    let best = 0, bestKey = key(playoffCardStats(BRACKETS[0], hist));
+    for (let c = 1; c < 128; c++) {
+      const k = key(playoffCardStats(BRACKETS[c], hist));
+      if (better(k, bestKey)) { best = c; bestKey = k; }
+    }
+    return [...BRACKETS[best]];
+  }
+
+  /** Status of each pick from real results (Map matchKey -> winner): "correct", "wrong" or "open". */
+  function playoffPickStatus(picks, fixed) {
+    const won = (round, team) => [...fixed].some(([key, w]) => w === team && Number(key.split(":")[0]) === round);
+    const lost = (team) => [...fixed].some(([key, w]) => w !== team && key.split(":").slice(1).map(Number).includes(team));
+    return picks.map((t, i) => {
+      if (t < 0) return "open";
+      const round = i < 4 ? 1 : i < 6 ? 2 : 3;
+      if (won(round, t)) return "correct";
+      return lost(t) ? "wrong" : "open";
+    });
+  }
+
+  return {
+    QUARTERFINALS, REACH_LABELS, ROUND_NAMES, playBracket, settleBracket, simulateBracket, tallyReach, runBracketScenario,
+    EMPTY_CARD, decodeBracket, cardCode, isPlayoffCardValid, setPlayoffPick, outcomeCode, outcomeHistogram,
+    playoffHits, playoffCardStats, bestPlayoffCard, playoffPickStatus,
+  };
 });

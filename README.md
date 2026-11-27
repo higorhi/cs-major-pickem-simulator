@@ -97,6 +97,8 @@ The loader validates the file and reports the stage and team at fault. A minimal
 | `js/storage.js` | Saved data: keys, versions, migrations |
 | `js/app/core.js` | UI core: state, persistence, event loading, simulation runs, tabs |
 | `js/app/pickem.js` | Pick’Em panel and cards-across-weights chart |
+| `js/app/pickem-playoffs.js` | Playoff Pick’Em cards (7-pick bracket) |
+| `js/playoffs.js`, `js/app/scenario-playoffs.js` | Playoff engine and bracket view |
 | `js/app/scenario-swiss.js` | Swiss bracket view and real-results entry |
 | `js/app/lab.js` | Simulations & Model page |
 | `js/backtest.js`, `js/app/backtest.js` | Model check for finished stages |
