@@ -17,12 +17,11 @@
     settings: { ...S.DEFAULT_SETTINGS },
     adjusts: [],
     model: null,
-    single: { seed: DEFAULT_SEED, mode: "chalk", forced: new Map(), result: null, flow: [], focused: null },
+    single: { seed: DEFAULT_SEED, mode: "chalk", forced: new Map(), result: null, flow: [], ribbons: [], focused: null },
     many: { count: 100000, seed: DEFAULT_SEED, token: 0, running: false, data: null, sort: { key: "qual", dir: -1 }, timer: 0 },
     cards: [],
     target: 5,
     poolMetric: 1,
-    logosOnly: false,
     hideScores: false,
     matrixFmt: "bo1",
     matchup: { a: 0, b: 1 },
@@ -83,7 +82,7 @@
     state.settings = { ...S.DEFAULT_SETTINGS };
     state.adjusts = event.teams.map((t) => t.adjust || 0);
     state.cards = defaultCards(event);
-    state.single = { seed: DEFAULT_SEED, mode: "chalk", forced: new Map(), result: null, flow: [], focused: null };
+    state.single = { seed: DEFAULT_SEED, mode: "chalk", forced: new Map(), result: null, flow: [], ribbons: [], focused: null };
     state.many.data = null;
     state.matchup = { a: 0, b: 1 };
 
@@ -319,6 +318,14 @@
         team, from, to: route[i + 1], win: trace.find((m) => m.key === from.dataset.key).winner === team,
       }));
     });
+    // Aggregate individual team moves into group-to-group ribbons.
+    const ribbons = [];
+    for (const { from, to, win } of s.flow) {
+      const g1 = from.closest(".group"), g2 = to.closest(".group");
+      const found = ribbons.find((r) => r.from === g1 && r.to === g2 && r.win === win);
+      if (found) found.count++; else ribbons.push({ from: g1, to: g2, win, count: 1 });
+    }
+    s.ribbons = ribbons;
     drawFlow();
 
     $("scenarioSeed").textContent = s.mode === "chalk"
@@ -333,6 +340,27 @@
     }).join("");
   }
 
+  /** One wide arrow between two record groups; its width grows with the number of teams that make the move. */
+  function drawRibbon(ctx, x1, y1, x2, y2, width, rgb) {
+    const half = width / 2, headHalf = half + 6;
+    const head = Math.max(8, Math.min(16, (x2 - x1) * 0.3));
+    const bodyEnd = x2 - head, mid = (x1 + bodyEnd) / 2;
+    const gradient = ctx.createLinearGradient(x1, 0, x2, 0);
+    gradient.addColorStop(0, `rgba(${rgb},.10)`);
+    gradient.addColorStop(1, `rgba(${rgb},.42)`);
+    ctx.fillStyle = gradient;
+    ctx.beginPath();
+    ctx.moveTo(x1, y1 - half);
+    ctx.bezierCurveTo(mid, y1 - half, mid, y2 - half, bodyEnd, y2 - half);
+    ctx.lineTo(bodyEnd, y2 - headHalf);
+    ctx.lineTo(x2, y2);
+    ctx.lineTo(bodyEnd, y2 + headHalf);
+    ctx.lineTo(bodyEnd, y2 + half);
+    ctx.bezierCurveTo(mid, y2 + half, mid, y1 + half, x1, y1 + half);
+    ctx.closePath();
+    ctx.fill();
+  }
+
   function drawFlow() {
     const board = $("board"), canvas = $("flow");
     const bounds = board.getBoundingClientRect();
@@ -343,18 +371,32 @@
     const ctx = canvas.getContext("2d");
     ctx.scale(density, density);
     const focused = state.single.focused;
+
+    // Default view: one wide arrow per record-to-record move (e.g. 0–0 → 1–0).
+    ctx.globalAlpha = focused === null ? 1 : 0.07;
+    for (const { from, to, win, count } of state.single.ribbons) {
+      const a = from.getBoundingClientRect(), b = to.getBoundingClientRect();
+      const toResult = to.classList.contains("qualified") || to.classList.contains("eliminated");
+      // Winners leave through the upper part of a group, losers through the lower part (and vice versa on arrival).
+      const x1 = a.right - bounds.left, y1 = a.top + a.height * (win ? 0.3 : 0.7) - bounds.top;
+      const x2 = b.left - bounds.left - 1, y2 = b.top + b.height * (toResult ? 0.5 : win ? 0.7 : 0.3) - bounds.top;
+      drawRibbon(ctx, x1, y1, x2, y2, 5 + count * 1.9, win ? "53,201,138" : "240,104,122");
+    }
+
+    // Highlighted team: its own path through the matches.
+    if (focused === null) return;
+    ctx.globalAlpha = 0.98;
     for (const { team, from, to, win } of state.single.flow) {
-      const squares = document.body.classList.contains("logos-only");   // squares: anchor on the match card edges
-      const a = (squares ? from.closest(".match") ?? from : from).getBoundingClientRect();
-      const b = (squares ? to.closest(".match") ?? to : to).getBoundingClientRect();
+      if (team !== focused) continue;
+      const a = (from.closest(".match") ?? from).getBoundingClientRect();
+      const b = (to.closest(".match") ?? to).getBoundingClientRect();
       const x1 = a.right - bounds.left, y1 = a.top + a.height / 2 - bounds.top;
       const x2 = b.left - bounds.left, y2 = b.top + b.height / 2 - bounds.top;
-      const mid = (x1 + x2) / 2, on = focused === team;
-      ctx.globalAlpha = focused === null ? 0.34 : on ? 0.98 : 0.07;
+      const mid = (x1 + x2) / 2;
       ctx.strokeStyle = ctx.fillStyle = win ? "#35c98a" : "#f0687a";
-      ctx.lineWidth = on ? 2.4 : 1.2;
+      ctx.lineWidth = 2.6;
       ctx.beginPath(); ctx.moveTo(x1, y1); ctx.bezierCurveTo(mid, y1, mid, y2, x2 - 2, y2); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(x2 - 1, y2); ctx.lineTo(x2 - 6, y2 - 3); ctx.lineTo(x2 - 6, y2 + 3); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(x2 - 1, y2); ctx.lineTo(x2 - 8, y2 - 4.5); ctx.lineTo(x2 - 8, y2 + 4.5); ctx.fill();
     }
   }
 
@@ -512,7 +554,7 @@
     const name = state.teams[team].name;
     return `<div class="tile ${cls}" ${focusable ? 'tabindex="0" role="button"' : ""} data-team="${team}" ${attrs} style="--v:${v.toFixed(2)};${zc}"
       aria-label="${esc(name)}${prob !== null ? ", " + pct(prob, 0) : ""}" title="${esc(name)}${prob !== null ? " · " + pct(prob, 1) : ""}">
-      <span class="tlogo">${teamLogo(team)}</span><span class="tname">${esc(name)}</span>
+      <span class="tlogo">${teamLogo(team)}</span>
       <span class="tprob num">${prob !== null ? pct(prob, 0) : "&nbsp;"}</span>${scoresHTML(team, "tscores")}${chips}
       ${removable ? `<button class="remove" aria-label="Remove ${esc(name)} from the card" title="Remove">×</button>` : ""}</div>`;
   }
@@ -840,24 +882,15 @@
   // ------------------------------------------------------------ view mode (logos only)
 
   function applyViewMode() {
-    document.body.classList.toggle("logos-only", state.logosOnly);
     document.body.classList.toggle("hide-scores", !!state.hideScores);
     $("scoresToggle").setAttribute("aria-pressed", String(!state.hideScores));
-    document.querySelectorAll("#viewMode button").forEach((b) => b.setAttribute("aria-pressed", String((b.dataset.mode === "logos") === state.logosOnly)));
     requestAnimationFrame(drawFlow);
   }
   function bindViewMode() {
-    try { state.logosOnly = localStorage.getItem("major-sim:logosOnly") === "1"; } catch { /* ignore */ }
     try { state.hideScores = localStorage.getItem("major-sim:hideScores") === "1"; } catch { /* ignore */ }
     $("scoresToggle").addEventListener("click", () => {
       state.hideScores = !state.hideScores;
       try { localStorage.setItem("major-sim:hideScores", state.hideScores ? "1" : "0"); } catch { /* ignore */ }
-      applyViewMode();
-    });
-    $("viewMode").addEventListener("click", (e) => {
-      const b = e.target.closest("button"); if (!b) return;
-      state.logosOnly = b.dataset.mode === "logos";
-      try { localStorage.setItem("major-sim:logosOnly", state.logosOnly ? "1" : "0"); } catch { /* ignore */ }
       applyViewMode();
     });
     applyViewMode();

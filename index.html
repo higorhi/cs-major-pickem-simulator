@@ -15,9 +15,6 @@
     <div><strong>Pick’Em Simulator</strong><span class="sub" id="eventLabel"></span></div>
   </div>
   <select class="event-select" id="eventSelect" aria-label="Event" hidden></select>
-  <div class="seg" id="viewMode" role="group" aria-label="Team display">
-    <button data-mode="names" title="Show logos and names">Logos + names</button><button data-mode="logos" title="Show logos only for a denser layout">Logos only</button>
-  </div>
   <button class="btn small" id="scoresToggle" aria-pressed="true" title="Show VRS and HLTV points on team tiles">VRS / HLTV scores</button>
   <nav class="tabs" role="tablist" aria-label="Views">
     <button class="tab-btn" role="tab" data-tab="scenario" aria-selected="true">Scenario</button>
@@ -50,8 +47,9 @@
         <span class="status" id="scenarioSeed"></span>
       </div>
       <div class="legend">
-        <span><span class="win">→</span> win</span>
-        <span><span class="loss">→</span> loss</span>
+        <span><i class="swatch win"></i>Winners move on</span>
+        <span><i class="swatch loss"></i>Losers move on</span>
+        <span>Arrow width = number of teams</span>
         <span>◇ pinned result</span>
         <span>↯ upset (winner had &lt; 50%)</span>
         <span>Hover or Tab onto a team to trace its path.</span>
