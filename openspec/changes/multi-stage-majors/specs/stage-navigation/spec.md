@@ -50,7 +50,7 @@ The URL SHALL encode event, stage and page (e.g. `#singapore-2026/stage-1/scenar
 - **THEN** the default stage of that event is shown and the URL is corrected
 
 ### Requirement: Per-stage persistence
-Pick’Em cards, target, manual Elo adjustments and odds view SHALL be saved per event and stage. Model settings (upsets level, HLTV scale mode), bracket count and display preferences SHALL be shared across stages.
+Pick’Em cards, target, odds view, app-entered results and adjustment overrides SHALL be saved per event and stage. Event-wide manual adjustments SHALL be saved per event. Model settings (upsets level, HLTV scale mode), bracket count and display preferences SHALL be shared across stages and events.
 
 #### Scenario: Cards stay with their stage
 - **WHEN** the user edits a Stage 2 card, switches to Stage 1 and back
@@ -61,8 +61,12 @@ Pick’Em cards, target, manual Elo adjustments and odds view SHALL be saved per
 - **THEN** Stage 3 uses the same upsets level
 
 ### Requirement: Saved state migration
-State saved by the previous single-stage version SHALL be carried over to the matching stage of the new event format.
+State saved by the previous single-stage version, including real results entered before the restructure, SHALL be carried over to the matching stage of the new event format. Manual adjustments saved for Stage 2 become event-wide values.
 
 #### Scenario: Existing Stage 2 cards
 - **WHEN** a user who saved Stage 2 cards before this change opens the new version
 - **THEN** those cards appear on Singapore Stage 2
+
+#### Scenario: Results entered before the restructure
+- **WHEN** a user entered Stage 2 real results in the single-stage version
+- **THEN** the same results appear as real results on Singapore Stage 2 after the upgrade

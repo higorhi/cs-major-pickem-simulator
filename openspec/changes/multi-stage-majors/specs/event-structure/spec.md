@@ -25,7 +25,7 @@ A Swiss stage SHALL have exactly 16 teams and a playoff stage exactly 8, with no
 - **THEN** the event fails to load with an error naming the stage and the expected count
 
 ### Requirement: Each stage has its own rating snapshot
-Each stage SHALL carry the VRS points and HLTV points used for its simulations, with the date of each snapshot. Optional manual Elo adjustments SHALL be per stage.
+Each stage SHALL carry the VRS points and HLTV points used for its simulations, with the date of each snapshot.
 
 #### Scenario: Ratings differ between stages
 - **WHEN** a team appears in Stage 1 and Stage 2 with different snapshots
@@ -34,6 +34,24 @@ Each stage SHALL carry the VRS points and HLTV points used for its simulations, 
 #### Scenario: Snapshot dates are shown
 - **WHEN** the user views a stage’s About section
 - **THEN** the VRS and HLTV snapshot dates for that stage are displayed
+
+### Requirement: Manual adjustments are event-wide with per-stage overrides
+Manual Elo adjustments SHALL be set once per team for the whole event and apply in every stage that team plays. A stage MAY override a team’s adjustment; the override applies only to that stage.
+
+#### Scenario: Adjustment carries into the next stage
+- **WHEN** the user sets Astralis to −30 while viewing Stage 2 and then opens Stage 3
+- **THEN** Astralis is −30 in Stage 3 as well
+
+#### Scenario: Stage override
+- **WHEN** the user overrides NAVI to +40 for the playoffs only
+- **THEN** the playoffs use +40 for NAVI and every other stage keeps NAVI’s event-wide value
+
+### Requirement: Team adjustments settings section
+Manual adjustments SHALL be edited in a dedicated Team adjustments section of the Simulations & Model page, separate from the ratings table, showing each team’s event-wide value, any override for the current stage, and a way to clear an override.
+
+#### Scenario: Override indicator
+- **WHEN** a team has a stage override in the current stage
+- **THEN** the section shows both the event-wide value and the override, and a control to clear the override
 
 ### Requirement: Stage status is derived from results
 Each stage SHALL have a status of `upcoming`, `live` or `finished`, derived from its data rather than entered by hand: `upcoming` with no recorded results, `live` with at least one, `finished` when every match has a result.

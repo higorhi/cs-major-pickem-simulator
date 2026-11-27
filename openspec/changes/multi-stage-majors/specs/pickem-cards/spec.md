@@ -21,7 +21,7 @@ A Swiss card SHALL have 2 picks for 3–0, 6 for advance (3–1 or 3–2) and 2 
 - **THEN** that pick counts as wrong
 
 ### Requirement: Playoff card rules
-A playoff card SHALL have 7 picks forming a consistent bracket: a winner for each quarterfinal, each semifinal winner chosen from that side’s quarterfinal picks, and a champion chosen from the semifinal picks.
+A playoff card SHALL have 7 picks matching the in-game playoff Pick’Em: a winner for each quarterfinal, each semifinal and the grand final. Assumed (to be verified against the game before building): semifinal picks come from that side’s quarterfinal picks and the champion from the semifinal picks.
 
 #### Scenario: Changing a quarterfinal pick
 - **WHEN** the user changes a quarterfinal pick whose team was also picked in the semifinal or final

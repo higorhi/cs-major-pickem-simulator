@@ -28,7 +28,7 @@ The model check SHALL compare each weight’s pre-stage finish odds with the act
 - **THEN** the team is listed among the biggest surprises with each weight’s probability
 
 ### Requirement: Card hindsight
-For a finished stage the model check SHALL show how each saved card actually scored and what chance each weight had given it before the stage.
+For a finished stage the model check SHALL show how each card currently saved for that stage would have scored and what chance each weight had given it before the stage. Cards are not locked, so this reflects the cards as they are now.
 
 #### Scenario: Card result
 - **WHEN** Card A scored 6/10 in Stage 1

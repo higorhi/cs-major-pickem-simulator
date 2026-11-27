@@ -25,7 +25,7 @@ Match length SHALL follow the stage’s declared rule: Bo3 for advancement and e
 - **THEN** a 1–1 vs 1–1 match is Bo1 and a 2–2 vs 2–2 match is Bo3
 
 ### Requirement: Simulations across VRS weights
-Every Monte Carlo run SHALL simulate the stage at VRS weights 0, 25, 50, 75 and 100% on identical random numbers, using the stage’s own rating snapshot, the shared upsets level and the stage’s manual adjustments.
+Every Monte Carlo run SHALL simulate the stage at VRS weights 0, 25, 50, 75 and 100% on identical random numbers, using the stage’s own rating snapshot, the shared upsets level and the manual adjustments in effect for that stage (event-wide values plus any stage overrides).
 
 #### Scenario: Switching stage re-runs
 - **WHEN** the user switches from Stage 2 to Stage 1

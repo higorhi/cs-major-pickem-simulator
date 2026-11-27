@@ -25,7 +25,7 @@ See proposal.md for motivation and the specs for required behavior. Current stat
 ## Decisions
 
 ### 1. One event file with shared teams and keyed references
-`events/singapore-2026.js` pushes one object: `{ id, name, teams: { key: { name, logo } }, stages: [ { id, label, type, format, seeds: [key…], ratings: { asOf: { vrs, hltv }, values: { key: { vrs, hltv, adjust? } } }, results: [ { round, a, b, winner } ], cards } ] }`. Stages reference teams by short string key; the loader converts a stage into the existing index-based shape (teams in seed order) so engine, model and picks stay index-based.
+`events/singapore-2026.js` pushes one object: `{ id, name, teams: { key: { name, logo, adjust? } }, stages: [ { id, label, type, format, seeds: [key…], ratings: { asOf: { vrs, hltv }, values: { key: { vrs, hltv } } }, results: [ { round, a, b, winner } ], cards } ] }`. Stages reference teams by short string key; the loader converts a stage into the existing index-based shape (teams in seed order) so engine, model and picks stay index-based.
 - Alternative: JSON files — rejected, `fetch` fails on `file://` and in the bundled file.
 - Alternative: one file per stage — rejected, duplicates team names/logos and makes event-level navigation awkward.
 
@@ -51,19 +51,30 @@ The Scenario toolbar gets “What-if pins” vs “Enter real results”. In rea
 Replay point `r` keeps fixed results with `round ≤ r` and runs the normal pipeline. It is UI state only (not persisted, not in the URL initially). The model check’s pre-stage odds are the `r = 0` run.
 
 ### 8. Routing and per-stage state
-Hash `#<event>/<stage>/<page>`; legacy `#scenario` / `#lab` map to the default stage. Storage keys: shared `major-sim:settings` (upsets level, HLTV scale mode, bracket count, display prefs) and per stage `major-sim:<event>:<stage>` (cards, target, adjusts, odds view, app results). One-time migration reads the old `major-sim:singapore-2026-stage2` key into `major-sim:singapore-2026:stage-2`.
+Hash `#<event>/<stage>/<page>`; legacy `#scenario` / `#lab` map to the default stage. Storage keys: shared `major-sim:settings` (upsets level, HLTV scale mode, bracket count, display prefs), per event `major-sim:<event>` (event-wide manual adjustments) and per stage `major-sim:<event>:<stage>` (cards, target, odds view, app results, adjustment overrides). One-time copy-only migration reads the old `major-sim:singapore-2026-stage2` key (including real results entered before the restructure) into the new keys; its adjustments become event-wide values.
 
 ### 9. Split `app.js` into classic scripts on one namespace
 `js/app/core.js` (state, helpers, storage, routing, stage loading, boot), `js/app/pickem.js`, `js/app/scenario-swiss.js`, `js/app/scenario-playoffs.js`, `js/app/lab.js`, `js/app/backtest.js`, sharing `window.App`. Loaded in that order from `index.html`; the bundler picks them up. Each view module registers `render(stage)` hooks so stage-type differences live in one place.
 - Alternative: ES modules — rejected, they don’t load from `file://` and would need a real bundler.
 
-### 10. Model check computes exact match scores
+### 10. Real results land before the restructure
+Because Stage 2 starts the day after this plan, real-results entry is built first on the current single-stage app (engine `fixed` results, Scenario toggle, persistence under the existing storage key, simulations, decided picks). The later data-model and module split carry this code over unchanged in behavior; the migration moves its stored results to the per-stage key.
+- Alternative: restructure first (cleaner, but no live entry for Stage 2’s opening days).
+
+### 11. Manual adjustments are event-wide with per-stage overrides
+A team’s adjustment (roster news, form) usually holds for the whole event, so it is stored once per team per event and applied in every stage; a stage can override it. Editing moves out of the ratings table into its own Team adjustments section so the event-wide vs override distinction is visible.
+- Alternative: per-stage only — rejected, it forces re-entering the same news in every stage.
+
+### 12. Cards stay editable
+Cards are not locked when a stage starts (exploration tool). “Already N right” and the model check’s card hindsight therefore describe the card as currently saved.
+
+### 13. Model check computes exact match scores
 Per real match and weight, the model’s probability of the actual winner is computed directly (series probability for that match’s format) from pre-stage ratings and the current upsets level — no simulation needed. Outcome-level comparisons and card hindsight use the replay `r = 0` simulation run.
 
 ## Risks / Trade-offs
 
 - [Our pairing logic differs from the real draw in some tie-break edge case, and the user cannot enter the real matchup] → Validate the engine against all 33 real Stage 1 pairings in a test before relying on it live; if a mismatch appears, fix the rule; as an escape hatch, results shipped in the event file define that round’s pairing.
-- [Large surface (data model, routing, engine, two new views, backtest) delays the useful parts] → Tasks are phased so each phase ships on its own: data model + switcher, then real results (useful for Stage 2 immediately), then Stage 1 replay and model check, then Stage 3 data, then playoffs.
+- [Large surface (data model, routing, engine, two new views, backtest) delays the useful parts] → Tasks are phased so each phase ships on its own: real results on the current app (useful for Stage 2 immediately), then data model, module split and switcher, then Stage 1 replay and model check, then Stage 3 data, then playoffs.
 - [Stage 3 format uncertain (rulebook: deciders Bo3; PGL/HLTV: all Bo3)] → Per-stage rule; confirm from PGL before entering Stage 3 data.
 - [Pre-Stage-1 HLTV snapshot (Nov 23) may be hard to reconstruct exactly] → Use HLTV’s published ranking for that date; record the source URL in the event file; the model check shows snapshot dates.
 - [Saved state lost during migration] → Migration only copies, never deletes, the old key.
@@ -75,6 +86,8 @@ Per real match and weight, the model’s probability of the actual winner is com
 3. Rollback: revert the commit; the old storage key is still present.
 
 ## Open Questions
+
+- Playoff Pick’Em bracket consistency: whether semifinal and final picks must come from earlier picks in the game. Verified by a dedicated task before the playoff card is built; if picks are independent, the pickem-cards spec delta is updated first and auto-fill still searches exhaustively (2⁴ × 4² × 8 = 2,048 combinations instead of 128 brackets).
 
 - Stage 3 series rule for Singapore (all Bo3 vs deciders only): confirm from PGL’s announcement before Stage 3 data entry.
 - Whether replay point should be shareable in the URL (can be added without changing the approach).

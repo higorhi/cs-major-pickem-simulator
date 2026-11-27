@@ -9,6 +9,7 @@ The simulator only knows one stage of one Major (Singapore Stage 2) and assumes 
 - Events become a list of **stages** (Swiss or playoffs), each with its own seeded teams, rating snapshot (with dates), format rules, real results so far, status (upcoming / live / finished) and default Pick’Em cards. Teams (names, logos) are shared across an event’s stages.
 - New **stage switcher** under the header (Stage 1 · Stage 2 · Stage 3 · Playoffs with status badges), an event dropdown, and the existing Scenario / Simulations & Model tabs. The URL records event, stage and page so links open the exact view.
 - **Real match results**: a stage can record finished matches. The bracket shows them as locked, and every simulation (Monte Carlo, scenario view, Pick’Em odds, VRS-weight sweep) plays only the remaining matches. Cards show picks already decided.
+- **Team adjustments**: manual Elo adjustments become one value per team for the whole event, with optional per-stage overrides, edited in their own settings section.
 - **Replay**: step a stage round by round and watch odds and card chances change as results come in.
 - **Model check**: for a finished stage, score each VRS weight (0–100%) against what actually happened using pre-stage rating snapshots, with a clear small-sample warning.
 - **Stage 3** support as data (same Swiss engine), including a per-stage series-format rule because sources disagree on whether Stage 3 is all Bo3.
