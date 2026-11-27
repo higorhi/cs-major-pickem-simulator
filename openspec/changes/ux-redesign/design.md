@@ -25,11 +25,13 @@ See proposal.md for the problem and the specs for behavior. The approved look an
 ### 1. The viewing point is the existing replay state
 Timeline points map to `state.replay`: Picks lock = 0, After round r = r, Final = null when the stage is finished (latest otherwise). Selecting a point sets `state.replay` and re-runs exactly what Replay does today, so no simulation code changes. The Replay buttons and the Scenario toolbar’s results note move into the timeline.
 
-### 2. Three kinds of simulation runs
-- **Viewing run** (existing): results up to the viewing point, full bracket count; feeds headline chances, pool, Odds and Bracket.
-- **Lock run**: no results, 20k brackets per weight; feeds build mode, Maximize and the trend’s first point. Cached by settings key; identical to the viewing run when viewing “Picks lock” (reused, not recomputed).
-- **Trend runs**: one per reached point, 20k per weight, queued after the viewing run and cancelled when results or settings change. Results are cached by (settings key, results up to that point). A Swiss stage needs at most 6 points × 5 weights × 20k = 600k brackets (~3 s in the background).
-- Alternative: compute the trend from the viewing run by conditioning — rejected, it cannot reproduce earlier points.
+### 2. One cached run per moment
+Every run is keyed by the settings (scales, adjustments, bracket count, seed) plus exactly which real results it fixes. Runs live in a small cache (8 entries) and runs already in flight are shared, so each timeline point is simulated once at the chosen bracket count:
+- the **viewing point** reads its run from the cache (instant when already computed);
+- **Picks lock** is the run with no results; Maximize always uses it, at every viewing point;
+- the **trend** fills the cache for every reached point in the background and draws each point from the same run the headline uses there, so the line only changes when results or settings change.
+- Each run plays the whole stage with the real results of earlier rounds locked, so only later rounds are random. Conditioning one start-of-stage run on real results by picking matching brackets is not possible: a random bracket reproduces all 16 results of rounds 1–2 about once in 65,000.
+- Superseded by this (found in use): separate viewing (50k) and trend (20k) runs made the trend wobble by sampling noise whenever the viewing point moved, and every click re-simulated.
 
 ### 3. Lock and modes are derived, edit is UI state
 `locked = results.size > 0 || today > startDate`. Mode = build when not locked or viewing Picks lock; tracking otherwise. “Edit picks” sets a per-stage UI flag (not persisted). The builder in edit mode after the lock shows a fixed note.

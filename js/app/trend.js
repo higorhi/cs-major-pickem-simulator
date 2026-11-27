@@ -4,43 +4,32 @@
 
   const App = window.App;
   const { S, N, pct, esc, state, CARD_COLORS } = App;
-  const TREND_COUNT = 20000;
-  const trend = { stageKey: null, points: new Map(), keys: new Map(), token: 0 };
+  const trend = { token: 0 };
 
-  const settingsKey = () => JSON.stringify([state.event.id, state.stage.id, state.settings.vrsScale, state.settings.hltvScaleMode,
-    state.settings.hltvScaleManual, state.adjusts, state.many.seed]);
-
-  /** Queues one background run per reached point that is missing or out of date; cancels any queue in flight. */
+  /** Fills the run cache for every reached point that is missing, one at a time in the background. */
   async function scheduleTrend() {
     if (!state.stage || !App.simulatable(state.stage)) return;
-    const token = ++trend.token;
-    const skey = settingsKey(), done = App.completeRounds();
-    if (trend.stageKey !== state.event.id + ":" + state.stage.id) { trend.points.clear(); trend.keys.clear(); trend.stageKey = state.event.id + ":" + state.stage.id; }
-    const todo = S.planTrend(trend.keys, skey, state.results, done);
-    for (const r of [...trend.points.keys()]) if (r > done) { trend.points.delete(r); trend.keys.delete(r); }
+    const token = ++trend.token, done = App.completeRounds();
     renderTrend();
-    for (const r of todo) {
-      const key = S.trendPointKey(skey, state.results, r);
-      const data = r === 0 ? await App.lockData() : await App.simulateSweep({
-        fixed: S.resultsUpTo(state.results, r), count: TREND_COUNT, seed: state.many.seed, isStale: () => token !== trend.token,
-      });
-      if (token !== trend.token || !data) return; // superseded by newer results or settings
-      trend.points.set(r, data);
-      trend.keys.set(r, key);
+    for (let r = 0; r <= done; r++) {
+      const fixed = S.resultsUpTo(state.results, r);
+      if (App.cachedRun(fixed)) continue;
+      await App.getRun(fixed);
+      if (token !== trend.token) return; // newer results or settings: a newer schedule takes over
       renderTrend();
     }
   }
 
   /** Headline value of a card on one simulation run: chance of target+ (Swiss) or of all three goals (playoffs). */
-  function cardValue(card, data, tag) {
+  function cardValue(card, data) {
     const run = state.many.view === "avg" ? data.pooled : data.runs[state.many.view];
     if (card.picks) {
       if (!S.isPlayoffCardValid(card.picks)) return null;
-      const hist = App.memo(data, `hist:${tag}:${state.many.view}`, () => S.outcomeHistogram(run.codes, run.count));
+      const hist = App.memo(data, `hist:${state.many.view}`, () => S.outcomeHistogram(run.codes, run.count));
       return S.playoffCardStats(card.picks, hist).all;
     }
     if (!S.isCardValid(card.slots)) return null;
-    const dist = App.memo(data, `dist:${tag}:${state.many.view}:${App.slotsKey(card.slots)}`, () => S.hitDistribution(run.codes, N, run.count, S.flattenCard(card.slots)));
+    const dist = App.memo(data, `dist:${state.many.view}:${App.slotsKey(card.slots)}`, () => S.hitDistribution(run.codes, N, run.count, S.flattenCard(card.slots)));
     return S.cardStats(dist, run.count, state.target).pAtLeast;
   }
 
@@ -68,10 +57,10 @@
     els.forEach((el) => {
       const c = +el.dataset.card, card = state.cards[c];
       if (!card || done < 1) { el.innerHTML = ""; return; }
+      // Every point reads the same cached run as the headline would at that point, so the line only changes when results do.
       const values = labels.map((_, r) => {
-        if (r === view && state.many.data) return cardValue(card, state.many.data, "view"); // same number as the headline
-        const data = trend.points.get(r);
-        return data ? cardValue(card, data, "trend" + r) : null;
+        const data = r === view && state.replay == null ? state.many.data : App.cachedRun(S.resultsUpTo(state.results, r));
+        return data ? cardValue(card, data) : null;
       });
       const pending = values.some((v) => v == null);
       el.innerHTML = sparkline(values, view, CARD_COLORS[c % CARD_COLORS.length], labels) +

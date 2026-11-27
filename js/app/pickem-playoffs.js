@@ -131,9 +131,10 @@
     else if (act === "delete") state.cards.splice(c, 1);
     else if (act === "max") {
       // Maximize only knows what a player knew when picks locked: start-of-stage simulations.
-      App.lockViewData().then((run) => {
-        if (!run) return;
-        const hist = App.memo(state.lock.data, `hist:lock:${state.many.view}`, () => S.outcomeHistogram(run.codes, run.count));
+      App.lockData().then((d) => {
+        if (!d) return;
+        const run = state.many.view === "avg" ? d.pooled : d.runs[state.many.view];
+        const hist = histOf(d, state.many.view, run);
         card.picks = S.bestPlayoffCard(hist, state.maxGoalPlayoff);
         save(); renderPlayoffCards();
       });

@@ -41,7 +41,6 @@
     shippedResults: new Map(),
     replay: null,         // null = latest; otherwise the last round whose real results are shown
     editing: {},          // stage id -> true while editing picks after the lock
-    lock: null,           // cached start-of-stage simulations { key, data } or { key, pending }
     countLast: {},        // card index -> last headline value, for count-up animations
   };
 
@@ -297,17 +296,59 @@
 
   // ------------------------------------------------------------ many scenarios
 
-  /** Everything a simulation run depends on. The VRS weight is not part of it: runs always cover every SWEEP weight. */
-  const sweepKey = () => JSON.stringify([state.event.id, state.stage.id, state.settings.vrsScale, state.settings.hltvScaleMode,
-    state.settings.hltvScaleManual, state.adjusts, state.many.count, state.many.seed, [...activeResults()].sort()]);
+  // ------------------------------------------------------------ simulation runs, cached per moment
+  //
+  // One run per distinct set of fixed real results (one per timeline point, plus "now" during a round), at the
+  // chosen bracket count. The headline, trend, pool, Odds page and Maximize all read the same runs, so a point
+  // is simulated once and revisiting it is instant.
+
+  const RUN_CACHE_SIZE = 8;
+  const runCache = new Map(), inflight = new Map();
+  /** Everything a run depends on except the fixed results. The VRS weight is not part of it: runs cover every SWEEP weight. */
+  const baseKey = () => JSON.stringify([state.event.id, state.stage.id, state.settings.vrsScale, state.settings.hltvScaleMode,
+    state.settings.hltvScaleManual, state.adjusts, state.many.count, state.many.seed]);
+  const runKeyFor = (fixed) => baseKey() + "|" + JSON.stringify([...fixed].sort());
+  const sweepKey = () => runKeyFor(activeResults());
+  const cachedRun = (fixed) => runCache.get(runKeyFor(fixed)) || null;
+
+  /** The run for a set of fixed results: from the cache, from a run already in flight, or simulated now. */
+  function getRun(fixed, onProgress = null) {
+    const key = runKeyFor(fixed), base = baseKey();
+    if (runCache.has(key)) { const d = runCache.get(key); runCache.delete(key); runCache.set(key, d); return Promise.resolve(d); }
+    if (inflight.has(key)) return inflight.get(key);
+    const job = simulateSweep({ fixed, count: state.many.count, seed: state.many.seed, onProgress, isStale: () => baseKey() !== base })
+      .then((data) => {
+        inflight.delete(key);
+        if (data) {
+          runCache.set(key, data);
+          while (runCache.size > RUN_CACHE_SIZE) runCache.delete(runCache.keys().next().value);
+        }
+        return data;
+      });
+    inflight.set(key, job);
+    return job;
+  }
 
   function requestMany(delay) {
     const key = sweepKey();
     if (key === state.many.pendingKey) return;
     state.many.pendingKey = key;
-    document.body.classList.add("simulating"); // numbers on screen are from the previous run until this one lands
     clearTimeout(state.many.timer);
+    if (runCache.has(key)) { state.many.token++; applyRun(runCache.get(key), key, null); return; } // already simulated: instant
+    document.body.classList.add("simulating"); // numbers on screen are from the previous run until this one lands
     state.many.timer = setTimeout(runMany, delay);
+  }
+
+  function applyRun(data, key, ms) {
+    const m = state.many;
+    m.data = { ...data, key };
+    m.running = false;
+    document.body.classList.remove("simulating");
+    $("run").disabled = false;
+    $("status").textContent = `${SWEEP.length} VRS weights × ${m.count.toLocaleString("en-US")} brackets` + (ms == null ? " (cached)" : ` in ${ms} ms`);
+    App.renderMany();
+    App.updateAllCards();
+    if (App.scheduleTrend) App.scheduleTrend();
   }
 
   /** Simulation results behind the odds shown in the Pick'Em panel and finish table: one weight, or all weights pooled. */
@@ -373,41 +414,20 @@
     m.running = true;
     $("run").disabled = true;
     $("status").textContent = "Simulating…";
-    const data = await simulateSweep({
-      fixed: activeResults(), count: m.count, seed: m.seed,
-      onProgress: (f) => { $("progress").style.width = (100 * f) + "%"; },
-      isStale: () => token !== m.token,
-    });
-    if (!data) return; // superseded by a newer run
-    m.data = { ...data, key };
-    m.running = false;
-    document.body.classList.remove("simulating");
-    $("run").disabled = false;
-    $("status").textContent = `${SWEEP.length} VRS weights × ${m.count.toLocaleString("en-US")} brackets in ${Math.round(performance.now() - started)} ms`;
+    const data = await getRun(activeResults(), (f) => { $("progress").style.width = (100 * f) + "%"; });
+    if (!data || token !== m.token) return; // superseded; the run stays cached for later
+    applyRun(data, key, Math.round(performance.now() - started));
     setTimeout(() => ($("progress").style.width = "0"), 400);
-    App.renderMany();
-    App.updateAllCards();
-    if (App.scheduleTrend) App.scheduleTrend();
   }
 
   // ------------------------------------------------------------ picks lock
 
-  const LOCK_COUNT = 20000;
-  const lockKey = () => JSON.stringify([state.event.id, state.stage.id, state.settings.vrsScale, state.settings.hltvScaleMode,
-    state.settings.hltvScaleManual, state.adjusts, state.many.seed]);
   const todayISO = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
   const stageLocked = () => S.isLocked(state.stage, state.results.size, todayISO());
   const cardModeNow = () => S.cardMode(stageLocked(), App.viewingPoint(), !!state.editing[state.stage.id]);
 
-  /** Start-of-stage simulations (no real results), used by Maximize at every viewing point. Cached per settings. */
-  async function lockData() {
-    const key = lockKey();
-    if (state.lock && state.lock.key === key) return state.lock.data || state.lock.pending;
-    const pending = simulateSweep({ fixed: new Map(), count: LOCK_COUNT, seed: state.many.seed, isStale: () => lockKey() !== key })
-      .then((data) => { if (data && lockKey() === key) state.lock = { key, data }; return data; });
-    state.lock = { key, pending, data: null };
-    return pending;
-  }
+  /** Start-of-stage simulations (no real results): the Picks lock point's run, used by Maximize at every viewing point. */
+  const lockData = () => getRun(new Map());
   /** The lock run's data for the current odds view. */
   async function lockViewData() {
     const d = await lockData();
@@ -473,6 +493,6 @@
     if (events.length > 1) select.value = state.event.id;
   }
 
-  Object.assign(App, { simulateSweep, lockData, lockViewData, stageLocked, cardModeNow, todayISO, reducedMotion, animateHeight, durationFor, countTo, S, N, DEFAULT_SEED, $, esc, pct, signed, events, SWEEP, MAX_PER_WEIGHT, CARD_COLORS, state, scoresHTML, teamChip, teamLogo, store, save, computeAdjusts, ownResults, activeResults, defaultCards, defaultStageId, stageStatusOf, loadStage, renderStageBar, writeRoute, openRoute, showPage, simulatable, recompute, sweepKey, requestMany, viewData, weightLabel, viewLabel, setView, runMany, applyViewMode, bindViewMode, bindTabs, boot });
+  Object.assign(App, { simulateSweep, getRun, cachedRun, lockData, lockViewData, stageLocked, cardModeNow, todayISO, reducedMotion, animateHeight, durationFor, countTo, S, N, DEFAULT_SEED, $, esc, pct, signed, events, SWEEP, MAX_PER_WEIGHT, CARD_COLORS, state, scoresHTML, teamChip, teamLogo, store, save, computeAdjusts, ownResults, activeResults, defaultCards, defaultStageId, stageStatusOf, loadStage, renderStageBar, writeRoute, openRoute, showPage, simulatable, recompute, sweepKey, requestMany, viewData, weightLabel, viewLabel, setView, runMany, applyViewMode, bindViewMode, bindTabs, boot });
   document.addEventListener("DOMContentLoaded", boot);
 })();

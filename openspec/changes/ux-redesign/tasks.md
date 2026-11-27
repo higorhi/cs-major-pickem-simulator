@@ -33,6 +33,7 @@
 
 - [x] 6.1 Add the trend scheduler (one run per reached point at 20k per weight, queued after the viewing run, cancelled on result or settings changes, cached by settings and results prefix); verify with tests for cache keys and cancellation
 - [x] 6.2 Draw each card’s trend line with pending points, the viewing point highlighted and hover values; verify on Stage 1 that the trend has six points and matches the headline chance at each viewing point
+- [x] 6.3 Share one cached run per timeline point between the headline, trend, pool, Odds and Maximize (no re-simulation on revisits, no trend wobble); verified in the browser: after the trend fills, clicking R1, R2, R4, Lock and Final is instant, the trend line is unchanged and each headline equals its trend dot
 
 ## 7. Integration
 
