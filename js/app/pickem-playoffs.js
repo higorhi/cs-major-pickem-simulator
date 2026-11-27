@@ -77,7 +77,7 @@
               <b>All three goals</b> finds the bracket most likely to complete Valve’s three playoff challenges at once: 2+ correct quarterfinals, 1+ correct semifinal and the champion.
               <b>The champion pick</b> picks the most likely champion first, then the best bracket around it.
               <b>Number of right picks</b> maximizes the average number of correct picks out of 7.
-              <span class="muted">All 128 possible brackets are checked on the same simulated playoffs, using the “Odds from” setting.</span></span></span>
+              <span class="muted">All 128 possible brackets are checked on start-of-stage simulations (no playoff results, like in the game), using the “Odds from” setting.</span></span></span>
           </div>
           <button class="iconbtn" data-act="clear" title="Clear all picks on ${esc(card.name)}" aria-label="Clear ${esc(card.name)}">${App.ICON_ERASER}</button>
           ${total > 1 ? `<button class="iconbtn danger" data-act="delete" title="Delete ${esc(card.name)}" aria-label="Delete ${esc(card.name)}">${App.ICON_TRASH}</button>` : ""}</div>
@@ -130,9 +130,14 @@
     if (act === "clear") card.picks = S.EMPTY_CARD();
     else if (act === "delete") state.cards.splice(c, 1);
     else if (act === "max") {
-      const hist = currentHist();
-      if (!hist) { $("status").textContent = "Run a simulation first."; return; }
-      card.picks = S.bestPlayoffCard(hist, state.maxGoalPlayoff);
+      // Maximize only knows what a player knew when picks locked: start-of-stage simulations.
+      App.lockViewData().then((run) => {
+        if (!run) return;
+        const hist = App.memo(state.lock.data, `hist:lock:${state.many.view}`, () => S.outcomeHistogram(run.codes, run.count));
+        card.picks = S.bestPlayoffCard(hist, state.maxGoalPlayoff);
+        save(); renderPlayoffCards();
+      });
+      return;
     }
     save(); renderPlayoffCards();
   }

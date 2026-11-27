@@ -25,9 +25,9 @@
 
 ## 5. Picks lock, build and tracking
 
-- [ ] 5.1 Derive lock state and mode (build / tracking / edit after lock); show the Locked badge and the edit note; verify with tests for the lock rule and in the browser on upcoming, live and finished stages
-- [ ] 5.2 Add the lock simulation run (no results, 20k per weight, cached) and use it for build mode, the team pool at Picks lock and Maximize (Swiss and playoffs); verify with a test that Maximize returns the same card at every viewing point and that a finished stage at Picks lock shows no 100% / 0% pool values
-- [ ] 5.3 Rebuild cards as tickets in tracking mode (headline chance at the viewing point, right / wrong / open counts, pick status with live chances, builder and pool hidden) for Swiss and playoff cards; move the what-if score to the Bracket page; verify with screenshots on Stage 1 at After R2 and After R4
+- [x] 5.1 Derive lock state and mode (build / tracking / edit after lock); show the Locked badge and the edit note; verify with tests for the lock rule and in the browser on upcoming, live and finished stages
+- [x] 5.2 Add the lock simulation run (no results, 20k per weight, cached) and use it for build mode, the team pool at Picks lock and Maximize (Swiss and playoffs); verify with a test that Maximize returns the same card at every viewing point and that a finished stage at Picks lock shows no 100% / 0% pool values
+- [x] 5.3 Rebuild cards as tickets in tracking mode (headline chance at the viewing point, right / wrong / open counts, pick status with live chances, builder and pool hidden) for Swiss and playoff cards; move the what-if score to the Bracket page; verify with screenshots on Stage 1 at After R2 and After R4
 
 ## 6. Chance over time
 

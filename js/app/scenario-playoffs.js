@@ -42,6 +42,7 @@
     $("pbracket").innerHTML = cols + `<div class="pcol champ"><h3>Champion</h3><div class="pmatches"><div class="champion">
       ${teamChip(champ)}${scoresHTML(champ)}</div></div></div>`;
     App.renderScenarioToolbar($("pbracket"));
+    App.renderWhatIf();
   }
 
   function bindPlayoffScenario() {

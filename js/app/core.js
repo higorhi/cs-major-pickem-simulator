@@ -40,6 +40,9 @@
     overrides: {},        // per-stage manual Elo overrides by team key
     shippedResults: new Map(),
     replay: null,         // null = latest; otherwise the last round whose real results are shown
+    editing: {},          // stage id -> true while editing picks after the lock
+    lock: null,           // cached start-of-stage simulations { key, data } or { key, pending }
+    countLast: {},        // card index -> last headline value, for count-up animations
   };
 
   // ------------------------------------------------------------ shared helpers
@@ -324,21 +327,18 @@
     save();
   }
 
-  async function runMany() {
-    const m = state.many;
-    const token = ++m.token;
-    const { count, seed } = m, key = m.pendingKey;
+  /**
+   * Simulates the current stage at every SWEEP weight with the given real results fixed.
+   * Resolves to { count, type, cache, runs: [{ codes, count, counts }], pooled }, or null when `isStale()` turns true.
+   */
+  async function simulateSweep({ fixed, count, seed, onProgress = null, isStale = () => false }) {
     const probs = SWEEP.map((w) => S.buildModel(state.teams, { ...state.settings, vrsWeight: w }, state.adjusts).prob);
     const playoffs = state.stage.type === "playoffs", n = state.teams.length;
-    const play = { fixed: new Map(activeResults()), series: App.seriesRule(), rounds: state.stage.rounds };
+    const play = { fixed: new Map(fixed), series: App.seriesRule(), rounds: state.stage.rounds };
     const simulate = playoffs ? S.simulateBracket : S.simulateBatch;
     const tally = playoffs ? (codes, total) => S.tallyReach(codes, total) : (codes, total) => S.tally(codes, n, total);
     const runs = SWEEP.map(() => new Uint8Array(count * n));
     const total = count * SWEEP.length;
-    const started = performance.now();
-    m.running = true;
-    $("run").disabled = true;
-    $("status").textContent = "Simulating…";
     const CHUNK = 5000;
     let progress = 0;
     for (let k = 0; k < SWEEP.length; k++) {
@@ -347,9 +347,9 @@
         const c = Math.min(CHUNK, count - done);
         simulate(probs[k], c, rng, runs[k], done, play);
         done += c; progress += c;
-        $("progress").style.width = (100 * progress / total) + "%";
+        if (onProgress) onProgress(progress / total);
         await new Promise((r) => setTimeout(r));
-        if (token !== m.token) return; // superseded by a newer run
+        if (isStale()) return null;
       }
     }
     // Interleaved so any prefix (e.g. the optimiser's sample cap) covers every weight equally.
@@ -357,17 +357,59 @@
     for (let s = 0; s < count; s++) {
       for (let k = 0; k < SWEEP.length; k++) pooled.set(runs[k].subarray(s * n, (s + 1) * n), (s * SWEEP.length + k) * n);
     }
-    m.data = {
-      key, count, cache: new Map(), type: state.stage.type,
+    return {
+      count, cache: new Map(), type: state.stage.type,
       runs: runs.map((codes) => ({ codes, count, counts: tally(codes, count) })),
       pooled: { codes: pooled, count: total, counts: tally(pooled, total) },
     };
+  }
+
+  async function runMany() {
+    const m = state.many;
+    const token = ++m.token;
+    const key = m.pendingKey;
+    const started = performance.now();
+    m.running = true;
+    $("run").disabled = true;
+    $("status").textContent = "Simulating…";
+    const data = await simulateSweep({
+      fixed: activeResults(), count: m.count, seed: m.seed,
+      onProgress: (f) => { $("progress").style.width = (100 * f) + "%"; },
+      isStale: () => token !== m.token,
+    });
+    if (!data) return; // superseded by a newer run
+    m.data = { ...data, key };
     m.running = false;
     $("run").disabled = false;
-    $("status").textContent = `${SWEEP.length} VRS weights × ${count.toLocaleString("en-US")} brackets in ${Math.round(performance.now() - started)} ms`;
+    $("status").textContent = `${SWEEP.length} VRS weights × ${m.count.toLocaleString("en-US")} brackets in ${Math.round(performance.now() - started)} ms`;
     setTimeout(() => ($("progress").style.width = "0"), 400);
     App.renderMany();
     App.updateAllCards();
+    if (App.scheduleTrend) App.scheduleTrend();
+  }
+
+  // ------------------------------------------------------------ picks lock
+
+  const LOCK_COUNT = 20000;
+  const lockKey = () => JSON.stringify([state.event.id, state.stage.id, state.settings.vrsScale, state.settings.hltvScaleMode,
+    state.settings.hltvScaleManual, state.adjusts, state.many.seed]);
+  const todayISO = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  const stageLocked = () => S.isLocked(state.stage, state.results.size, todayISO());
+  const cardModeNow = () => S.cardMode(stageLocked(), App.viewingPoint(), !!state.editing[state.stage.id]);
+
+  /** Start-of-stage simulations (no real results), used by Maximize at every viewing point. Cached per settings. */
+  async function lockData() {
+    const key = lockKey();
+    if (state.lock && state.lock.key === key) return state.lock.data || state.lock.pending;
+    const pending = simulateSweep({ fixed: new Map(), count: LOCK_COUNT, seed: state.many.seed, isStale: () => lockKey() !== key })
+      .then((data) => { if (data && lockKey() === key) state.lock = { key, data }; return data; });
+    state.lock = { key, pending, data: null };
+    return pending;
+  }
+  /** The lock run's data for the current odds view. */
+  async function lockViewData() {
+    const d = await lockData();
+    return d && (state.many.view === "avg" ? d.pooled : d.runs[state.many.view]);
   }
 
   // ------------------------------------------------------------ view mode (logos only)
@@ -429,6 +471,6 @@
     if (events.length > 1) select.value = state.event.id;
   }
 
-  Object.assign(App, { reducedMotion, animateHeight, durationFor, countTo, S, N, DEFAULT_SEED, $, esc, pct, signed, events, SWEEP, MAX_PER_WEIGHT, CARD_COLORS, state, scoresHTML, teamChip, teamLogo, store, save, computeAdjusts, ownResults, activeResults, defaultCards, defaultStageId, stageStatusOf, loadStage, renderStageBar, writeRoute, openRoute, showPage, simulatable, recompute, sweepKey, requestMany, viewData, weightLabel, viewLabel, setView, runMany, applyViewMode, bindViewMode, bindTabs, boot });
+  Object.assign(App, { simulateSweep, lockData, lockViewData, stageLocked, cardModeNow, todayISO, reducedMotion, animateHeight, durationFor, countTo, S, N, DEFAULT_SEED, $, esc, pct, signed, events, SWEEP, MAX_PER_WEIGHT, CARD_COLORS, state, scoresHTML, teamChip, teamLogo, store, save, computeAdjusts, ownResults, activeResults, defaultCards, defaultStageId, stageStatusOf, loadStage, renderStageBar, writeRoute, openRoute, showPage, simulatable, recompute, sweepKey, requestMany, viewData, weightLabel, viewLabel, setView, runMany, applyViewMode, bindViewMode, bindTabs, boot });
   document.addEventListener("DOMContentLoaded", boot);
 })();

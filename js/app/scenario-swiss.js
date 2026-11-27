@@ -122,7 +122,20 @@
     drawFlow();
 
     renderScenarioToolbar($("bracket"));
-    document.querySelectorAll(".scen-score").forEach((el) => { el.textContent = App.scenarioScore(state.cards[+el.dataset.card]); });
+    App.renderWhatIf();
+  }
+
+  /** Each card's score on the bracket shown (what-if), on the Bracket page. */
+  function renderWhatIf() {
+    const res = state.single.result;
+    const playoffs = state.stage.type === "playoffs";
+    const cards = state.cards.map((card, c) => ({ card, c })).filter(({ card }) => (playoffs ? card.picks && S.isPlayoffCardValid(card.picks) : card.slots && S.isCardValid(card.slots)));
+    $("whatifScores").innerHTML = res && cards.length ? `<span class="whatif-k">On this bracket</span>` + cards.map(({ card, c }) => {
+      let score, of;
+      if (playoffs) { const h = S.playoffHits(card.picks, S.outcomeCode(res.reach, 0)); score = h.qf + h.sf + h.champ; of = 7; }
+      else { score = S.hitsFor(res.finish, S.flattenCard(card.slots)); of = 10; }
+      return `<span class="whatif-card"><i class="swatch-dot" style="background:${App.CARD_COLORS[c % App.CARD_COLORS.length]}"></i>${esc(card.name)} <b class="num">${score}/${of}</b></span>`;
+    }).join("") : "";
   }
 
   /** Mode buttons, real-results note, warnings and replay controls shared by the Swiss and playoff brackets. */
@@ -253,5 +266,5 @@
     });
   }
 
-  Object.assign(App, { seriesRule, renderScenarioToolbar, settleResults, realRecords, setRealResult, cardBadgesFor, renderScenario, drawRibbon, drawFlow, highlightTeam, bindScenarioControls });
+  Object.assign(App, { seriesRule, renderWhatIf, renderScenarioToolbar, settleResults, realRecords, setRealResult, cardBadgesFor, renderScenario, drawRibbon, drawFlow, highlightTeam, bindScenarioControls });
 })();

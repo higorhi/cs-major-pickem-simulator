@@ -183,3 +183,15 @@ test("ratings must be published before the stage starts", () => {
   assert.deepEqual(s1.ratingsAsOf, { vrs: "2026-11-23", hltv: "2026-11-23" });
   assert.deepEqual(s2.ratingsAsOf, { vrs: "2026-11-27", hltv: "2026-11-23" });
 });
+
+test("picks lock at the first result or once the start day has passed; card modes follow", () => {
+  const view = { startDate: "2026-11-28" };
+  assert.equal(events.isLocked(view, 0, "2026-11-27"), false);
+  assert.equal(events.isLocked(view, 0, "2026-11-28"), false, "the start day itself is still open until a result exists");
+  assert.equal(events.isLocked(view, 0, "2026-11-29"), true);
+  assert.equal(events.isLocked(view, 1, "2026-11-20"), true);
+  assert.equal(events.cardMode(false, 0, false), "build");
+  assert.equal(events.cardMode(true, 0, false), "build", "Picks lock point is always build mode");
+  assert.equal(events.cardMode(true, 3, false), "tracking");
+  assert.equal(events.cardMode(true, 3, true), "edit");
+});

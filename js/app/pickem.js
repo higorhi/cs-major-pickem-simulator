@@ -20,12 +20,12 @@
     return d ? S.slotProbabilities(d.counts, d.count) : null;
   };
 
-  function tileHTML(team, { prob = null, v = 0, zc = "", attrs = "", chips = "", removable = false, cls = "", focusable = true } = {}) {
+  function tileHTML(team, { prob = null, v = 0, zc = "", attrs = "", chips = "", removable = false, cls = "", focusable = true, decided = "open" } = {}) {
     const name = state.teams[team].name;
     return `<div class="tile ${cls}" ${focusable ? 'tabindex="0" role="button"' : ""} data-team="${team}" ${attrs} style="--v:${v.toFixed(2)};${zc}"
       aria-label="${esc(name)}${prob !== null ? ", " + pct(prob, 0) : ""}" title="${esc(name)}${prob !== null ? " · " + pct(prob, 1) : ""}">
       <span class="tlogo">${teamLogo(team)}</span>
-      <span class="tprob num">${prob !== null ? pct(prob, 0) : "&nbsp;"}</span>${scoresHTML(team, "tscores")}${chips}
+      <span class="tprob num">${decided === "correct" ? "hit" : decided === "wrong" ? "missed" : prob !== null ? pct(prob, 0) : "&nbsp;"}</span>${scoresHTML(team, "tscores")}${chips}
       ${removable ? `<button class="remove" aria-label="Remove ${esc(name)} from the card" title="Remove">×</button>` : ""}</div>`;
   }
 
@@ -35,7 +35,7 @@
   function maximizeHTML(card) {
     const t = state.target;
     return `<div class="maxctl" role="group" aria-label="Fill ${esc(card.name)} automatically">
-      <button class="btn small" data-act="max" title="Replace this card with the best one for the goal on the right">Maximize</button>
+      <button class="btn small" data-act="max" title="Replace this card with the best one for the goal on the right, using the odds at picks lock">Maximize</button>
       <select class="goal" aria-label="What to maximize">
         <option value="p" ${state.maxGoal === "p" ? "selected" : ""}>chance of ${t}+ right</option>
         <option value="exp" ${state.maxGoal === "exp" ? "selected" : ""}>number of right picks</option>
@@ -44,16 +44,45 @@
         <span class="tipbox" role="tooltip" id="tip-${esc(card.name.slice(-1))}">
           <b>Chance of ${t}+ right</b> finds the card most likely to reach your target of ${t} correct picks, which is what the Pick’Em challenge asks for. It scores cards on the simulated brackets, so it accounts for picks that rise and fall together.
           <b>Number of right picks</b> finds the card with the highest average number of correct picks, judging each pick on its own.
-          <span class="muted">Both use the “Odds from” setting and replace this card. Usually they differ by a swap or two, if at all.</span>
+          <span class="muted">Both use the odds at picks lock (no results of this stage, like in the game) with the “Odds from” setting, and replace this card.</span>
         </span></span>
     </div>`;
   }
 
   const sourceKey = (src) => (src ? (src.type === "pool" ? `pool:${src.team}` : `${src.card}:${src.slot}:${src.pos}`) : "");
 
+  /** Panel mode classes, lock note and the Edit picks button for the current stage and viewing point. */
+  function renderMode() {
+    const mode = App.cardModeNow(), panel = $("pickemPanel");
+    panel.classList.toggle("mode-build", mode === "build");
+    panel.classList.toggle("mode-tracking", mode === "tracking");
+    panel.classList.toggle("mode-edit", mode === "edit");
+    const locked = App.stageLocked();
+    const date = state.stage.startDate ? new Date(state.stage.startDate + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "the stage start";
+    $("pickemHelp").hidden = mode === "tracking";
+    $("editPicks").hidden = mode === "build";
+    $("editPicks").textContent = mode === "edit" ? "Done editing" : "Edit picks";
+    $("lockNote").hidden = !locked;
+    $("lockNote").innerHTML = mode === "tracking" ? `<span class="lock-badge">Locked ${esc(date)}</span> Tracking your picks as results come in.`
+      : mode === "edit" ? `<span class="lock-badge">Locked ${esc(date)}</span> In the game these picks are locked; editing here is for exploring.`
+      : `<span class="lock-badge">Picks lock</span> Odds before any result of this stage, as when picks were made.`;
+    return mode;
+  }
+
+  /** Headline chances count to their new value. */
+  function animateHeadlines() {
+    document.querySelectorAll("#cards .countup").forEach((el) => {
+      const c = el.dataset.card, to = Number(el.dataset.to);
+      el.dataset.value = String(state.countLast[c] ?? to);
+      App.countTo(el, to, (v) => pct(v));
+      state.countLast[c] = to;
+    });
+  }
+
   function renderPickem() {
     if (drag.active) return;
-    if (state.stage.type === "playoffs") { App.renderPlayoffCards(); return; }
+    renderMode();
+    if (state.stage.type === "playoffs") { App.renderPlayoffCards(); animateHeadlines(); App.renderTrend?.(); return; }
     const P = slotProbs();
     const metric = state.poolMetric;
     const zcolor = ["--zc:var(--good)", "--zc:var(--accent)", "--zc:var(--bad)"];
@@ -87,7 +116,7 @@
           const status = team >= 0 && rec ? S.pickStatus(slot, rec.wins[team], rec.losses[team]) : "open";
           const mark = status === "open" ? "" : `<span class="pickmark ${status}" title="${status === "correct" ? "Already correct" : "Already wrong"} from real results">${status === "correct" ? "✓" : "✗"}</span>`;
           const inner = team >= 0
-            ? tileHTML(team, { prob: P ? P[team][slot] : null, v: P ? Math.min(1, P[team][slot] / (slot === 0 ? 0.5 : 1)) : 0,
+            ? tileHTML(team, { prob: P ? P[team][slot] : null, decided: status, v: P ? Math.min(1, P[team][slot] / (slot === 0 ? 0.5 : 1)) : 0,
               zc: zcolor[slot], attrs: `data-card="${c}" data-slot="${slot}" data-pos="${pos}"`, removable: true,
               cls: [isSel ? "selected" : "", status !== "open" ? "pick-" + status : ""].join(" "), chips: mark })
             : `<span class="slot-empty" aria-hidden="true">+</span>`;
@@ -106,6 +135,8 @@
     }).join("");
 
     renderSweep();
+    animateHeadlines();
+    if (App.renderTrend) App.renderTrend();
 
     if (focusKey) {
       const el = document.querySelector(`#pickemPanel [data-card="${focusKey.split(":")[0]}"][data-slot="${focusKey.split(":")[1]}"][data-pos="${focusKey.split(":")[2]}"][tabindex]`)
@@ -133,12 +164,12 @@
   function cardStatsHTML(c) {
     const card = state.cards[c], data = viewData(), all = state.many.data;
     const placed = card.slots.flat().filter((t) => t >= 0).length;
-    let scen = `<div class="bigstat scen"><b class="num scen-score" data-card="${c}">${scenarioScore(card)}</b><span>this scenario</span></div>`;
+    let scen = "";
     if (activeResults().size) {
       const { wins, losses } = App.realRecords();
       const prog = S.cardProgress(card.slots, wins, losses);
       const reached = prog.correct >= state.target;
-      scen = `<div class="bigstat real ${reached ? "reached" : ""}"><b class="num">${prog.correct}<small>/${placed}</small></b><span>${reached ? "target reached" : `already right · ${prog.wrong} wrong`}</span></div>` + scen;
+      scen = `<div class="bigstat real ${reached ? "reached" : ""}"><span class="progress-line"><b class="pl-right">${prog.correct}</b> right <b class="pl-wrong">${prog.wrong}</b> wrong <b class="pl-open">${prog.open}</b> open</span><span>${reached ? "target reached" : "so far"}</span></div>`;
     }
     if (!S.isCardValid(card.slots)) {
       let extra = "";
@@ -153,7 +184,10 @@
     const dist = memo(all, `dist:${state.many.view}:${slotsKey(card.slots)}`, () => S.hitDistribution(data.codes, N, data.count, S.flattenCard(card.slots)));
     const { pAtLeast, expected } = S.cardStats(dist, data.count, state.target);
     const shares = dist.map((d) => d / data.count), max = Math.max(...shares);
-    return `<div class="bigstat"><b class="num">${pct(pAtLeast)}</b><span>chance of ${state.target}+ right</span></div>
+    const vp = App.viewingPoint(), last = state.stage.type === "playoffs" ? 3 : 5;
+    const at = vp === 0 ? "at picks lock" : vp === last ? "final result" : App.timelinePointLabel(vp).replace(/^./, (x) => x.toLowerCase());
+    return `<div class="bigstat lead"><b class="num countup" data-card="${c}" data-to="${pAtLeast}">${pct(pAtLeast)}</b><span>chance of ${state.target}+ right · ${at}</span></div>
+      <div class="trend" data-card="${c}" aria-label="Chance over time"></div>
       <div class="bigstat"><b class="num">${expected.toFixed(2)}</b><span>avg right picks</span></div>${scen}
       <div class="minihist"><div class="hist" role="img" aria-label="Distribution of correct picks">${shares.map((sh, k) =>
         `<div class="${k >= state.target ? "ok" : ""}" title="${k} correct: ${pct(sh)}"><i style="height:${(100 * sh / max).toFixed(1)}%"></i></div>`).join("")}</div>
@@ -325,7 +359,7 @@
     root.addEventListener("pointerdown", (e) => {
       if (e.pointerType === "mouse" && e.button !== 0) return;
       const tile = e.target.closest(".tile");
-      if (!tile || e.target.closest(".remove")) return;
+      if (!tile || e.target.closest(".remove") || root.classList.contains("mode-tracking")) return;
       Object.assign(drag, { src: sourceFromTile(tile), tile, startX: e.clientX, startY: e.clientY, pointerId: e.pointerId, active: false });
     });
 
@@ -431,6 +465,10 @@
       state.target = Math.max(1, Math.min(10, Math.round(+e.target.value) || 5)); e.target.value = state.target;
       renderPickem(); save();
     });
+    $("editPicks").addEventListener("click", () => {
+      state.editing[state.stage.id] = !state.editing[state.stage.id];
+      renderPickem();
+    });
     $("addCard").addEventListener("click", () => {
       if (state.cards.length >= 4) return;
       const used = new Set(state.cards.map((c) => c.name));
@@ -444,7 +482,7 @@
 
   async function runCardAction(btn) {
     if (state.stage.type === "playoffs") { App.playoffCardAction(btn); return; }
-    const c = +btn.closest(".pcard").dataset.card, card = state.cards[c], data = viewData();
+    const c = +btn.closest(".pcard").dataset.card, card = state.cards[c];
     const act = btn.dataset.act;
     selected = null;
     if (act === "clear") { card.slots = [[-1, -1], new Array(6).fill(-1), [-1, -1]]; commit(true); return; }
@@ -453,7 +491,12 @@
       $("addCard").disabled = false;
       commit(true); return;
     }
-    if (!data) { $("status").textContent = "Run a simulation first."; return; }
+    // Maximize only knows what a player knew when picks locked: start-of-stage simulations.
+    const label0 = btn.textContent;
+    btn.disabled = true; btn.textContent = "Simulating…";
+    const data = await App.lockViewData();
+    btn.disabled = false; btn.textContent = label0;
+    if (!data) return;
     const best = S.bestExpectedCard(S.slotProbabilities(data.counts, data.count));
     if (act === "max" && state.maxGoal === "exp") card.slots = best;
     else {
@@ -466,5 +509,5 @@
     commit(true);
   }
 
-  Object.assign(App, { ZONES, drag, slotProbs, tileHTML, ICON_ERASER, ICON_TRASH, maximizeHTML, sourceKey, renderPickem, memo, slotsKey, scenarioScore, cardStatsHTML, sweepStats, sweepSummary, renderSweep, updateAllCards, applyDrop, commit, targetFromElement, sourceFromTile, endDrag, bindPickem, runCardAction });
+  Object.assign(App, { renderMode, animateHeadlines, ZONES, drag, slotProbs, tileHTML, ICON_ERASER, ICON_TRASH, maximizeHTML, sourceKey, renderPickem, memo, slotsKey, scenarioScore, cardStatsHTML, sweepStats, sweepSummary, renderSweep, updateAllCards, applyDrop, commit, targetFromElement, sourceFromTile, endDrag, bindPickem, runCardAction });
 })();

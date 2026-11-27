@@ -95,6 +95,12 @@
   const effectiveAdjusts = (teams, eventAdjusts, overrides) => teams.map((t) =>
     t.key in overrides ? overrides[t.key] : t.key in eventAdjusts ? eventAdjusts[t.key] : t.adjust || 0);
 
+  /** Picks lock once a stage has any real result or its first day has passed (today as YYYY-MM-DD, local). */
+  const isLocked = (view, resultCount, today) => resultCount > 0 || (!!view.startDate && today > view.startDate);
+
+  /** Card mode: "build" before the lock or at the Picks lock point, "edit" when editing after the lock, "tracking" otherwise. */
+  const cardMode = (locked, viewingPoint, editing) => (!locked || viewingPoint === 0 ? "build" : editing ? "edit" : "tracking");
+
   /** "unset" (teams not known), "upcoming", "live" or "finished", from the number of real results. */
   function stageStatus(view, resultCount) {
     if (!view.teams) return "unset";
@@ -123,5 +129,5 @@
   // The playoff engine loads after this module in the browser; resolve it when needed.
   const bracketEngine = () => (typeof module === "object" && module.exports ? require("./playoffs.js") : engine);
 
-  return { STAGE_SIZE, STAGE_MATCHES, validateEvent, stageView, effectiveAdjusts, stageStatus, checkShippedResults };
+  return { STAGE_SIZE, STAGE_MATCHES, validateEvent, stageView, effectiveAdjusts, isLocked, cardMode, stageStatus, checkShippedResults };
 });
