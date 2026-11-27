@@ -23,6 +23,7 @@
     single: { seed: DEFAULT_SEED, mode: "chalk", forced: new Map(), result: null, flow: [], ribbons: [], focused: null },
     many: { count: 50000, seed: DEFAULT_SEED, token: 0, running: false, data: null, pendingKey: null, view: "avg", sort: { key: "qual", dir: -1 }, timer: 0 },
     sweepMetric: "p",
+    maxGoal: "p",
     cards: [],
     target: 5,
     poolMetric: 1,
@@ -549,11 +550,29 @@
     const list = (title, items) => `<div class="insight"><h3>${title}</h3><ol>${items.map(([i, p]) => `<li>${teamChip(i)}<b>${pct(p)}</b></li>`).join("")}</ol></div>`;
     const by = (fn, d = -1) => [...rows].sort((a, b) => (fn(a) - fn(b)) * d).map((r) => [r.i, fn(r)]);
     const tossups = [...rows].sort((a, b) => Math.abs(a.qual - 0.5) - Math.abs(b.qual - 0.5)).map((r) => [r.i, r.qual]);
+    renderSensitivity();
     $("insights").innerHTML =
       list("Most likely 3–0", top(by((r) => r.f[0]))) +
       list("Most likely 0–3", top(by((r) => r.f[5]))) +
       list("Safest to qualify", top(by((r) => r.qual))) +
       list("Toss-ups (qualify chance)", top(tossups));
+  }
+
+  /** Qualify chance with HLTV only vs VRS only, for the teams whose fate depends most on the ranking. */
+  function renderSensitivity() {
+    const d = state.many.data;
+    const qual = (run) => run.counts.map((c) => (c[0] + c[1] + c[2]) / run.count);
+    const h = qual(d.runs[0]), v = qual(d.runs[SWEEP.length - 1]);
+    const order = state.teams.map((_, i) => i).sort((a, b) => Math.abs(v[b] - h[b]) - Math.abs(v[a] - h[a]));
+    $("sensitivity").innerHTML = order.map((i) => {
+      const gap = v[i] - h[i], lo = Math.min(v[i], h[i]);
+      const who = Math.abs(gap) < 0.005 ? `<span class="muted">same</span>`
+        : `<span class="${gap > 0 ? "v" : "h"}">${gap > 0 ? "VRS" : "HLTV"} +${Math.round(Math.abs(gap) * 100)}</span>`;
+      return `<div class="srow" title="${esc(state.teams[i].name)}: ${pct(h[i])} with HLTV only, ${pct(v[i])} with VRS only">${teamChip(i)}
+        <div class="dumb"><i class="bar" style="left:${(lo * 100).toFixed(1)}%;width:${(Math.abs(gap) * 100).toFixed(1)}%"></i>
+        <i class="dot h" style="left:${(h[i] * 100).toFixed(1)}%"></i><i class="dot v" style="left:${(v[i] * 100).toFixed(1)}%"></i></div>
+        <span class="gap num">${who}</span></div>`;
+    }).join("");
   }
 
   function bindManyControls() {
@@ -603,6 +622,26 @@
       ${removable ? `<button class="remove" aria-label="Remove ${esc(name)} from the card" title="Remove">×</button>` : ""}</div>`;
   }
 
+  const ICON_ERASER = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>`;
+  const ICON_TRASH = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg>`;
+
+  function maximizeHTML(card) {
+    const t = state.target;
+    return `<div class="maxctl" role="group" aria-label="Fill ${esc(card.name)} automatically">
+      <button class="btn small" data-act="max" title="Replace this card with the best one for the goal on the right">Maximize</button>
+      <select class="goal" aria-label="What to maximize">
+        <option value="p" ${state.maxGoal === "p" ? "selected" : ""}>chance of ${t}+ right</option>
+        <option value="exp" ${state.maxGoal === "exp" ? "selected" : ""}>number of right picks</option>
+      </select>
+      <span class="tip" tabindex="0" aria-describedby="tip-${esc(card.name.slice(-1))}"><span class="tipicon" aria-hidden="true">?</span>
+        <span class="tipbox" role="tooltip" id="tip-${esc(card.name.slice(-1))}">
+          <b>Chance of ${t}+ right</b> finds the card most likely to reach your target of ${t} correct picks, which is what the Pick’Em challenge asks for. It scores cards on the simulated brackets, so it accounts for picks that rise and fall together.
+          <b>Number of right picks</b> finds the card with the highest average number of correct picks, judging each pick on its own.
+          <span class="muted">Both use the “Odds from” setting and replace this card. Usually they differ by a swap or two, if at all.</span>
+        </span></span>
+    </div>`;
+  }
+
   const sourceKey = (src) => (src ? (src.type === "pool" ? `pool:${src.team}` : `${src.card}:${src.slot}:${src.pos}`) : "");
 
   function renderPickem() {
@@ -645,12 +684,11 @@
         }).join("")}</div></div>`).join("");
       return `<article class="pcard" data-card="${c}">
         <header>
-          <h3><i class="swatch-dot" style="background:${CARD_COLORS[c % CARD_COLORS.length]}"></i>${esc(card.name)} <small class="muted num">${placed}/10</small></h3>
+          <h3><i class="swatch-dot" style="background:${CARD_COLORS[c % CARD_COLORS.length]}"></i>${esc(card.name)}${placed < 10 ? ` <small class="muted num">${placed}/10</small>` : ""}</h3>
           <div class="cstats">${cardStatsHTML(c)}</div>
-          <div class="toolbar"><button class="btn small" data-act="best" title="Fill with the card that maximises the average number of correct picks">Best expected</button>
-          <button class="btn small" data-act="opt" title="Search for the card with the highest chance of reaching your target">Maximize chance</button>
-          <button class="btn small" data-act="clear">Clear</button>
-          ${total > 1 ? `<button class="btn small" data-act="delete" aria-label="Delete ${esc(card.name)}">Delete</button>` : ""}</div>
+          <div class="toolbar">${maximizeHTML(card)}
+          <button class="iconbtn" data-act="clear" title="Clear all picks on ${esc(card.name)}" aria-label="Clear ${esc(card.name)}">${ICON_ERASER}</button>
+          ${total > 1 ? `<button class="iconbtn danger" data-act="delete" title="Delete ${esc(card.name)}" aria-label="Delete ${esc(card.name)}">${ICON_TRASH}</button>` : ""}</div>
         </header>
         <div class="zones">${zones}</div></article>`;
     }).join("");
@@ -697,8 +735,8 @@
     const dist = memo(all, `dist:${state.many.view}:${slotsKey(card.slots)}`, () => S.hitDistribution(data.codes, N, data.count, S.flattenCard(card.slots)));
     const { pAtLeast, expected } = S.cardStats(dist, data.count, state.target);
     const shares = dist.map((d) => d / data.count), max = Math.max(...shares);
-    return `<div class="bigstat"><b class="num">${pct(pAtLeast)}</b><span>chance of ${state.target}+ correct</span></div>
-      <div class="bigstat"><b class="num">${expected.toFixed(2)}</b><span>expected correct picks</span></div>${scen}
+    return `<div class="bigstat"><b class="num">${pct(pAtLeast)}</b><span>chance of ${state.target}+ right</span></div>
+      <div class="bigstat"><b class="num">${expected.toFixed(2)}</b><span>avg right picks</span></div>${scen}
       <div class="minihist"><div class="hist" role="img" aria-label="Distribution of correct picks">${shares.map((sh, k) =>
         `<div class="${k >= state.target ? "ok" : ""}" title="${k} correct: ${pct(sh)}"><i style="height:${(100 * sh / max).toFixed(1)}%"></i></div>`).join("")}</div>
         <div class="histlabels">${shares.map((_, k) => `<span>${k}</span>`).join("")}</div></div>`;
@@ -935,6 +973,14 @@
       if (!applyDrop(src, target)) renderPickem(); else commit(true);
     });
 
+    root.addEventListener("change", (e) => {
+      if (!e.target.matches("select.goal")) return;
+      state.maxGoal = e.target.value;
+      try { localStorage.setItem("major-sim:maxGoal", state.maxGoal); } catch { /* ignore */ }
+      document.querySelectorAll("select.goal").forEach((sel) => { sel.value = state.maxGoal; });
+    });
+    try { state.maxGoal = localStorage.getItem("major-sim:maxGoal") === "exp" ? "exp" : "p"; } catch { /* ignore */ }
+
     root.addEventListener("keydown", (e) => {
       if ((e.key === "Enter" || e.key === " ") && e.target.matches(".tile, .slot")) { e.preventDefault(); e.target.click(); }
     });
@@ -991,7 +1037,7 @@
     }
     if (!data) { $("status").textContent = "Run a simulation first."; return; }
     const best = S.bestExpectedCard(S.slotProbabilities(data.counts, data.count));
-    if (act === "best") card.slots = best;
+    if (act === "max" && state.maxGoal === "exp") card.slots = best;
     else {
       const label = btn.textContent;
       btn.disabled = true; btn.textContent = "Optimizing…";
