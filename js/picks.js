@@ -178,54 +178,9 @@
     return slots;
   }
 
-  /**
-   * Paired comparison of two cards on the same brackets: difference in P(correct >= threshold)
-   * with its standard error. |diff| < 2·se means the cards are statistically tied.
-   */
-  function pairedDifference(codes, n, total, slotsA, slotsB, threshold) {
-    const fa = flattenCard(slotsA), fb = flattenCard(slotsB);
-    let sum = 0, sumSq = 0, hitA = 0, hitB = 0;
-    for (let s = 0; s < total; s++) {
-      const base = s * n;
-      const a = hitsFor(codes.subarray(base, base + n), fa) >= threshold ? 1 : 0;
-      const b = hitsFor(codes.subarray(base, base + n), fb) >= threshold ? 1 : 0;
-      const d = a - b;
-      sum += d; sumSq += d * d; hitA += a; hitB += b;
-    }
-    const mean = sum / total;
-    const variance = Math.max(0, sumSq / total - mean * mean) * total / Math.max(1, total - 1);
-    return { diff: mean, se: Math.sqrt(variance / total), pA: hitA / total, pB: hitB / total };
-  }
-
-  /**
-   * Stress test: for every team, how does the card's P(correct >= threshold) change when that team
-   * wins or loses its round-1 match? `round1` is the per-bracket bitmask recorded by the engine.
-   * Returns [{ team, opponent, pWin, whenWin, whenLose }] plus the unconditional `base`.
-   */
-  function round1Conditional(codes, n, total, round1, slots, threshold) {
-    const picks = flattenCard(slots), half = n / 2;
-    const winN = new Array(n).fill(0), winHit = new Array(n).fill(0), loseHit = new Array(n).fill(0);
-    let baseHit = 0;
-    for (let s = 0; s < total; s++) {
-      const ok = hitsFor(codes.subarray(s * n, s * n + n), picks) >= threshold ? 1 : 0;
-      baseHit += ok;
-      const mask = round1[s];
-      for (let t = 0; t < n; t++) {
-        const bit = (mask >> (t % half)) & 1;
-        const won = t < half ? bit === 1 : bit === 0;
-        if (won) { winN[t]++; winHit[t] += ok; } else loseHit[t] += ok;
-      }
-    }
-    const rows = Array.from({ length: n }, (_, t) => ({
-      team: t, opponent: t < half ? t + half : t - half, pWin: winN[t] / total,
-      whenWin: winN[t] ? winHit[t] / winN[t] : NaN, whenLose: total - winN[t] ? loseHit[t] / (total - winN[t]) : NaN,
-    }));
-    return { base: baseHit / total, rows };
-  }
-
   return {
     SLOT_SIZES, SLOT_LABELS, SLOT_HIT, TOTAL_PICKS,
     flattenCard, isCardValid, hitsFor, hitDistribution, cardStats,
-    slotProbabilities, bestExpectedCard, optimizeCard, pairedDifference, round1Conditional,
+    slotProbabilities, bestExpectedCard, optimizeCard,
   };
 });

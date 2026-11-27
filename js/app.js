@@ -23,6 +23,7 @@
     target: 5,
     poolMetric: 1,
     hideScores: false,
+    builderHidden: false,
     matrixFmt: "bo1",
     matchup: { a: 0, b: 1 },
   };
@@ -103,7 +104,6 @@
     document.title = `${event.name} ${event.stage} · Pick’Em Simulator`;
     renderPickem();
     buildRatingsTable();
-    buildMatchupSelects();
     renderAbout();
     syncControls();
     recompute(true);
@@ -182,8 +182,12 @@
       document.querySelectorAll("#matrixFormat button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
       renderMatrix();
     });
-    $("mA").addEventListener("change", (e) => { state.matchup.a = +e.target.value; renderMatchup(); });
-    $("mB").addEventListener("change", (e) => { state.matchup.b = +e.target.value; renderMatchup(); });
+    $("tab-lab").addEventListener("click", (e) => {
+      const btn = e.target.closest(".logobtn"); if (!btn) return;
+      const t = +btn.dataset.team, mu = state.matchup;
+      if (btn.dataset.side === "a") { if (t === mu.b) mu.b = mu.a; mu.a = t; } else { if (t === mu.a) mu.a = mu.b; mu.b = t; }
+      renderMatchup();
+    });
   }
 
   // ------------------------------------------------------------ model tab views
@@ -208,14 +212,16 @@
     });
   }
 
-  function buildMatchupSelects() {
-    const opts = state.teams.map((t, i) => `<option value="${i}">${esc(t.name)}</option>`).join("");
-    $("mA").innerHTML = opts; $("mB").innerHTML = opts;
-    $("mA").value = state.matchup.a; $("mB").value = state.matchup.b;
-  }
-
   function renderMatchup() {
     const { a, b } = state.matchup, m = state.model;
+    const grid = (side, chosen, other) => state.teams.map((t, i) => `<button class="logobtn ${i === chosen ? "sel" : ""} ${i === other ? "taken" : ""}" data-side="${side}" data-team="${i}"
+      aria-pressed="${i === chosen}" title="${esc(t.name)} · VRS ${t.vrs} · HLTV ${t.hltv}" aria-label="${esc(t.name)}">${teamLogo(i)}</button>`).join("");
+    $("gridA").innerHTML = grid("a", a, b);
+    $("gridB").innerHTML = grid("b", b, a);
+    const ta = state.teams[a], tb = state.teams[b];
+    $("matchupHead").innerHTML = `<div class="side a"><span class="biglogo">${teamLogo(a)}</span><b>${esc(ta.name)}</b><small class="muted num">VRS ${ta.vrs} · HLTV ${ta.hltv}</small></div>
+      <span class="vs">vs</span>
+      <div class="side b"><span class="biglogo">${teamLogo(b)}</span><b>${esc(tb.name)}</b><small class="muted num">VRS ${tb.vrs} · HLTV ${tb.hltv}</small></div>`;
     const rows = [
       ["VRS only (Bo1)", S.pairProb(m.vrsNats, a, b)],
       ["HLTV only (Bo1)", S.pairProb(m.hltvNats, a, b)],
@@ -223,7 +229,7 @@
       ["Blend + manual (Bo3)", S.seriesProb(m.prob[a][b])],
     ];
     $("matchupRows").innerHTML = rows.map(([label, p]) => `<div class="prob-row"><span class="lbl">${label}</span>
-      <div class="probbar" role="img" aria-label="${esc(state.teams[a].name)} ${pct(p, 0)}, ${esc(state.teams[b].name)} ${pct(1 - p, 0)}">
+      <div class="probbar" role="img" aria-label="${esc(ta.name)} ${pct(p, 0)}, ${esc(tb.name)} ${pct(1 - p, 0)}">
       <span class="a num" style="width:${(p * 100).toFixed(1)}%">${pct(p, 0)}</span><span class="b num">${pct(1 - p, 0)}</span></div></div>`).join("");
   }
 
@@ -334,10 +340,7 @@
     $("modeRandom").setAttribute("aria-pressed", String(s.mode === "random"));
     $("modeChalk").setAttribute("aria-pressed", String(s.mode === "chalk"));
     $("reroll").textContent = s.mode === "random" ? "Roll another draw" : "Roll a sampled draw";
-    $("scenarioScore").innerHTML = state.cards.map((card) => {
-      const picks = S.flattenCard(card.slots).filter(([t]) => t >= 0);
-      return `<span class="score-pill">${esc(card.name)} <b class="num">${S.hitsFor(finish, picks)}/${picks.length}</b></span>`;
-    }).join("");
+    document.querySelectorAll(".scen-score").forEach((el) => { el.textContent = scenarioScore(state.cards[+el.dataset.card]); });
   }
 
   /** One wide arrow between two record groups; its width grows with the number of teams that make the move. */
@@ -442,7 +445,6 @@
     const { count, seed } = m;
     const prob = state.model.prob;
     const codes = new Uint8Array(count * N);
-    const round1 = new Uint8Array(count);
     const rng = S.mulberry32(seed);
     const started = performance.now();
     m.running = true;
@@ -451,13 +453,13 @@
     const CHUNK = 5000;
     for (let done = 0; done < count;) {
       const c = Math.min(CHUNK, count - done);
-      S.simulateBatch(prob, c, rng, codes, done, round1);
+      S.simulateBatch(prob, c, rng, codes, done);
       done += c;
       $("progress").style.width = (100 * done / count) + "%";
       await new Promise((r) => setTimeout(r));
       if (token !== m.token) return; // superseded by a newer run
     }
-    m.data = { codes, round1, count, counts: S.tally(codes, N, count), cache: new Map() };
+    m.data = { codes, count, counts: S.tally(codes, N, count), cache: new Map() };
     m.running = false;
     $("run").disabled = false;
     $("status").textContent = `${count.toLocaleString("en-US")} brackets in ${Math.round(performance.now() - started)} ms · ` +
@@ -600,21 +602,20 @@
             ${team < 0 ? `tabindex="0" role="button" aria-label="${esc(card.name)}, ${label}, empty slot ${pos + 1}"` : ""}>${inner}</div>`;
         }).join("")}</div></div>`).join("");
       return `<article class="pcard" data-card="${c}">
-        <header><h3>${esc(card.name)} <small class="muted num">${placed}/10</small></h3>
+        <header>
+          <h3>${esc(card.name)} <small class="muted num">${placed}/10</small></h3>
+          <div class="cstats">${cardStatsHTML(c)}</div>
           <div class="toolbar"><button class="btn small" data-act="best" title="Fill with the card that maximises the average number of correct picks">Best expected</button>
           <button class="btn small" data-act="opt" title="Search for the card with the highest chance of reaching your target">Maximize chance</button>
           <button class="btn small" data-act="clear">Clear</button>
-          ${total > 1 ? `<button class="btn small" data-act="delete" aria-label="Delete ${esc(card.name)}">Delete</button>` : ""}</div></header>
-        <div class="zones">${zones}</div>
-        <div class="cardstats">${cardStatsHTML(c)}</div></article>`;
+          ${total > 1 ? `<button class="btn small" data-act="delete" aria-label="Delete ${esc(card.name)}">Delete</button>` : ""}</div>
+        </header>
+        <div class="zones">${zones}</div></article>`;
     }).join("");
 
-    renderCompare();
-    renderStress();
-
     if (focusKey) {
-      const el = document.querySelector(`#tab-pickem [data-card="${focusKey.split(":")[0]}"][data-slot="${focusKey.split(":")[1]}"][data-pos="${focusKey.split(":")[2]}"][tabindex]`)
-        || document.querySelector(`#tab-pickem .slot[data-card="${focusKey.split(":")[0]}"][data-slot="${focusKey.split(":")[1]}"][data-pos="${focusKey.split(":")[2]}"]`);
+      const el = document.querySelector(`#pickemPanel [data-card="${focusKey.split(":")[0]}"][data-slot="${focusKey.split(":")[1]}"][data-pos="${focusKey.split(":")[2]}"][tabindex]`)
+        || document.querySelector(`#pickemPanel .slot[data-card="${focusKey.split(":")[0]}"][data-slot="${focusKey.split(":")[1]}"][data-pos="${focusKey.split(":")[2]}"]`);
       el?.focus();
       focusKey = null;
     }
@@ -627,73 +628,36 @@
   };
   const slotsKey = (slots) => slots.map((s) => s.join(".")).join("/");
 
+  /** Scenario score for one card: correct picks in the bracket currently shown on the Scenario page. */
+  function scenarioScore(card) {
+    const finish = state.single.result?.finish;
+    if (!finish) return "–";
+    const picks = S.flattenCard(card.slots).filter(([t]) => t >= 0);
+    return `${S.hitsFor(finish, picks)}/${picks.length}`;
+  }
+
   function cardStatsHTML(c) {
     const card = state.cards[c], data = state.many.data;
     const placed = card.slots.flat().filter((t) => t >= 0).length;
+    const scen = `<div class="bigstat scen"><b class="num scen-score" data-card="${c}">${scenarioScore(card)}</b><span>this scenario</span></div>`;
     if (!S.isCardValid(card.slots)) {
-      const hint = `<p class="warn">${placed}/10 placed. Drop ${10 - placed} more ${10 - placed === 1 ? "team" : "teams"} to see this card’s odds.</p>`;
-      if (!data || !placed) return hint;
-      const P = slotProbs();
-      const sofar = card.slots.reduce((sum, teams, slot) => sum + teams.reduce((s, t) => s + (t >= 0 ? P[t][slot] : 0), 0), 0);
-      return hint + `<p class="muted">Expected correct so far: <b class="num">${sofar.toFixed(2)}</b></p>`;
+      let extra = "";
+      if (data && placed) {
+        const P = slotProbs();
+        const sofar = card.slots.reduce((sum, teams, slot) => sum + teams.reduce((acc, t) => acc + (t >= 0 ? P[t][slot] : 0), 0), 0);
+        extra = ` Expected so far: ${sofar.toFixed(2)}.`;
+      }
+      return `<p class="warn">Place ${10 - placed} more ${10 - placed === 1 ? "team" : "teams"} to see the odds.${extra}</p>${scen}`;
     }
-    if (!data) return `<p class="muted">Waiting for the simulation…</p>`;
+    if (!data) return `<p class="muted">Waiting for the simulation…</p>${scen}`;
     const dist = memo(data, "dist:" + slotsKey(card.slots), () => S.hitDistribution(data.codes, N, data.count, S.flattenCard(card.slots)));
     const { pAtLeast, expected } = S.cardStats(dist, data.count, state.target);
     const shares = dist.map((d) => d / data.count), max = Math.max(...shares);
-    return `<div class="bigstats">
-        <div class="bigstat"><b>${pct(pAtLeast)}</b><span>chance of ${state.target}+ correct</span></div>
-        <div class="bigstat"><b>${expected.toFixed(2)}</b><span>expected correct picks</span></div></div>
-      <div><div class="hist" role="img" aria-label="Distribution of correct picks">${shares.map((sh, k) =>
+    return `<div class="bigstat"><b class="num">${pct(pAtLeast)}</b><span>chance of ${state.target}+ correct</span></div>
+      <div class="bigstat"><b class="num">${expected.toFixed(2)}</b><span>expected correct picks</span></div>${scen}
+      <div class="minihist"><div class="hist" role="img" aria-label="Distribution of correct picks">${shares.map((sh, k) =>
         `<div class="${k >= state.target ? "ok" : ""}" title="${k} correct: ${pct(sh)}"><i style="height:${(100 * sh / max).toFixed(1)}%"></i></div>`).join("")}</div>
         <div class="histlabels">${shares.map((_, k) => `<span>${k}</span>`).join("")}</div></div>`;
-  }
-
-  const pts = (x, d = 1) => (x >= 0 ? "+" : "−") + Math.abs(x * 100).toFixed(d);
-
-  function renderCompare() {
-    const data = state.many.data;
-    const valid = state.cards.map((c, i) => ({ c, i })).filter(({ c }) => S.isCardValid(c.slots));
-    const box = $("compareBody");
-    if (!data || valid.length < 2) {
-      box.innerHTML = `<p class="muted">Fill at least two cards to compare them on the same simulated brackets.</p>`;
-      return;
-    }
-    const rows = [];
-    for (let x = 0; x < valid.length; x++) for (let y = x + 1; y < valid.length; y++) {
-      const A = valid[x].c, B = valid[y].c;
-      const d = memo(data, `cmp:${slotsKey(A.slots)}|${slotsKey(B.slots)}|${state.target}`,
-        () => S.pairedDifference(data.codes, N, data.count, A.slots, B.slots, state.target));
-      const tied = Math.abs(d.diff) < 2 * d.se;
-      const verdict = tied ? `<span class="muted">Statistically tied</span>`
-        : `<b class="${d.diff > 0 ? "good" : "bad"}">${esc((d.diff > 0 ? A : B).name)} is ahead</b>`;
-      rows.push(`<tr><td class="left">${esc(A.name)} vs ${esc(B.name)}</td><td class="num">${pct(d.pA)}</td><td class="num">${pct(d.pB)}</td>
-        <td class="num">${pts(d.diff, 2)} pts <span class="muted">± ${(d.se * 100).toFixed(2)}</span></td><td class="left">${verdict}</td></tr>`);
-    }
-    box.innerHTML = `<div class="table-wrap"><table class="data cmp"><thead><tr><th class="left">Cards</th><th>First card ${state.target}+</th><th>Second card ${state.target}+</th>
-      <th>Difference (paired)</th><th class="left">Verdict</th></tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
-  }
-
-  function renderStress() {
-    const data = state.many.data;
-    const valid = state.cards.filter((c) => S.isCardValid(c.slots));
-    const table = $("stressTable");
-    if (!data || !valid.length) { table.innerHTML = ""; $("stressEmpty").hidden = false; return; }
-    $("stressEmpty").hidden = true;
-    const results = valid.map((c) => memo(data, `r1:${slotsKey(c.slots)}|${state.target}`,
-      () => S.round1Conditional(data.codes, N, data.count, data.round1, c.slots, state.target)));
-    const impact = (t) => Math.max(...results.map((r) => (1 - r.rows[t].pWin) * Math.abs(r.rows[t].whenLose - r.base)));
-    const order = state.teams.map((_, i) => i).sort((a, b) => impact(b) - impact(a));
-    const cell = (cond, base) => `<td class="num">${pct(cond)} <small class="${cond >= base ? "good" : "bad"}">${pts(cond - base)}</small></td>`;
-    const head = `<tr><th rowspan="2" class="left">Team</th><th rowspan="2" class="left">Round 1 vs</th><th rowspan="2">Wins</th>${valid.map((c, k) =>
-      `<th colspan="2" class="grp">${esc(c.name)} <span class="muted">base ${pct(results[k].base)}</span></th>`).join("")}</tr>
-      <tr>${valid.map(() => "<th>If wins</th><th>If loses</th>").join("")}</tr>`;
-    const body = order.map((t) => {
-      const r0 = results[0].rows[t];
-      return `<tr><td class="left">${teamChip(t)}</td><td class="left">${teamChip(r0.opponent)}</td><td class="num">${pct(r0.pWin, 0)}</td>${results.map((res) =>
-        cell(res.rows[t].whenWin, res.base) + cell(res.rows[t].whenLose, res.base)).join("")}</tr>`;
-    }).join("");
-    table.innerHTML = `<thead>${head}</thead><tbody>${body}</tbody>`;
   }
 
   function updateAllCards() { renderPickem(); renderScenario(); }
@@ -754,7 +718,7 @@
   }
 
   function bindPickem() {
-    const root = $("tab-pickem");
+    const root = $("pickemPanel");
 
     root.addEventListener("pointerdown", (e) => {
       if (e.pointerType === "mouse" && e.button !== 0) return;
@@ -842,6 +806,13 @@
       const b = e.target.closest("button"); if (!b) return;
       state.poolMetric = +b.dataset.metric; renderPickem();
     });
+    $("toggleBuilder").addEventListener("click", () => {
+      state.builderHidden = !state.builderHidden;
+      try { localStorage.setItem("major-sim:builderHidden", state.builderHidden ? "1" : "0"); } catch { /* ignore */ }
+      applyBuilderState();
+    });
+    try { state.builderHidden = localStorage.getItem("major-sim:builderHidden") === "1"; } catch { /* ignore */ }
+    applyBuilderState();
     $("target").addEventListener("change", (e) => {
       state.target = Math.max(1, Math.min(10, Math.round(+e.target.value) || 5)); e.target.value = state.target;
       renderPickem(); save();
@@ -854,6 +825,12 @@
       $("addCard").disabled = state.cards.length >= 4;
       commit(true);
     });
+  }
+
+  function applyBuilderState() {
+    $("pickemPanel").classList.toggle("collapsed", !!state.builderHidden);
+    $("toggleBuilder").textContent = state.builderHidden ? "Edit cards" : "Hide builder";
+    $("toggleBuilder").setAttribute("aria-expanded", String(!state.builderHidden));
   }
 
   async function runCardAction(btn) {

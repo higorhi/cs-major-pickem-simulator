@@ -196,41 +196,7 @@ test("threshold optimiser never does worse than its starting card", () => {
   assert.ok(f(opt) >= f(start) - 1e-12);
 });
 
-// ------------------------------------------- correlation / stress-test tools
-
-test("round-1 bitmask matches the traced round-1 winners", () => {
-  for (let seed = 1; seed <= 100; seed++) {
-    const rng = engine.mulberry32(seed);
-    const trace = [];
-    const { round1 } = engine.playSwiss(m.prob, () => rng(), { trace });
-    trace.filter((x) => x.round === 1).forEach((x, k) => assert.equal((round1 >> k) & 1, x.winner === x.a ? 1 : 0));
-  }
-});
-
-test("round-1 conditional probabilities average back to the unconditional one", () => {
-  const T = 30000, c = new Uint8Array(T * N), r1 = new Uint8Array(T);
-  engine.simulateBatch(m.prob, T, engine.mulberry32(77), c, 0, r1);
-  const nameToIdx = Object.fromEntries(event.teams.map((t, i) => [t.name, i]));
-  const card = event.cards[1];
-  const slots = [card.threeZero, card.advance, card.zeroThree].map((s) => s.map((n) => nameToIdx[n]));
-  const { base, rows } = picks.round1Conditional(c, N, T, r1, slots, 5);
-  for (const r of rows) {
-    const mix = r.pWin * r.whenWin + (1 - r.pWin) * r.whenLose;
-    assert.ok(Math.abs(mix - base) < 1e-9);
-    // P(win R1) agrees with the model
-    assert.ok(Math.abs(r.pWin - m.prob[r.team][r.opponent]) < 0.02);
-  }
-});
-
-test("paired difference is antisymmetric and zero for identical cards", () => {
-  const nameToIdx = Object.fromEntries(event.teams.map((t, i) => [t.name, i]));
-  const toSlots = (card) => [card.threeZero, card.advance, card.zeroThree].map((s) => s.map((n) => nameToIdx[n]));
-  const [A, B] = event.cards.map(toSlots);
-  const ab = picks.pairedDifference(codes, N, TOTAL, A, B, 5), ba = picks.pairedDifference(codes, N, TOTAL, B, A, 5);
-  assert.ok(Math.abs(ab.diff + ba.diff) < 1e-12);
-  assert.ok(Math.abs(ab.se - ba.se) < 1e-12);
-  assert.equal(picks.pairedDifference(codes, N, TOTAL, A, A, 5).diff, 0);
-});
+// ------------------------------------------- optimiser
 
 test("optimiser uses incremental scoring that agrees with a direct count", () => {
   const P = picks.slotProbabilities(counts, TOTAL);
