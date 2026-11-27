@@ -16,11 +16,74 @@ Open `index.html` directly (no build, no server needed), or `npm start` and visi
 
 ## Add a new Major / stage
 
-1. Copy `events/singapore-2026-stage2.js` to `events/<your-event>.js`.
-2. Update `id`, `name`, `stage`, `ratingsAsOf`, `teams` (**in initial seed order**) and the default `cards`.
-3. Add a `<script src="events/<your-event>.js"></script>` line in `index.html` before `js/app.js`.
+An event file describes one Major and all its stages. Create `events/<your-event>.js` and add a
+`<script src="events/<your-event>.js"></script>` line in `index.html` after `js/events.js` and before `js/app.js`.
 
-With more than one event loaded, an event picker appears in the header. Settings and cards are saved per event in `localStorage`.
+- `teams`: every team in the event, by short key, with `name`, `logo` and an optional `adjust` (manual Elo tweak for the whole event).
+- `stages[]`: in play order. Each has an `id`, a `label` and a `type` (`swiss` or `playoffs`).
+  - `seeds`: team keys, best seed first (16 for Swiss, 8 for playoffs), or `null` while the teams are not known.
+  - `series` (Swiss): `deciders-bo3` (Bo3 only for advancement / elimination matches) or `all-bo3`. `rounds` (playoffs): best-of per round.
+  - `ratings`: snapshot dates and VRS / HLTV points for every seeded team.
+  - `results` (optional): real results, each `{ round, a, b, winner }` by team key. Results that do not match the pairing rules are ignored with a warning.
+  - `cards` (optional): default Pick’Em cards by team key.
+
+The loader validates the file and reports the stage and team at fault. A minimal example (this exact block is checked by `npm test`):
+
+```js
+(self.MajorEvents = self.MajorEvents || []).push({
+  id: "example-major-2027",
+  name: "Example Major 2027",
+  sources: [{ label: "Valve Major supplemental rulebook", url: "https://github.com/ValveSoftware/counter-strike_rules_and_regs" }],
+  teams: {
+    vit: { name: "Vitality", logo: "https://example.org/vit.png" },
+    spi: { name: "Spirit", logo: "https://example.org/spi.png" },
+    mouz: { name: "MOUZ", logo: "https://example.org/mouz.png" },
+    fal: { name: "Falcons", logo: "https://example.org/fal.png" },
+    fur: { name: "FURIA", logo: "https://example.org/fur.png" },
+    aur: { name: "Aurora", logo: "https://example.org/aur.png" },
+    bb: { name: "BetBoom", logo: "https://example.org/bb.png" },
+    leg: { name: "Legacy", logo: "https://example.org/leg.png" },
+    navi: { name: "NAVI", logo: "https://example.org/navi.png" },
+    mgz: { name: "The MongolZ", logo: "https://example.org/mgz.png" },
+    g2: { name: "G2", logo: "https://example.org/g2.png" },
+    fut: { name: "FUT", logo: "https://example.org/fut.png" },
+    nem: { name: "Nemiga", logo: "https://example.org/nem.png" },
+    pari: { name: "PARIVISION", logo: "https://example.org/pari.png" },
+    nip: { name: "NIP", logo: "https://example.org/nip.png" },
+    fly: { name: "FlyQuest", logo: "https://example.org/fly.png" },
+  },
+  stages: [
+    {
+      id: "stage-3", label: "Stage 3", type: "swiss", series: "all-bo3",
+      seeds: ["vit", "spi", "mouz", "fal", "fur", "aur", "bb", "leg", "navi", "mgz", "g2", "fut", "nem", "pari", "nip", "fly"],
+      ratings: {
+        asOf: { vrs: "2027-06-01", hltv: "2027-06-08" },
+        values: {
+          vit: { vrs: 2000, hltv: 1000 },
+          spi: { vrs: 1975, hltv: 945 },
+          mouz: { vrs: 1950, hltv: 890 },
+          fal: { vrs: 1925, hltv: 835 },
+          fur: { vrs: 1900, hltv: 780 },
+          aur: { vrs: 1875, hltv: 725 },
+          bb: { vrs: 1850, hltv: 670 },
+          leg: { vrs: 1825, hltv: 615 },
+          navi: { vrs: 1800, hltv: 560 },
+          mgz: { vrs: 1775, hltv: 505 },
+          g2: { vrs: 1750, hltv: 450 },
+          fut: { vrs: 1725, hltv: 395 },
+          nem: { vrs: 1700, hltv: 340 },
+          pari: { vrs: 1675, hltv: 285 },
+          nip: { vrs: 1650, hltv: 230 },
+          fly: { vrs: 1625, hltv: 175 },
+        },
+      },
+      results: [{ round: 1, a: "vit", b: "navi", winner: "vit" }],
+      cards: [{ name: "Card A", threeZero: ["vit", "spi"], advance: ["mouz", "fal", "fur", "aur", "navi", "mgz"], zeroThree: ["nip", "fly"] }],
+    },
+    { id: "playoffs", label: "Playoffs", type: "playoffs", rounds: [3, 3, 5], seeds: null },
+  ],
+});
+```
 
 ## Layout
 
@@ -29,6 +92,7 @@ With more than one event loaded, an event picker appears in the header. Settings
 | `js/engine.js` | Swiss pairing and simulation (pure logic) |
 | `js/model.js` | VRS / HLTV → win probabilities |
 | `js/picks.js` | Pick’Em scoring and card optimisation |
+| `js/events.js` | Event validation and stage conversion |
 | `js/app.js` | UI |
 | `events/*.js` | Per-event data |
 | `tests/` | Rules, model and Monte Carlo sanity tests |

@@ -1,0 +1,109 @@
+/*
+ * Event data: validation and conversion of a stage into the index-based shape used by the engine.
+ *
+ * Event format (see README):
+ *   { id, name, sources?, teams: { key: { name, logo, adjust? } },
+ *     stages: [ { id, label, type: "swiss" | "playoffs", series?, rounds?, seeds: [key…] | null,
+ *                 ratings: { asOf: { vrs, hltv }, values: { key: { vrs, hltv } } },
+ *                 results?: [ { round, a, b, winner } ], cards?: [ { name, threeZero, advance, zeroThree } ],
+ *                 sources? } ] }
+ * Teams are referenced by key; a stage's seeds are listed best seed first.
+ */
+(function (root, factory) {
+  const engine = typeof module === "object" && module.exports ? require("./engine.js") : root.MajorSim;
+  const api = factory(engine);
+  if (typeof module === "object" && module.exports) module.exports = api;
+  else root.MajorSim = Object.assign(root.MajorSim || {}, api);
+})(typeof self !== "undefined" ? self : this, function (engine) {
+  "use strict";
+
+  const STAGE_SIZE = { swiss: 16, playoffs: 8 };
+  const STAGE_MATCHES = { swiss: 33, playoffs: 7 };
+
+  /** Throws with a readable message when the event is malformed; returns the event otherwise. */
+  function validateEvent(event) {
+    const fail = (msg) => { throw new Error(`Event "${event && event.id}": ${msg}`); };
+    if (!event || typeof event.id !== "string" || !event.id) fail("missing id");
+    if (!event.teams || typeof event.teams !== "object") fail("missing teams map");
+    if (!Array.isArray(event.stages) || !event.stages.length) fail("missing stages");
+    const stageIds = new Set();
+    for (const stage of event.stages) {
+      const where = `stage "${stage.id}"`;
+      if (!stage.id || stageIds.has(stage.id)) fail(`duplicate or missing stage id "${stage.id}"`);
+      stageIds.add(stage.id);
+      if (!STAGE_SIZE[stage.type]) fail(`${where} has unknown type "${stage.type}"`);
+      if (stage.type === "swiss" && stage.series && !engine.SERIES_RULES[stage.series]) fail(`${where} has unknown series rule "${stage.series}"`);
+      if (stage.seeds == null) continue; // teams not set yet
+      if (!Array.isArray(stage.seeds) || stage.seeds.length !== STAGE_SIZE[stage.type]) {
+        fail(`${where} must list ${STAGE_SIZE[stage.type]} teams, found ${Array.isArray(stage.seeds) ? stage.seeds.length : 0}`);
+      }
+      const seen = new Set();
+      for (const key of stage.seeds) {
+        if (!event.teams[key]) fail(`${where} references unknown team "${key}"`);
+        if (seen.has(key)) fail(`${where} lists team "${key}" twice`);
+        seen.add(key);
+        const r = stage.ratings && stage.ratings.values && stage.ratings.values[key];
+        if (!r || !Number.isFinite(r.vrs) || !Number.isFinite(r.hltv)) fail(`${where} has no VRS / HLTV ratings for "${key}"`);
+      }
+      for (const res of stage.results || []) {
+        for (const k of [res.a, res.b, res.winner]) if (!seen.has(k)) fail(`${where} result references team "${k}" not in the stage`);
+        if (res.winner !== res.a && res.winner !== res.b) fail(`${where} result winner "${res.winner}" did not play`);
+      }
+    }
+    return event;
+  }
+
+  /**
+   * Converts one stage into the shape the simulator uses: teams in seed order (index = seed - 1),
+   * results as matchKey -> winner index, cards as index slots. Returns null when the stage has no teams yet.
+   */
+  function stageView(event, stageId) {
+    const stage = event.stages.find((s) => s.id === stageId);
+    if (!stage) throw new Error(`Event "${event.id}" has no stage "${stageId}"`);
+    const base = {
+      eventId: event.id, eventName: event.name, id: stage.id, label: stage.label, type: stage.type,
+      series: stage.series || "deciders-bo3", rounds: stage.rounds || [3, 3, 5],
+      ratingsAsOf: (stage.ratings && stage.ratings.asOf) || {}, sources: [...(event.sources || []), ...(stage.sources || [])],
+      totalMatches: STAGE_MATCHES[stage.type],
+    };
+    if (!stage.seeds) return { ...base, teams: null, keys: null, results: new Map(), cards: [] };
+    const keys = stage.seeds;
+    const index = Object.fromEntries(keys.map((k, i) => [k, i]));
+    const teams = keys.map((key) => {
+      const t = event.teams[key], r = stage.ratings.values[key];
+      return { key, name: t.name, logo: t.logo, vrs: r.vrs, hltv: r.hltv, adjust: t.adjust || 0 };
+    });
+    const results = new Map((stage.results || []).map((r) => [engine.matchKey(r.round, index[r.a], index[r.b]), index[r.winner]]));
+    const cards = (stage.cards || []).map((c) => ({
+      name: c.name,
+      slots: [c.threeZero, c.advance, c.zeroThree].map((list) => (list || []).map((k) => (k in index ? index[k] : -1))),
+    }));
+    return { ...base, teams, keys, results, cards };
+  }
+
+  /** "unset" (teams not known), "upcoming", "live" or "finished", from the number of real results. */
+  function stageStatus(view, resultCount) {
+    if (!view.teams) return "unset";
+    if (!resultCount) return "upcoming";
+    return resultCount >= view.totalMatches ? "finished" : "live";
+  }
+
+  /**
+   * Checks a Swiss stage's shipped results against the pairing rules.
+   * Returns { kept: Map, warnings: [string] } where warnings name each ignored result.
+   */
+  function checkShippedResults(view) {
+    if (!view.teams || view.type !== "swiss" || !view.results.size) return { kept: new Map(view.results), warnings: [] };
+    const flat = view.teams.map(() => view.teams.map(() => 0.5));
+    const { kept } = engine.settleFixed(flat, view.results, view.series);
+    const warnings = [];
+    for (const [key, winner] of view.results) {
+      if (kept.has(key)) continue;
+      const [round, a, b] = key.split(":").map(Number);
+      warnings.push(`Round ${round}: ${view.teams[a].name} vs ${view.teams[b].name} (won by ${view.teams[winner].name}) does not match the pairing rules and was ignored.`);
+    }
+    return { kept, warnings };
+  }
+
+  return { STAGE_SIZE, STAGE_MATCHES, validateEvent, stageView, stageStatus, checkShippedResults };
+});

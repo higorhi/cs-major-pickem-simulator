@@ -482,3 +482,5 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 2px 0; width: 100
 .bigstat.real b { color: var(--good); }
 .bigstat.real b small { color: var(--muted); font-size: .8rem; font-weight: 600; }
 .bigstat.real.reached span { color: var(--good); font-weight: 700; }
+.data-warnings { margin: -6px 0 14px; padding: 8px 12px; border: 1px solid color-mix(in srgb, var(--warn) 50%, var(--line)); border-radius: 8px; background: color-mix(in srgb, var(--warn) 10%, var(--panel)); color: var(--warn); font-size: .8rem; display: grid; gap: 4px; }
+.data-warnings[hidden] { display: none; }

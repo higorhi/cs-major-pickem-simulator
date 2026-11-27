@@ -6,8 +6,8 @@ const model = require("../js/model.js");
 const picks = require("../js/picks.js");
 
 global.self = global;
-require("../events/singapore-2026-stage2.js");
-const event = self.MajorEvents[0];
+require("../events/singapore-2026.js");
+const event = require("../js/events.js").stageView(self.MajorEvents[0], "stage-2");
 
 const N = 16;
 const m = model.buildModel(event.teams);
@@ -179,10 +179,8 @@ test("hit distribution matches a direct count and the DP card beats a naive card
   const analytic = flat.reduce((s, [t, slot]) => s + P[t][slot], 0);
   assert.ok(Math.abs(stats.expected - analytic) < 1e-9);
 
-  const nameToIdx = Object.fromEntries(event.teams.map((t, i) => [t.name, i]));
   for (const card of event.cards) {
-    const slots = [card.threeZero, card.advance, card.zeroThree].map((s) => s.map((n) => nameToIdx[n]));
-    const cs = picks.cardStats(picks.hitDistribution(codes, N, TOTAL, picks.flattenCard(slots)), TOTAL, 5);
+    const cs = picks.cardStats(picks.hitDistribution(codes, N, TOTAL, picks.flattenCard(card.slots)), TOTAL, 5);
     assert.ok(stats.expected >= cs.expected - 1e-9, card.name);
   }
 });

@@ -12,11 +12,11 @@
 
 ## 2. Event and stage data model
 
-- [ ] 2.1 Add an event loader that validates an event (`teams` map, `stages[]`, team counts 16/8, unknown or duplicate keys) and converts a stage into the index-based shape the engine uses; verify with node tests for a valid event and each error case
-- [ ] 2.2 Derive stage status (upcoming / live / finished, plus “teams not set”) from results and seeds; verify with node tests for each status
-- [ ] 2.3 Create `events/singapore-2026.js` with Stage 2 converted from `events/singapore-2026-stage2.js` (same seeds, ratings, dates, cards; adjustments become event-wide team values) and placeholder Stage 1, Stage 3 and Playoffs entries; remove the old file; verify the engine tests pass against the converted Stage 2
-- [ ] 2.4 Add results validation against the pairing rules for shipped results, surfacing ignored ones as warnings; verify with a test feeding a deliberately wrong pairing
-- [ ] 2.5 Update the README’s “adding an event” section to the new format; verify the documented example passes the loader test
+- [x] 2.1 Add an event loader that validates an event (`teams` map, `stages[]`, team counts 16/8, unknown or duplicate keys) and converts a stage into the index-based shape the engine uses; verify with node tests for a valid event and each error case
+- [x] 2.2 Derive stage status (upcoming / live / finished, plus “teams not set”) from results and seeds; verify with node tests for each status
+- [x] 2.3 Create `events/singapore-2026.js` with Stage 2 converted from `events/singapore-2026-stage2.js` (same seeds, ratings, dates, cards; adjustments become event-wide team values) and placeholder Stage 1, Stage 3 and Playoffs entries; remove the old file; verify the engine tests pass against the converted Stage 2
+- [x] 2.4 Add results validation against the pairing rules for shipped results, surfacing ignored ones as warnings; verify with a test feeding a deliberately wrong pairing
+- [x] 2.5 Update the README’s “adding an event” section to the new format; verify the documented example passes the loader test
 
 ## 3. Split the UI into modules
 

@@ -1,0 +1,119 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const engine = require("../js/engine.js");
+const events = require("../js/events.js");
+
+const keys = Array.from({ length: 20 }, (_, i) => "t" + i);
+const teams = Object.fromEntries(keys.map((k, i) => [k, { name: "Team " + i, logo: "", adjust: i === 3 ? 25 : 0 }]));
+const ratings = (list) => ({ asOf: { vrs: "2026-11-02", hltv: "2026-11-23" }, values: Object.fromEntries(list.map((k, i) => [k, { vrs: 1800 - i * 20, hltv: 400 - i * 15 }])) });
+const seeds16 = keys.slice(0, 16);
+
+function makeEvent(overrides = {}) {
+  return {
+    id: "test-major", name: "Test Major", teams,
+    stages: [
+      { id: "stage-1", label: "Stage 1", type: "swiss", seeds: seeds16, ratings: ratings(seeds16),
+        cards: [{ name: "Card A", threeZero: ["t0", "t1"], advance: ["t2", "t3", "t4", "t5", "t6", "t7"], zeroThree: ["t14", "t15"] }] },
+      { id: "stage-3", label: "Stage 3", type: "swiss", series: "all-bo3", seeds: null },
+      { id: "playoffs", label: "Playoffs", type: "playoffs", seeds: keys.slice(0, 8), ratings: ratings(keys.slice(0, 8)) },
+    ],
+    ...overrides,
+  };
+}
+const withStage = (patch) => { const e = makeEvent(); e.stages[0] = { ...e.stages[0], ...patch }; return e; };
+
+test("a valid event loads and converts a stage to seed-ordered indices", () => {
+  const event = events.validateEvent(makeEvent());
+  const view = events.stageView(event, "stage-1");
+  assert.equal(view.teams.length, 16);
+  assert.equal(view.teams[0].key, "t0");
+  assert.equal(view.teams[3].adjust, 25);
+  assert.equal(view.teams[5].vrs, 1700);
+  assert.equal(view.series, "deciders-bo3");
+  assert.deepEqual(view.cards[0].slots, [[0, 1], [2, 3, 4, 5, 6, 7], [14, 15]]);
+  assert.equal(events.stageView(event, "stage-3").teams, null);
+  assert.equal(events.stageView(event, "stage-3").series, "all-bo3");
+  assert.equal(events.stageView(event, "playoffs").teams.length, 8);
+  assert.throws(() => events.stageView(event, "stage-9"), /no stage "stage-9"/);
+});
+
+test("validation errors name the stage and the problem", () => {
+  assert.throws(() => events.validateEvent(withStage({ seeds: seeds16.slice(0, 15) })), /stage "stage-1" must list 16 teams, found 15/);
+  assert.throws(() => events.validateEvent(withStage({ seeds: [...seeds16.slice(0, 15), "nope"] })), /unknown team "nope"/);
+  assert.throws(() => events.validateEvent(withStage({ seeds: [...seeds16.slice(0, 15), "t0"] })), /lists team "t0" twice/);
+  assert.throws(() => events.validateEvent(withStage({ type: "groups" })), /unknown type "groups"/);
+  assert.throws(() => events.validateEvent(withStage({ series: "bo9" })), /unknown series rule "bo9"/);
+  const noRating = ratings(seeds16); delete noRating.values.t7;
+  assert.throws(() => events.validateEvent(withStage({ ratings: noRating })), /no VRS \/ HLTV ratings for "t7"/);
+  assert.throws(() => events.validateEvent(withStage({ results: [{ round: 1, a: "t0", b: "t8", winner: "t3" }] })), /winner "t3" did not play/);
+  assert.throws(() => events.validateEvent(withStage({ results: [{ round: 1, a: "t0", b: "t19", winner: "t0" }] })), /team "t19" not in the stage/);
+  const dup = makeEvent(); dup.stages[1].id = "stage-1";
+  assert.throws(() => events.validateEvent(dup), /duplicate or missing stage id/);
+  const pl = makeEvent(); pl.stages[2].seeds = keys.slice(0, 7);
+  assert.throws(() => events.validateEvent(pl), /stage "playoffs" must list 8 teams, found 7/);
+});
+
+test("stage status is derived from teams and result count", () => {
+  const event = makeEvent();
+  const s1 = events.stageView(event, "stage-1"), s3 = events.stageView(event, "stage-3"), po = events.stageView(event, "playoffs");
+  assert.equal(events.stageStatus(s3, 0), "unset");
+  assert.equal(events.stageStatus(s1, 0), "upcoming");
+  assert.equal(events.stageStatus(s1, 12), "live");
+  assert.equal(events.stageStatus(s1, 33), "finished");
+  assert.equal(events.stageStatus(po, 6), "live");
+  assert.equal(events.stageStatus(po, 7), "finished");
+});
+
+test("shipped results are converted and checked against the pairing rules", () => {
+  // Round 1 is seed i vs i+8; favourites win.
+  const r1 = Array.from({ length: 8 }, (_, i) => ({ round: 1, a: keys[i], b: keys[i + 8], winner: keys[i] }));
+  let view = events.stageView(events.validateEvent(withStage({ results: r1 })), "stage-1");
+  assert.equal(view.results.size, 8);
+  assert.equal(view.results.get(engine.matchKey(1, 0, 8)), 0);
+  let check = events.checkShippedResults(view);
+  assert.equal(check.kept.size, 8);
+  assert.deepEqual(check.warnings, []);
+
+  // Seed 1 vs seed 2 in round 1 is not a valid pairing.
+  const bad = [...r1.slice(1), { round: 1, a: "t0", b: "t1", winner: "t0" }];
+  view = events.stageView(events.validateEvent(withStage({ results: bad })), "stage-1");
+  check = events.checkShippedResults(view);
+  assert.equal(check.warnings.length, 1);
+  assert.match(check.warnings[0], /Round 1: Team 0 vs Team 1 \(won by Team 0\) does not match the pairing rules/);
+  assert.equal(check.kept.size, 7);
+});
+
+test("the Singapore event file is valid and Stage 2 keeps its seeds, ratings and cards", () => {
+  global.self = global;
+  self.MajorEvents = [];
+  delete require.cache[require.resolve("../events/singapore-2026.js")];
+  require("../events/singapore-2026.js");
+  const event = events.validateEvent(self.MajorEvents[0]);
+  assert.deepEqual(event.stages.map((s) => s.id), ["stage-1", "stage-2", "stage-3", "playoffs"]);
+  assert.deepEqual(event.stages.map((s) => s.type), ["swiss", "swiss", "swiss", "playoffs"]);
+  const s2 = events.stageView(event, "stage-2");
+  assert.equal(s2.teams.length, 16);
+  assert.equal(s2.teams[0].name, "FUT");
+  assert.equal(s2.teams[4].name, "NAVI");
+  assert.equal(s2.teams[4].vrs, 1764);
+  assert.equal(s2.teams[15].name, "100 Thieves");
+  assert.equal(s2.teams.find((t) => t.name === "Astralis").adjust, -30);
+  assert.equal(s2.cards.length, 2);
+  assert.ok(s2.cards.every((c) => c.slots.flat().every((t) => t >= 0)));
+  assert.equal(events.stageStatus(events.stageView(event, "stage-3"), 0), "unset");
+});
+
+test("the README example event passes the loader", () => {
+  const readme = require("fs").readFileSync(require("path").join(__dirname, "..", "README.md"), "utf8");
+  const block = readme.split("## Add a new Major")[1].match(/```js\n([\s\S]*?)```/)[1];
+  global.self = global;
+  self.MajorEvents = [];
+  new Function(block)();
+  const event = events.validateEvent(self.MajorEvents[0]);
+  const view = events.stageView(event, "stage-3");
+  assert.equal(view.series, "all-bo3");
+  assert.equal(view.teams.length, 16);
+  assert.equal(events.checkShippedResults(view).warnings.length, 0);
+  assert.equal(events.stageStatus(view, view.results.size), "live");
+});

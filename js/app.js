@@ -16,6 +16,7 @@
 
   const state = {
     event: null,
+    stage: null,
     teams: [],
     settings: { ...S.DEFAULT_SETTINGS },
     adjusts: [],
@@ -32,6 +33,7 @@
     builderHidden: false,
     matrixFmt: "bo1",
     matchup: { a: 0, b: 1 },
+    dataWarnings: [],
   };
 
   // ------------------------------------------------------------ shared helpers
@@ -58,7 +60,9 @@
 
   // ------------------------------------------------------------ persistence
 
-  const storageKey = () => "major-sim:" + state.event.id;
+  const storageKey = () => `major-sim:${state.event.id}:${state.stage.id}`;
+  // Keys written by the single-stage version; read (never deleted) when the new key is empty.
+  const LEGACY_KEYS = { "singapore-2026:stage-2": "major-sim:singapore-2026-stage2" };
   function save() {
     try {
       localStorage.setItem(storageKey(), JSON.stringify({
@@ -68,27 +72,33 @@
     } catch { /* storage unavailable (e.g. private mode): ignore */ }
   }
   function loadSaved() {
-    try { return JSON.parse(localStorage.getItem(storageKey()) || "null"); } catch { return null; }
+    try {
+      const legacy = LEGACY_KEYS[`${state.event.id}:${state.stage.id}`];
+      return JSON.parse(localStorage.getItem(storageKey()) || (legacy && localStorage.getItem(legacy)) || "null");
+    } catch { return null; }
   }
 
   // ------------------------------------------------------------ event loading
 
-  function defaultCards(event) {
-    const idx = Object.fromEntries(event.teams.map((t, i) => [t.name, i]));
-    return (event.cards || []).map((c) => ({
-      name: c.name,
-      slots: [c.threeZero, c.advance, c.zeroThree].map((names) => names.map((n) => idx[n] ?? -1)),
-    }));
+  const defaultCards = (view) => view.cards.map((c) => ({ name: c.name, slots: c.slots.map((s) => [...s]) }));
+
+  /** First Swiss stage with teams that is not finished, else the last Swiss stage with teams. */
+  function defaultStageId(event) {
+    const views = event.stages.map((st) => S.stageView(event, st.id)).filter((v) => v.teams && v.type === "swiss");
+    const open = views.find((v) => S.stageStatus(v, v.results.size) !== "finished");
+    return (open || views[views.length - 1]).id;
   }
 
-  function loadEvent(id) {
+  function loadEvent(id, stageId) {
     const event = events.find((e) => e.id === id) || events[0];
-    if (event.teams.length !== N) throw new Error("This simulator expects 16-team Swiss stages.");
+    const view = S.stageView(event, stageId || defaultStageId(event));
+    if (!view.teams || view.teams.length !== N) throw new Error("This stage cannot be simulated yet.");
     state.event = event;
-    state.teams = event.teams;
+    state.stage = view;
+    state.teams = view.teams;
     state.settings = { ...S.DEFAULT_SETTINGS };
-    state.adjusts = event.teams.map((t) => t.adjust || 0);
-    state.cards = defaultCards(event);
+    state.adjusts = view.teams.map((t) => t.adjust || 0);
+    state.cards = defaultCards(view);
     state.single = { seed: DEFAULT_SEED, mode: "chalk", entry: "pin", forced: new Map(), result: null, flow: [], ribbons: [], focused: null, openRound: 1, notice: "" };
     state.results = new Map();
     state.many.data = null;
@@ -109,8 +119,11 @@
       state.many.seed = saved.seed ?? state.many.seed;
     }
 
-    $("eventLabel").textContent = `${event.name} · ${event.stage}`;
-    document.title = `${event.name} ${event.stage} · Pick’Em Simulator`;
+    const shipped = S.checkShippedResults(view);
+    for (const [key, winner] of shipped.kept) state.results.set(key, winner);
+    state.dataWarnings = shipped.warnings;
+    $("eventLabel").textContent = `${event.name} · ${view.label}`;
+    document.title = `${event.name} ${view.label} · Pick’Em Simulator`;
     renderPickem();
     buildRatingsTable();
     renderAbout();
@@ -283,8 +296,8 @@
   }
 
   function renderAbout() {
-    const sources = (state.event.sources || []).map((s) => `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.label)}</a>`).join(" · ");
-    const asOf = state.event.ratingsAsOf || {};
+    const sources = (state.stage.sources || []).map((s) => `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.label)}</a>`).join(" · ");
+    const asOf = state.stage.ratingsAsOf || {};
     $("about").innerHTML = `
       <h2>How the simulation works</h2>
       <ul>
@@ -307,7 +320,7 @@
 
   // ------------------------------------------------------------ real results
 
-  const seriesRule = () => state.event.series || "deciders-bo3";
+  const seriesRule = () => state.stage.series;
 
   /** Drops real results whose pairing is no longer settled; returns how many were removed. */
   function settleResults() {
@@ -425,6 +438,8 @@
     const n = state.results.size;
     const progress = n ? `${n} of 33 matches are real results${s.openRound <= 5 ? ` · round ${s.openRound} in progress` : " · stage complete"}.` : "No real results yet.";
     $("resultsNote").textContent = [progress, realMode ? `Click a team in round ${Math.min(s.openRound, 5)} or earlier to mark the real winner.` : "", s.notice].filter(Boolean).join(" ");
+    $("dataWarnings").hidden = !state.dataWarnings.length;
+    $("dataWarnings").innerHTML = state.dataWarnings.map((w) => `<div>⚠ ${esc(w)}</div>`).join("");
     $("clearReal").hidden = !n;
     document.querySelectorAll(".scen-score").forEach((el) => { el.textContent = scenarioScore(state.cards[+el.dataset.card]); });
   }
@@ -536,7 +551,7 @@
   // ------------------------------------------------------------ many scenarios
 
   /** Everything a simulation run depends on. The VRS weight is not part of it: runs always cover every SWEEP weight. */
-  const sweepKey = () => JSON.stringify([state.event.id, state.settings.vrsScale, state.settings.hltvScaleMode,
+  const sweepKey = () => JSON.stringify([state.event.id, state.stage.id, state.settings.vrsScale, state.settings.hltvScaleMode,
     state.settings.hltvScaleManual, state.adjusts, state.many.count, state.many.seed, [...state.results].sort()]);
 
   function requestMany(delay) {
@@ -1187,10 +1202,11 @@
 
   function boot() {
     if (!events.length) { document.body.innerHTML = "<p style='padding:2rem'>No event modules loaded.</p>"; return; }
+    try { events.forEach(S.validateEvent); } catch (err) { document.body.innerHTML = `<p style='padding:2rem'>${esc(err.message)}</p>`; return; }
     const select = $("eventSelect");
     if (events.length > 1) {
       select.hidden = false;
-      select.innerHTML = events.map((e) => `<option value="${esc(e.id)}">${esc(e.name)} · ${esc(e.stage)}</option>`).join("");
+      select.innerHTML = events.map((e) => `<option value="${esc(e.id)}">${esc(e.name)}</option>`).join("");
       select.addEventListener("change", () => loadEvent(select.value));
     }
     bindTabs(); bindModelControls(); bindScenarioControls(); bindManyControls(); bindPickem(); bindViewMode();
