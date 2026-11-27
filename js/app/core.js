@@ -215,6 +215,7 @@
     App.renderMatrix();
     App.renderScenario();
     App.renderSweep();
+    App.renderBacktest();
     requestMany(immediate ? 0 : 350);
     save();
     renderStageBar();

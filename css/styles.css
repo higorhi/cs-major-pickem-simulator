@@ -513,3 +513,12 @@ body.stage-unset #pickemPanel, body.stage-unset main > .tab, body.stage-unset .t
 .seg.replay { align-items: center; }
 .seg.replay .replay-label { padding: 0 10px; font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
 .seg.replay[hidden] { display: none; }
+
+/* ---------------------------------------------------------------- model check */
+.bt-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 22px; align-items: start; margin-bottom: 14px; }
+@media (max-width: 1100px) { .bt-grid { grid-template-columns: 1fr; } }
+.bt-scores th, .bt-scores td, .bt-surprises th, .bt-surprises td, .bt-cards th, .bt-cards td { text-align: center; }
+.bt-scores .left, .bt-surprises .left, .bt-cards .left { text-align: left; }
+td.best { color: var(--good); font-weight: 800; }
+.bt-cards { margin-bottom: 12px; }
+.warn-note { color: var(--warn); }

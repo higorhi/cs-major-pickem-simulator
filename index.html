@@ -213,6 +213,15 @@
       <div class="table-wrap"><table class="data" id="finishTable"></table></div>
     </div>
 
+    <div class="panel" id="backtestPanel" hidden>
+      <div class="panel-head"><div class="titles">
+        <div class="eyebrow">Model check</div>
+        <h2 id="backtestTitle">Model check</h2>
+        <p class="lede">How well each VRS / HLTV weight predicted the real matches, using only the ratings available before the stage started.</p>
+      </div></div>
+      <div id="backtestBody"></div>
+    </div>
+
     <div class="ratings-row">
       <div class="panel" id="ratingsPanel">
         <div class="panel-head"><div class="titles">
@@ -285,11 +294,13 @@
 <script src="js/picks.js"></script>
 <script src="js/events.js"></script>
 <script src="js/storage.js"></script>
+<script src="js/backtest.js"></script>
 <!-- Event modules: add new ones here (see README.md) -->
 <script src="events/singapore-2026.js"></script>
 <script src="js/app/core.js"></script>
 <script src="js/app/pickem.js"></script>
 <script src="js/app/scenario-swiss.js"></script>
 <script src="js/app/lab.js"></script>
+<script src="js/app/backtest.js"></script>
 </body>
 </html>

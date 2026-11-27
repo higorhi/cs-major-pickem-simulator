@@ -3,7 +3,7 @@
  *
  * Event format (see README):
  *   { id, name, sources?, teams: { key: { name, logo, adjust? } },
- *     stages: [ { id, label, type: "swiss" | "playoffs", series?, rounds?, seeds: [key…] | null,
+ *     stages: [ { id, label, startDate?, type: "swiss" | "playoffs", series?, rounds?, seeds: [key…] | null,
  *                 ratings: { asOf: { vrs, hltv }, values: { key: { vrs, hltv } } },
  *                 results?: [ { round, a, b, winner } ], cards?: [ { name, threeZero, advance, zeroThree } ],
  *                 sources? } ] }
@@ -61,7 +61,7 @@
     const stage = event.stages.find((s) => s.id === stageId);
     if (!stage) throw new Error(`Event "${event.id}" has no stage "${stageId}"`);
     const base = {
-      eventId: event.id, eventName: event.name, id: stage.id, label: stage.label, type: stage.type,
+      eventId: event.id, eventName: event.name, id: stage.id, label: stage.label, type: stage.type, startDate: stage.startDate || null,
       series: stage.series || "deciders-bo3", rounds: stage.rounds || [3, 3, 5],
       ratingsAsOf: (stage.ratings && stage.ratings.asOf) || {}, sources: [...(event.sources || []), ...(stage.sources || [])],
       totalMatches: STAGE_MATCHES[stage.type],

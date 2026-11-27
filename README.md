@@ -20,7 +20,7 @@ An event file describes one Major and all its stages. Create `events/<your-event
 `<script src="events/<your-event>.js"></script>` line in `index.html` after `js/events.js` and before `js/app.js`.
 
 - `teams`: every team in the event, by short key, with `name`, `logo` and an optional `adjust` (manual Elo tweak for the whole event).
-- `stages[]`: in play order. Each has an `id`, a `label` and a `type` (`swiss` or `playoffs`).
+- `stages[]`: in play order. Each has an `id`, a `label`, a `startDate` (first match, `YYYY-MM-DD`) and a `type` (`swiss` or `playoffs`).
   - `seeds`: team keys, best seed first (16 for Swiss, 8 for playoffs), or `null` while the teams are not known.
   - `series` (Swiss): `deciders-bo3` (Bo3 only for advancement / elimination matches) or `all-bo3`. `rounds` (playoffs): best-of per round.
   - `ratings`: snapshot dates and VRS / HLTV points for every seeded team.
@@ -54,7 +54,7 @@ The loader validates the file and reports the stage and team at fault. A minimal
   },
   stages: [
     {
-      id: "stage-3", label: "Stage 3", type: "swiss", series: "all-bo3",
+      id: "stage-3", startDate: "2027-06-10", label: "Stage 3", type: "swiss", series: "all-bo3",
       seeds: ["vit", "spi", "mouz", "fal", "fur", "aur", "bb", "leg", "navi", "mgz", "g2", "fut", "nem", "pari", "nip", "fly"],
       ratings: {
         asOf: { vrs: "2027-06-01", hltv: "2027-06-08" },
@@ -93,9 +93,11 @@ The loader validates the file and reports the stage and team at fault. A minimal
 | `js/model.js` | VRS / HLTV → win probabilities |
 | `js/picks.js` | Pick’Em scoring and card optimisation |
 | `js/events.js` | Event validation and stage conversion |
+| `js/storage.js` | Saved data: keys, versions, migrations |
 | `js/app/core.js` | UI core: state, persistence, event loading, simulation runs, tabs |
 | `js/app/pickem.js` | Pick’Em panel and cards-across-weights chart |
 | `js/app/scenario-swiss.js` | Swiss bracket view and real-results entry |
 | `js/app/lab.js` | Simulations & Model page |
+| `js/backtest.js`, `js/app/backtest.js` | Model check for finished stages |
 | `events/*.js` | Per-event data |
 | `tests/` | Rules, model and Monte Carlo sanity tests |

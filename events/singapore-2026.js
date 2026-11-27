@@ -38,7 +38,7 @@
   },
   stages: [
     {
-      id: "stage-1", label: "Stage 1", type: "swiss", series: "deciders-bo3",
+      id: "stage-1", startDate: "2026-11-24", label: "Stage 1", type: "swiss", series: "deciders-bo3",
       seeds: ["nip", "parivision", "heroic", "faze", "liquid", "eternal-fire", "100-thieves", "9z", "m80", "dendele", "imperial", "wildcard", "bc-game", "flyquest", "chinggis-warriors", "lynn-vision"],
       ratings: {
         asOf: { vrs: "2026-11-02", hltv: "2026-11-23" },
@@ -104,7 +104,7 @@
       ],
     },
     {
-      id: "stage-2", label: "Stage 2", type: "swiss", series: "deciders-bo3",
+      id: "stage-2", startDate: "2026-11-28", label: "Stage 2", type: "swiss", series: "deciders-bo3",
       seeds: ["fut","nemiga","g2","1win","navi","astralis","the-mongolz","mibr","flyquest","nip","liquid","eternal-fire","parivision","imperial","lynn-vision","100-thieves"],
       ratings: {
         asOf: {"vrs":"2026-11-27","hltv":"2026-11-23"},
@@ -144,11 +144,11 @@
       ],
     },
     {
-      id: "stage-3", label: "Stage 3", type: "swiss", series: "deciders-bo3", // confirm the Bo3 rule when entering teams
+      id: "stage-3", startDate: "2026-12-02", label: "Stage 3", type: "swiss", series: "deciders-bo3", // confirm the Bo3 rule when entering teams
       seeds: null,
     },
     {
-      id: "playoffs", label: "Playoffs", type: "playoffs", rounds: [3, 3, 5],
+      id: "playoffs", startDate: "2026-12-10", label: "Playoffs", type: "playoffs", rounds: [3, 3, 5],
       seeds: null,
     },
   ],

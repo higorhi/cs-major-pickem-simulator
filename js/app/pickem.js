@@ -205,6 +205,7 @@
   function renderSweep() {
     const box = $("sweepBody");
     if (!box) return;
+    App.renderBacktest();
     document.querySelectorAll("#sweepMetric button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.metric === state.sweepMetric)));
     if (!state.many.data) { box.innerHTML = `<p class="muted">Waiting for the simulation…</p>`; return; }
     const stats = sweepStats();
