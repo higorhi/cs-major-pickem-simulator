@@ -27,11 +27,13 @@
     const gap100 = S.logistic(100 * Math.LN10 * S.GLICKO_G / s.vrsScale);
     $("upsetsReadout").textContent = s.vrsScale === 400 ? "Valve’s calibration" : s.vrsScale < 400 ? "Fewer upsets than Valve" : "More upsets than Valve";
     let fav = 0;
+    const n = state.teams.length;
+    const pairs = state.stage.type === "playoffs" ? S.QUARTERFINALS : [...Array(n / 2).keys()].map((i) => [i, i + n / 2]);
     SWEEP.forEach((w) => {
       const prob = S.buildModel(state.teams, { ...s, vrsWeight: w }, state.adjusts).prob;
-      for (let i = 0; i < N / 2; i++) fav += Math.max(prob[i][i + N / 2], prob[i + N / 2][i]);
+      for (const [a, b] of pairs) fav += Math.max(prob[a][b], prob[b][a]);
     });
-    fav /= SWEEP.length * N / 2;
+    fav /= SWEEP.length * pairs.length;
     $("upsetsExample").innerHTML = `A 100-point VRS gap gives the favorite <b>${pct(gap100, 0)}</b>. The average round-1 favorite wins <b>${pct(fav, 0)}</b> of Bo1s. ` +
       `Valve’s default (marked) was fitted on all matches, including lopsided tier-2 games; Major fields are closer, so a bit toward Chaos is reasonable.`;
     const auto = S.calibrateHltvScale(state.teams, s);
@@ -207,9 +209,23 @@
     });
   }
 
+  /** Playoffs: chance to win the quarterfinal, reach the final and win the title, per team. */
+  function renderPlayoffOdds() {
+    const { counts, count } = viewData();
+    const rows = state.teams.map((t, i) => {
+      const c = counts[i].map((x) => x / count);
+      return { i, qf: c[1] + c[2] + c[3], final: c[2] + c[3], title: c[3] };
+    }).sort((a, b) => b.title - a.title || a.i - b.i);
+    const max = { qf: Math.max(...rows.map((r) => r.qf)) || 1, final: Math.max(...rows.map((r) => r.final)) || 1, title: Math.max(...rows.map((r) => r.title)) || 1 };
+    const cell = (p, k) => (p < 0.0005 ? `<td class="heat zero num">–</td>` : `<td class="heat num good" style="--v:${(p / max[k]).toFixed(2)}">${pct(p)}</td>`);
+    $("finishTable").innerHTML = `<thead><tr><th>#</th><th>Team</th><th>Win quarterfinal</th><th>Reach final</th><th>Win title</th></tr></thead><tbody>` +
+      rows.map((r) => `<tr><td class="seed num">${r.i + 1}</td><td>${teamChip(r.i)}</td>${cell(r.qf, "qf")}${cell(r.final, "final")}${cell(r.title, "title")}</tr>`).join("") + "</tbody>";
+  }
+
   function renderMany() {
     if (!state.many.data) return;
     $("finishView").textContent = viewLabel();
+    if (state.many.data.type === "playoffs") { renderPlayoffOdds(); renderSensitivity(); return; }
     const rows = teamRows();
     const { key, dir } = state.many.sort;
     const val = (r) => (key === "seed" ? r.seed : key === "name" ? r.name : key === "qual" ? r.qual : r.f[+key.slice(1)]);
@@ -249,7 +265,8 @@
   /** Qualify chance with HLTV only vs VRS only, for the teams whose fate depends most on the ranking. */
   function renderSensitivity() {
     const d = state.many.data;
-    const qual = (run) => run.counts.map((c) => (c[0] + c[1] + c[2]) / run.count);
+    const qual = d.type === "playoffs" ? (run) => run.counts.map((c) => c[3] / run.count)
+      : (run) => run.counts.map((c) => (c[0] + c[1] + c[2]) / run.count);
     const h = qual(d.runs[0]), v = qual(d.runs[SWEEP.length - 1]);
     const order = state.teams.map((_, i) => i).sort((a, b) => Math.abs(v[b] - h[b]) - Math.abs(v[a] - h[a]));
     $("sensitivity").innerHTML = order.map((i) => {
@@ -285,5 +302,5 @@
     });
   }
 
-  Object.assign(App, { syncControls, updateModelLabels, bindModelControls, buildRatingsTable, renderAdjustTable, updateRatings, renderMatchup, renderMatrix, renderAbout, teamRows, renderMany, renderSensitivity, bindManyControls });
+  Object.assign(App, { renderPlayoffOdds, syncControls, updateModelLabels, bindModelControls, buildRatingsTable, renderAdjustTable, updateRatings, renderMatchup, renderMatrix, renderAbout, teamRows, renderMany, renderSensitivity, bindManyControls });
 })();

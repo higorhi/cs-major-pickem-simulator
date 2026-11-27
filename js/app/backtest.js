@@ -37,7 +37,7 @@
   function renderBacktest() {
     const panel = $("backtestPanel");
     const view = state.stage;
-    if (!view || !simulatable(view) || S.stageStatus(view, state.results.size) !== "finished") { panel.hidden = true; return; }
+    if (!view || view.type !== "swiss" || !simulatable(view) || S.stageStatus(view, state.results.size) !== "finished") { panel.hidden = true; return; }
     panel.hidden = false;
     $("backtestTitle").textContent = `Model check: which ranking called ${view.label} best?`;
     const body = $("backtestBody");

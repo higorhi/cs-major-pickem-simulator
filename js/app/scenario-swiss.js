@@ -10,7 +10,8 @@
 
   /** Drops real results whose pairing is no longer settled; returns how many were removed. */
   function settleResults() {
-    const { kept, removed, openRound } = S.settleFixed(state.teams.map(() => state.teams.map(() => 0.5)), state.results, seriesRule());
+    const { kept, removed, openRound } = state.stage.type === "playoffs" ? S.settleBracket(state.results)
+      : S.settleFixed(state.teams.map(() => state.teams.map(() => 0.5)), state.results, seriesRule());
     state.results = kept;
     state.single.openRound = openRound;
     return removed;
@@ -54,6 +55,7 @@
   }
 
   function renderScenario() {
+    if (state.stage.type === "playoffs") { App.renderPlayoffScenario(); return; }
     const s = state.single;
     let res;
     for (let guard = 0; guard < 10; guard++) {
@@ -119,6 +121,15 @@
     s.ribbons = ribbons;
     drawFlow();
 
+    renderScenarioToolbar($("bracket"));
+    document.querySelectorAll(".scen-score").forEach((el) => { el.textContent = App.scenarioScore(state.cards[+el.dataset.card]); });
+  }
+
+  /** Mode buttons, real-results note, warnings and replay controls shared by the Swiss and playoff brackets. */
+  function renderScenarioToolbar(bracketEl) {
+    const s = state.single, realMode = s.entry === "real";
+    const playoffs = state.stage.type === "playoffs", lastRound = playoffs ? 3 : 5;
+    const roundName = (r) => (playoffs ? ["the quarterfinals", "the semifinals", "the grand final"][r - 1] : `round ${r}`);
     $("scenarioSeed").textContent = s.mode === "chalk"
       ? "Every match goes to the team the model favors (the highest win chance shown)."
       : `Each match is a weighted coin flip using the win chances shown. Draw #${s.seed}.`;
@@ -126,22 +137,22 @@
     $("modeChalk").setAttribute("aria-pressed", String(s.mode === "chalk"));
     $("reroll").textContent = s.mode === "random" ? "Roll another draw" : "Roll a sampled draw";
     document.querySelectorAll("#entryMode button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.entry === s.entry)));
-    $("bracket").classList.toggle("real-entry", realMode);
+    bracketEl.classList.toggle("real-entry", realMode);
     const n = state.results.size;
-    const progress = n ? `${n} of 33 matches are real results${s.openRound <= 5 ? ` · round ${s.openRound} in progress` : " · stage complete"}.` : "No real results yet.";
-    $("resultsNote").textContent = [progress, realMode ? `Click a team in round ${Math.min(s.openRound, 5)} or earlier to mark the real winner.` : "", s.notice].filter(Boolean).join(" ");
+    const progress = n ? `${n} of ${state.stage.totalMatches} matches are real results${s.openRound <= lastRound ? ` · ${roundName(s.openRound)} in progress` : " · stage complete"}.` : "No real results yet.";
+    $("resultsNote").textContent = [progress, realMode ? `Click a team in ${roundName(Math.min(s.openRound, lastRound))} or earlier to mark the real winner.` : "", s.notice].filter(Boolean).join(" ");
     $("dataWarnings").hidden = !state.dataWarnings.length;
     $("dataWarnings").innerHTML = state.dataWarnings.map((w) => `<div>⚠ ${esc(w)}</div>`).join("");
     $("clearReal").hidden = !App.ownResults().size;
-    // Replay: before round 1 … after the last complete round, then latest.
-    const lastComplete = Math.min(5, s.openRound - 1);
+    // Replay: before the first round … after the last complete round, then latest.
+    const lastComplete = Math.min(lastRound, s.openRound - 1);
     const points = n ? [...Array(lastComplete).keys()] : [];
+    const short = (r) => (playoffs ? ["QF", "SF", "Final"][r - 1] : "R" + r);
     $("replay").hidden = !points.length;
     $("replay").innerHTML = points.length ? `<span class="replay-label">Replay</span>` + points.map((r) =>
-      `<button data-replay="${r}" aria-pressed="${state.replay === r}" title="${r ? `Show the stage after round ${r}; later rounds are simulated` : "Show the stage before any result; everything is simulated"}">${r ? "After R" + r : "Start"}</button>`).join("") +
+      `<button data-replay="${r}" aria-pressed="${state.replay === r}" title="${r ? `Show the stage after ${roundName(r)}; later rounds are simulated` : "Show the stage before any result; everything is simulated"}">${r ? "After " + short(r) : "Start"}</button>`).join("") +
       `<button data-replay="latest" aria-pressed="${state.replay == null}" title="All real results">Latest</button>` : "";
-    $("bracket").classList.toggle("replaying", state.replay != null);
-    document.querySelectorAll(".scen-score").forEach((el) => { el.textContent = App.scenarioScore(state.cards[+el.dataset.card]); });
+    bracketEl.classList.toggle("replaying", state.replay != null);
   }
 
   /** One wide arrow between two record groups; its width grows with the number of teams that make the move. */
@@ -256,5 +267,5 @@
     });
   }
 
-  Object.assign(App, { seriesRule, settleResults, realRecords, setRealResult, cardBadgesFor, renderScenario, drawRibbon, drawFlow, highlightTeam, bindScenarioControls });
+  Object.assign(App, { seriesRule, renderScenarioToolbar, settleResults, realRecords, setRealResult, cardBadgesFor, renderScenario, drawRibbon, drawFlow, highlightTeam, bindScenarioControls });
 })();

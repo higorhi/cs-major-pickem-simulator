@@ -49,12 +49,14 @@
 ## 8. Playoffs
 
 - [ ] 8.1 Verify in the game (or Valve’s Pick’Em page) whether playoff semifinal and final picks must come from earlier picks; if not, update the pickem-cards spec delta before continuing; record the finding in design.md
-- [ ] 8.2 Implement `js/playoffs.js` (fixed bracket 1v8/4v5 and 2v7/3v6, per-round best-of, fixed results and pins, reach codes, batch simulation); verify with tests that title odds sum to 1 per weight, a fixed quarterfinal is respected, and the Bo5 final matches the closed form
+- [x] 8.2 Implement `js/playoffs.js` (fixed bracket 1v8/4v5 and 2v7/3v6, per-round best-of, fixed results and pins, reach codes, batch simulation); verify with tests that title odds sum to 1 per weight, a fixed quarterfinal is respected, and the Bo5 final matches the closed form
 - [ ] 8.3 Add the playoff card kind per the verified rules (7 picks, dependent-pick clearing if picks form a bracket, three Valve goals plus all-three, exhaustive Maximize for each goal, decided picks); verify with node tests for goal scoring on hand-built brackets and that exhaustive search beats or ties every enumerated card
-- [ ] 8.4 Build the playoff Scenario bracket view (favorites / sampled draw, pins, real results) and the playoff Simulations page (round-odds table; Swiss-only widgets hidden); verify with the Playwright smoke check on the playoff stage
+- [x] 8.4 Build the playoff Scenario bracket view (favorites / sampled draw, pins, real results) and the playoff Simulations page (round-odds table; Swiss-only widgets hidden); verify with the Playwright smoke check on the playoff stage
 - [ ] 8.5 Extend the cards-across-weights chart and Pick’Em panel to playoff cards (main metric = all three goals); verify in the browser with two playoff cards
 - [ ] 8.6 Enter the Singapore playoff seeds and ratings once Stage 3 ends; verify the stage shows Upcoming with correct quarterfinals
 
 ## 9. Integration
+
+- [ ] 9.0 Fix the navigation hierarchy so stage reads as the parent of the Scenario / Simulations & Model pages (today the page tabs sit in the header above the stage switcher); agree the layout with the user first, then verify in the browser that the order event → stage → page is visually clear
 
 - [ ] 9.1 Run `npm test`, a Playwright pass over every stage and page (no console errors), `npm run bundle`, and open the bundled file from disk to confirm all stages work offline; update the README feature list

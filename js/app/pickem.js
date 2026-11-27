@@ -52,7 +52,7 @@
   const sourceKey = (src) => (src ? (src.type === "pool" ? `pool:${src.team}` : `${src.card}:${src.slot}:${src.pos}`) : "");
 
   function renderPickem() {
-    if (drag.active) return;
+    if (drag.active || state.stage.type === "playoffs") return;
     const P = slotProbs();
     const metric = state.poolMetric;
     const zcolor = ["--zc:var(--good)", "--zc:var(--accent)", "--zc:var(--bad)"];
@@ -204,7 +204,7 @@
 
   function renderSweep() {
     const box = $("sweepBody");
-    if (!box) return;
+    if (!box || state.stage.type === "playoffs") return;
     App.renderBacktest();
     document.querySelectorAll("#sweepMetric button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.metric === state.sweepMetric)));
     if (!state.many.data) { box.innerHTML = `<p class="muted">Waiting for the simulation…</p>`; return; }

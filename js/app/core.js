@@ -99,7 +99,7 @@
 
   const PAGES = ["scenario", "lab"];
   const defaultCards = (view) => view.cards.map((c) => ({ name: c.name, slots: c.slots.map((s) => [...s]) }));
-  const simulatable = (view) => !!view.teams && view.type === "swiss";
+  const simulatable = (view) => !!view && !!view.teams && (view.type === "swiss" || view.type === "playoffs");
 
   /** Status of any stage of the current event, counting shipped and saved results. */
   function stageStatusOf(event, stageId) {
@@ -129,6 +129,16 @@
     $("eventLabel").textContent = `${event.name} · ${view.label}`;
     document.title = `${event.name} ${view.label} · Pick’Em Simulator`;
     document.body.classList.toggle("stage-unset", !simulatable(view));
+    document.body.classList.toggle("stage-playoffs", view.type === "playoffs");
+    const po = view.type === "playoffs";
+    $("scenarioTitle").textContent = po ? "Playoff bracket" : "Swiss bracket";
+    if (!state.swissLede) state.swissLede = $("scenarioLede").innerHTML;
+    $("scenarioLede").innerHTML = po
+      ? "Play out the single-elimination bracket. <b>Favorites win</b> picks the model’s favourite in every match; <b>Sampled draw</b> flips a weighted coin per series (Bo3, Bo5 grand final). Click a team to pin its win; later rounds update automatically. Win chances use the <b>Model</b> weight in the toolbar."
+      : state.swissLede;
+    $("finishTitle").textContent = po ? "Round odds" : "Finish probabilities";
+    $("sensTitle").textContent = po ? "Whose title odds depend on the ranking you trust?" : "Whose fate depends on the ranking you trust?";
+    $("sensMetric").textContent = `${po ? "chance to win the title" : "chance to qualify"}, biggest gaps first`;
     if (!simulatable(view)) {
       clearTimeout(state.many.timer);
       state.many.token++;
@@ -257,8 +267,11 @@
     const token = ++m.token;
     const { count, seed } = m, key = m.pendingKey;
     const probs = SWEEP.map((w) => S.buildModel(state.teams, { ...state.settings, vrsWeight: w }, state.adjusts).prob);
-    const play = { fixed: new Map(activeResults()), series: App.seriesRule() };
-    const runs = SWEEP.map(() => new Uint8Array(count * N));
+    const playoffs = state.stage.type === "playoffs", n = state.teams.length;
+    const play = { fixed: new Map(activeResults()), series: App.seriesRule(), rounds: state.stage.rounds };
+    const simulate = playoffs ? S.simulateBracket : S.simulateBatch;
+    const tally = playoffs ? (codes, total) => S.tallyReach(codes, total) : (codes, total) => S.tally(codes, n, total);
+    const runs = SWEEP.map(() => new Uint8Array(count * n));
     const total = count * SWEEP.length;
     const started = performance.now();
     m.running = true;
@@ -270,7 +283,7 @@
       const rng = S.mulberry32(seed); // same random numbers at every weight, so differences come from the model alone
       for (let done = 0; done < count;) {
         const c = Math.min(CHUNK, count - done);
-        S.simulateBatch(probs[k], c, rng, runs[k], done, play);
+        simulate(probs[k], c, rng, runs[k], done, play);
         done += c; progress += c;
         $("progress").style.width = (100 * progress / total) + "%";
         await new Promise((r) => setTimeout(r));
@@ -278,14 +291,14 @@
       }
     }
     // Interleaved so any prefix (e.g. the optimiser's sample cap) covers every weight equally.
-    const pooled = new Uint8Array(total * N);
+    const pooled = new Uint8Array(total * n);
     for (let s = 0; s < count; s++) {
-      for (let k = 0; k < SWEEP.length; k++) pooled.set(runs[k].subarray(s * N, (s + 1) * N), (s * SWEEP.length + k) * N);
+      for (let k = 0; k < SWEEP.length; k++) pooled.set(runs[k].subarray(s * n, (s + 1) * n), (s * SWEEP.length + k) * n);
     }
     m.data = {
-      key, count, cache: new Map(),
-      runs: runs.map((codes) => ({ codes, count, counts: S.tally(codes, N, count) })),
-      pooled: { codes: pooled, count: total, counts: S.tally(pooled, N, total) },
+      key, count, cache: new Map(), type: state.stage.type,
+      runs: runs.map((codes) => ({ codes, count, counts: tally(codes, count) })),
+      pooled: { codes: pooled, count: total, counts: tally(pooled, total) },
     };
     m.running = false;
     $("run").disabled = false;
@@ -338,7 +351,7 @@
       select.innerHTML = events.map((e) => `<option value="${esc(e.id)}">${esc(e.name)}</option>`).join("");
       select.addEventListener("change", () => { loadStage(select.value); writeRoute(); });
     }
-    bindTabs(); App.bindModelControls(); App.bindScenarioControls(); App.bindManyControls(); App.bindPickem(); bindViewMode();
+    bindTabs(); App.bindModelControls(); App.bindScenarioControls(); App.bindPlayoffScenario(); App.bindManyControls(); App.bindPickem(); bindViewMode();
     openRoute();
     if (events.length > 1) select.value = state.event.id;
   }

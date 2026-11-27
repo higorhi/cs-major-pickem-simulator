@@ -32,6 +32,7 @@
       <div class="titles">
         <div class="eyebrow">Pick’Em</div>
         <h2>Your cards</h2>
+        <p class="lede playoff-note">Playoff Pick’Em cards (4 quarterfinal, 2 semifinal and 1 final pick) are coming once the in-game rules are confirmed.</p>
         <p class="lede" id="pickemHelp">Drag teams from the pool into the 3–0, advance and 0–3 slots, or click a team and then a slot. Drag a placed team back to the pool (or press ×) to remove it, or onto another team to swap. Stats update live with the scenario and the simulations below.</p>
       </div>
       <label class="field">Odds from<select id="oddsView" title="Which simulated model the card stats, team pool and finish table use"></select></label>
@@ -96,8 +97,8 @@
       <div class="panel-head">
         <div class="titles">
           <div class="eyebrow">Explore</div>
-          <h2>Swiss bracket</h2>
-          <p class="lede">Play out a single bracket. <b>Favorites win</b> shows the most likely result of every match. <b>Sampled draw</b> plays one possible tournament by flipping a weighted coin in each match, and gives a new one every time you roll. Click a team to pin its win; later rounds are re-paired automatically. Win chances use the <b>Model</b> weight in the toolbar, shared with the head-to-head views.</p>
+          <h2 id="scenarioTitle">Swiss bracket</h2>
+          <p class="lede" id="scenarioLede">Play out a single bracket. <b>Favorites win</b> shows the most likely result of every match. <b>Sampled draw</b> plays one possible tournament by flipping a weighted coin in each match, and gives a new one every time you roll. Click a team to pin its win; later rounds are re-paired automatically. Win chances use the <b>Model</b> weight in the toolbar, shared with the head-to-head views.</p>
         </div>
       </div>
       <div class="toolbar" style="margin-bottom:14px">
@@ -136,6 +137,7 @@
       <div class="bracket-scroll" tabindex="0" aria-label="Swiss bracket, scrolls horizontally">
         <div class="board" id="board"><canvas class="flow" id="flow" aria-hidden="true"></canvas><div class="rounds" id="bracket"></div></div>
       </div>
+      <div class="pbracket" id="pbracket" aria-label="Playoff bracket"></div>
     </div>
   </section>
 
@@ -146,7 +148,7 @@
         <div>
           <div class="eyebrow">Simulations</div>
           <h2>Simulation settings</h2>
-          <p class="note">Each run plays full Swiss brackets at 0, 25, 50, 75 and 100% VRS. These settings feed the Pick’Em odds, insights, finish table and sensitivity chart, and re-run automatically.</p>
+          <p class="note">Each run plays the full stage thousands of times at 0, 25, 50, 75 and 100% VRS. These settings feed the Pick’Em odds, insights, finish table and sensitivity chart, and re-run automatically.</p>
         </div>
         <div class="toolbar">
           <div class="field">Brackets per weight
@@ -195,8 +197,8 @@
         <div class="insights" id="insights"></div>
         <div class="panel sens">
           <div class="sens-head">
-            <h3>Whose fate depends on the ranking you trust?</h3>
-            <span class="sens-legend"><i class="dot h"></i>HLTV only <i class="dot v"></i>VRS only · chance to qualify, biggest gaps first</span>
+            <h3 id="sensTitle">Whose fate depends on the ranking you trust?</h3>
+            <span class="sens-legend"><i class="dot h"></i>HLTV only <i class="dot v"></i>VRS only · <span id="sensMetric">chance to qualify, biggest gaps first</span></span>
           </div>
           <div class="sens-grid" id="sensitivity"></div>
         </div>
@@ -206,7 +208,7 @@
     <div class="panel">
       <div class="panel-head">
         <div class="titles">
-          <h2>Finish probabilities</h2>
+          <h2 id="finishTitle">Finish probabilities</h2>
           <p class="lede">Odds from: <b id="finishView"></b> (change it with “Odds from” in the Pick’Em panel). Click a column to sort. Shading is relative within each column. The dashed line marks the projected top&nbsp;8 when sorted by Qualify.</p>
         </div>
       </div>
@@ -295,11 +297,13 @@
 <script src="js/events.js"></script>
 <script src="js/storage.js"></script>
 <script src="js/backtest.js"></script>
+<script src="js/playoffs.js"></script>
 <!-- Event modules: add new ones here (see README.md) -->
 <script src="events/singapore-2026.js"></script>
 <script src="js/app/core.js"></script>
 <script src="js/app/pickem.js"></script>
 <script src="js/app/scenario-swiss.js"></script>
+<script src="js/app/scenario-playoffs.js"></script>
 <script src="js/app/lab.js"></script>
 <script src="js/app/backtest.js"></script>
 </body>

@@ -100,17 +100,21 @@
    * Returns { kept: Map, warnings: [string] } where warnings name each ignored result.
    */
   function checkShippedResults(view) {
-    if (!view.teams || view.type !== "swiss" || !view.results.size) return { kept: new Map(view.results), warnings: [] };
+    if (!view.teams || !view.results.size) return { kept: new Map(view.results), warnings: [] };
     const flat = view.teams.map(() => view.teams.map(() => 0.5));
-    const { kept } = engine.settleFixed(flat, view.results, view.series);
+    const playoffs = view.type === "playoffs";
+    const { kept } = playoffs ? bracketEngine().settleBracket(view.results) : engine.settleFixed(flat, view.results, view.series);
     const warnings = [];
     for (const [key, winner] of view.results) {
       if (kept.has(key)) continue;
       const [round, a, b] = key.split(":").map(Number);
-      warnings.push(`Round ${round}: ${view.teams[a].name} vs ${view.teams[b].name} (won by ${view.teams[winner].name}) does not match the pairing rules and was ignored.`);
+      warnings.push(`${playoffs ? ["Quarterfinal", "Semifinal", "Grand final"][round - 1] : "Round " + round}: ${view.teams[a].name} vs ${view.teams[b].name} (won by ${view.teams[winner].name}) does not match the ${playoffs ? "bracket" : "pairing rules"} and was ignored.`);
     }
     return { kept, warnings };
   }
+
+  // The playoff engine loads after this module in the browser; resolve it when needed.
+  const bracketEngine = () => (typeof module === "object" && module.exports ? require("./playoffs.js") : engine);
 
   return { STAGE_SIZE, STAGE_MATCHES, validateEvent, stageView, effectiveAdjusts, stageStatus, checkShippedResults };
 });

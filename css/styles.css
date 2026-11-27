@@ -522,3 +522,29 @@ body.stage-unset #pickemPanel, body.stage-unset main > .tab, body.stage-unset .t
 td.best { color: var(--good); font-weight: 800; }
 .bt-cards { margin-bottom: 12px; }
 .warn-note { color: var(--warn); }
+
+/* ---------------------------------------------------------------- playoffs */
+.pbracket { display: none; }
+body.stage-playoffs .pbracket { display: grid; grid-template-columns: repeat(3, minmax(220px, 1fr)) minmax(170px, .8fr); gap: 30px; align-items: stretch; }
+body.stage-playoffs .bracket-scroll, body.stage-playoffs .legend { display: none; }
+.pcol { display: flex; flex-direction: column; }
+.pcol h3 { font-size: .76rem; text-transform: uppercase; letter-spacing: .09em; color: var(--muted); margin-bottom: 10px; }
+.pmatches { flex: 1; display: flex; flex-direction: column; justify-content: space-around; gap: 14px; }
+.match.pmatch { position: relative; display: grid; gap: 6px; width: 100%; margin: 0; padding: 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-2); }
+.pmatch .pmeta { font-size: .64rem; font-weight: 700; color: var(--dim); letter-spacing: .08em; }
+.match.pmatch button { width: 100%; height: auto; min-height: 48px; display: grid; grid-template-columns: auto 1fr auto; grid-template-areas: "seed team odds" "seed scores scores"; align-items: center; gap: 2px 8px; padding: 6px 10px; text-align: left; }
+.pmatch button .seedno { grid-area: seed; color: var(--dim); font-size: .72rem; }
+.pmatch button .team { grid-area: team; }
+.pmatch button .name { display: inline !important; }
+.pmatch button .odds { grid-area: odds; }
+.pmatch button .scores { grid-area: scores; display: flex; gap: 10px; }
+.pcol:not(.champ) .pmatch::after { content: ""; position: absolute; right: -30px; top: 50%; width: 30px; border-top: 1px solid var(--line-2); }
+.champion { display: grid; justify-items: center; gap: 8px; padding: 18px 12px; border: 1px solid var(--good); border-radius: 12px; background: color-mix(in srgb, var(--good) 12%, var(--bg-2)); }
+.champion .team .name { display: inline; font-weight: 800; font-size: 1rem; }
+.champion .logo, .champion .mono { width: 52px; height: 52px; }
+.playoff-note { display: none; }
+body.stage-playoffs .playoff-note { display: block; }
+body.stage-playoffs #pickemPanel .pickem-grid, body.stage-playoffs #pickemPanel .sweep, body.stage-playoffs #pickemPanel #pickemHelp,
+body.stage-playoffs #pickemPanel .field, body.stage-playoffs #addCard, body.stage-playoffs #toggleBuilder,
+body.stage-playoffs #insights { display: none !important; }
+body.stage-playoffs .lab-right { grid-template-rows: 1fr; }

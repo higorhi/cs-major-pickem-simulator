@@ -155,3 +155,13 @@ test("Singapore Stage 1: every real pairing matches our pairing rules, round by 
   assert.equal(finish.Liquid, "3–1"); assert.equal(finish.PARIVISION, "3–1"); assert.equal(finish["Eternal Fire"], "3–1");
   assert.equal(finish["BC.Game"], "0–3"); assert.equal(finish.DENDELE, "0–3");
 });
+
+test("shipped playoff results are checked against the bracket", () => {
+  const e = makeEvent();
+  e.stages[2] = { ...e.stages[2], results: [{ round: 1, a: "t0", b: "t7", winner: "t7" }, { round: 2, a: "t0", b: "t3", winner: "t0" }] };
+  const view = events.stageView(events.validateEvent(e), "playoffs");
+  const check = events.checkShippedResults(view);
+  assert.equal(check.kept.size, 1);
+  assert.equal(check.warnings.length, 1);
+  assert.match(check.warnings[0], /Semifinal: Team 0 vs Team 3 \(won by Team 0\) does not match the bracket/);
+});
