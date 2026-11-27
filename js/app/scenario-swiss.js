@@ -50,7 +50,7 @@
       const slot = card.slots.findIndex((teams) => teams.includes(team));
       if (slot < 0) return "";
       const ok = S.SLOT_HIT[slot][finish[team]] === 1;
-      return `<span class="pickbadge ${ok ? "ok" : "no"}" title="${esc(card.name)}: picked for ${S.SLOT_LABELS[slot]} (${ok ? "correct" : "wrong"})">${esc(card.name.slice(-1))}</span>`;
+      return `<span class="pickbadge ${ok ? "ok" : "no"}" title="${esc(card.name)}: picked for ${S.SLOT_LABELS[slot]} (${ok ? "correct" : "wrong"})">${esc(App.cardTag(card))}</span>`;
     }).join("");
   }
 

@@ -42,6 +42,7 @@
 - [x] 7.0c “Edit picks” / “Done editing” always available; complete cards open as tickets; the first result closes an open builder; verified in the browser and with unit tests for the mode rules
 - [x] 7.0d Model lab rearranged into two balanced columns (settings + ratings | adjustments + explainer) with head-to-head full width; verified column heights within ~200 px
 - [x] 7.0e USCG synthwave wordmark centred in the header (embedded Audiowide, OFL), page title and favicon; verified the font loads offline in the bundle
+- [x] 7.0f Renamable cards (title input, saved per stage, short tags on chips and badges) and up to 8 cards per stage for tracking friends; verified renaming mid-simulation, the limit, and names/picks after closing and reopening the page
 
 ## 8. Integration
 

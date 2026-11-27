@@ -69,7 +69,7 @@
     const goalSelect = `<select class="pogoal" aria-label="What to maximize">${GOALS.map(([v, l]) => `<option value="${v}" ${state.maxGoalPlayoff === v ? "selected" : ""}>${l}</option>`).join("")}</select>`;
     return `<article class="pcard pocard" data-card="${c}">
       <header>
-        <h3><i class="swatch-dot" style="background:${CARD_COLORS[c % CARD_COLORS.length]}"></i>${esc(card.name)}${placed < 7 ? ` <small class="muted num">${placed}/7</small>` : ""}</h3>
+        <h3><i class="swatch-dot" style="background:${CARD_COLORS[c % CARD_COLORS.length]}"></i>${App.cardNameInput(card, c)}${placed < 7 ? ` <small class="muted num">${placed}/7</small>` : ""}</h3>
         <div class="cstats">${stats}</div>
         <div class="toolbar">${valid ? "" : `<div class="maxctl" role="group" aria-label="Fill ${esc(card.name)} automatically">
             <button class="btn small" data-act="max" title="Replace this card with the best bracket for the goal on the right">Maximize</button>${goalSelect}
@@ -89,7 +89,7 @@
   function renderPlayoffCards() {
     if (!state.cards.length || !state.cards.every((c) => c.picks)) state.cards = [emptyCard("Card A")];
     const odds = roundOdds(), hist = currentHist(), total = state.cards.length;
-    $("addCard").disabled = total >= 4;
+    $("addCard").disabled = total >= App.MAX_CARDS;
     $("cards").innerHTML = state.cards.map((card, c) => cardHTML(card, c, total, odds, hist)).join("");
     App.renderSweep();
   }

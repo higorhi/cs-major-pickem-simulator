@@ -32,7 +32,7 @@
   const ICON_ERASER = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>`;
   const ICON_TRASH = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg>`;
 
-  function maximizeHTML(card) {
+  function maximizeHTML(card, c) {
     const t = state.target;
     return `<div class="maxctl" role="group" aria-label="Fill ${esc(card.name)} automatically">
       <button class="btn small" data-act="max" title="Replace this card with the best one for the goal on the right, using the odds at picks lock">Maximize</button>
@@ -40,8 +40,8 @@
         <option value="p" ${state.maxGoal === "p" ? "selected" : ""}>chance of ${t}+ right</option>
         <option value="exp" ${state.maxGoal === "exp" ? "selected" : ""}>number of right picks</option>
       </select>
-      <span class="tip" tabindex="0" aria-describedby="tip-${esc(card.name.slice(-1))}"><span class="tipicon" aria-hidden="true">?</span>
-        <span class="tipbox" role="tooltip" id="tip-${esc(card.name.slice(-1))}">
+      <span class="tip" tabindex="0" aria-describedby="tip-${c}"><span class="tipicon" aria-hidden="true">?</span>
+        <span class="tipbox" role="tooltip" id="tip-${c}">
           <b>Chance of ${t}+ right</b> finds the card most likely to reach your target of ${t} correct picks, which is what the Pick’Em challenge asks for. It scores cards on the simulated brackets, so it accounts for picks that rise and fall together.
           <b>Number of right picks</b> finds the card with the highest average number of correct picks, judging each pick on its own.
           <span class="muted">Both use the odds at picks lock (no results of this stage, like in the game) with the “Odds from” setting, and replace this card.</span>
@@ -88,8 +88,13 @@
   }
   const setActiveCard = (c) => { if (Number.isInteger(c) && state.cards[c]) state.activeCard = c; };
 
+  /** True while a card name is being typed: redraws wait until the field loses focus. */
+  const renamingNow = () => !!document.activeElement?.matches?.("#cards input.card-name");
+  let deferredRender = false;
+
   function renderPickem() {
     if (drag.active) return;
+    if (renamingNow()) { deferredRender = true; return; }
     renderMode();
     if (state.stage.type === "playoffs") { App.renderPlayoffCards(); animateHeadlines(); App.renderTrend?.(); return; }
     const P = slotProbs();
@@ -104,7 +109,7 @@
     const active = activeCard();
     const onActive = new Set(state.cards[active] ? state.cards[active].slots.flat() : []);
     $("poolTiles").innerHTML = order.map((i) => {
-      const chips = state.cards.map((c) => c.slots.flat().includes(i) ? `<i class="chip-card" title="On ${esc(c.name)}">${esc(c.name.slice(-1))}</i>` : "").join("");
+      const chips = state.cards.map((c) => c.slots.flat().includes(i) ? `<i class="chip-card" title="On ${esc(c.name)}">${esc(App.cardTag(c))}</i>` : "").join("");
       const isSel = selected?.type === "pool" && selected.team === i;
       const placed = onActive.has(i);
       return tileHTML(i, { prob: P ? P[i][metric] : null, v: P ? P[i][metric] / metricMax : 0, zc: zcolor[metric],
@@ -118,7 +123,7 @@
     // Cards
     const total = state.cards.length;
     const rec = activeResults().size ? App.realRecords() : null;
-    $("addCard").disabled = total >= 4;
+    $("addCard").disabled = total >= App.MAX_CARDS;
     $("cards").classList.toggle("has-sel", !!selected);
     $("cards").innerHTML = state.cards.map((card, c) => {
       const placed = card.slots.flat().filter((t) => t >= 0).length;
@@ -139,9 +144,9 @@
         }).join("")}</div></div>`).join("");
       return `<article class="pcard ${c === activeCard() && total > 1 ? "active" : ""}" data-card="${c}">
         <header>
-          <h3><i class="swatch-dot" style="background:${CARD_COLORS[c % CARD_COLORS.length]}"></i>${esc(card.name)}${placed < 10 ? ` <small class="muted num">${placed}/10</small>` : ""}</h3>
+          <h3><i class="swatch-dot" style="background:${CARD_COLORS[c % CARD_COLORS.length]}"></i>${App.cardNameInput(card, c)}${placed < 10 ? ` <small class="muted num">${placed}/10</small>` : ""}</h3>
           <div class="cstats">${cardStatsHTML(c)}</div>
-          <div class="toolbar">${S.isCardValid(card.slots) ? "" : maximizeHTML(card)}
+          <div class="toolbar">${S.isCardValid(card.slots) ? "" : maximizeHTML(card, c)}
           <button class="iconbtn" data-act="clear" title="Clear all picks on ${esc(card.name)}" aria-label="Clear ${esc(card.name)}">${ICON_ERASER}</button>
           ${total > 1 ? `<button class="iconbtn danger" data-act="delete" title="Delete ${esc(card.name)}" aria-label="Delete ${esc(card.name)}">${ICON_TRASH}</button>` : ""}</div>
         </header>
@@ -462,7 +467,7 @@
       const card = e.target.closest(".pcard");
       if (card && !root.classList.contains("mode-tracking") && +card.dataset.card !== activeCard()) {
         setActiveCard(+card.dataset.card);
-        if (!e.target.closest(".tile, button, select")) renderPickem();
+        if (!e.target.closest(".tile, button, select, input")) renderPickem();
       }
     }, true);
     root.addEventListener("keydown", (e) => {
@@ -488,17 +493,36 @@
       state.target = Math.max(1, Math.min(10, Math.round(+e.target.value) || 5)); e.target.value = state.target;
       renderPickem(); save();
     });
+    // Renaming: the card title is an input; Enter or leaving it saves, Escape restores.
+    $("cards").addEventListener("keydown", (e) => {
+      if (!e.target.matches("input.card-name")) return;
+      if (e.key === "Enter") e.target.blur();
+      if (e.key === "Escape") { e.target.value = state.cards[+e.target.dataset.card].name; e.target.blur(); }
+    });
+    $("cards").addEventListener("focusout", (e) => {
+      if (!e.target.matches("input.card-name") || !deferredRender) return;
+      deferredRender = false;
+      setTimeout(renderPickem); // after the change event, if any
+    });
+    $("cards").addEventListener("change", (e) => {
+      if (!e.target.matches("input.card-name")) return;
+      const card = state.cards[+e.target.dataset.card];
+      const name = e.target.value.trim().replace(/\s+/g, " ").slice(0, 24);
+      if (!name) { e.target.value = card.name; return; }
+      card.name = name;
+      save(); renderPickem(); App.renderScenario();
+    });
     $("editPicks").addEventListener("click", () => {
       state.editing[state.stage.id] = !App.isEditing();
       renderPickem();
     });
     $("addCard").addEventListener("click", () => {
-      if (state.cards.length >= 4) return;
+      if (state.cards.length >= App.MAX_CARDS) return;
       const used = new Set(state.cards.map((c) => c.name));
-      const letter = "ABCD".split("").find((l) => !used.has("Card " + l));
+      const letter = "ABCDEFGH".split("").find((l) => !used.has("Card " + l)) || String(state.cards.length + 1);
       state.cards.push(state.stage.type === "playoffs" ? App.emptyPlayoffCard("Card " + letter)
         : { name: "Card " + letter, slots: [[-1, -1], new Array(6).fill(-1), [-1, -1]] });
-      $("addCard").disabled = state.cards.length >= 4;
+      $("addCard").disabled = state.cards.length >= App.MAX_CARDS;
       commit(true);
     });
   }

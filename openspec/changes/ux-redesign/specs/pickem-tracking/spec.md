@@ -43,6 +43,17 @@ In the builder, pool teams already on the card being edited (the last card touch
 - **WHEN** a card has all its picks
 - **THEN** its Maximize button and goal picker are not shown
 
+### Requirement: Cards are named and kept
+Every card SHALL have an editable name (up to 24 characters) in its title, renamable in any mode, so a player can track friends’ cards next to their own. Names and picks SHALL be saved per stage and restored when the page is reopened. Pool chips and bracket badges SHALL use a short tag from the name (“Card A” → “A”, “Higor” → “HI”).
+
+#### Scenario: Tracking a friend
+- **WHEN** the user renames Card B to “Davi”, closes the page and opens it the next day
+- **THEN** Davi’s card is there with its picks, its chance over time and its what-if score on the Bracket page
+
+#### Scenario: Renaming during a simulation
+- **WHEN** a simulation finishes while the user is typing a card name
+- **THEN** the typing is not interrupted and the card updates when the name field loses focus
+
 ### Requirement: Maximize never uses results
 Maximize SHALL always choose cards from start-of-stage simulations, at any viewing point, and say so (“uses the odds at picks lock”).
 

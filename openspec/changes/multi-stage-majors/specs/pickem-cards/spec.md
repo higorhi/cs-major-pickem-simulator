@@ -7,7 +7,7 @@ Lets the user build Pick’Em cards for each stage of a Major, matching Valve’
 ## ADDED Requirements
 
 ### Requirement: Cards belong to a stage
-Each stage SHALL have its own set of up to four cards. Swiss stages use Swiss cards; the playoff stage uses playoff cards.
+Each stage SHALL have its own set of up to eight cards. Swiss stages use Swiss cards; the playoff stage uses playoff cards.
 
 #### Scenario: Different card types
 - **WHEN** the user switches from Stage 3 to Playoffs

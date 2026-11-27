@@ -14,7 +14,15 @@
   const events = window.MajorEvents || [];
   const SWEEP = [0, 0.25, 0.5, 0.75, 1];   // VRS weights every simulation run covers
   const MAX_PER_WEIGHT = 200000;
-  const CARD_COLORS = ["var(--accent)", "var(--warn)", "var(--good)", "#b98cff"];
+  const CARD_COLORS = ["var(--accent)", "var(--warn)", "var(--good)", "#b98cff", "#ff6ec7", "#3fd7ff", "#ff9a3c", "#c8e66a"];
+  const MAX_CARDS = 8;
+  /** Short tag for a card on pool chips and bracket badges: "Card A" → "A", "Higor" → "HI". */
+  const cardTag = (card) => {
+    const m = /^Card (\w)$/.exec(card.name.trim());
+    return m ? m[1] : (card.name.replace(/[^\p{L}\p{N}]/gu, "").slice(0, 2).toUpperCase() || "?");
+  };
+  const cardNameInput = (card, c) => `<input class="card-name" data-card="${c}" value="${esc(card.name)}" maxlength="24" spellcheck="false"
+    aria-label="Card name (click to rename)" title="Click to rename this card">`;
 
   const state = {
     event: null,
@@ -506,6 +514,6 @@
     if (events.length > 1) select.value = state.event.id;
   }
 
-  Object.assign(App, { cardComplete, isEditing, simulateSweep, getRun, cachedRun, lockData, lockViewData, stageLocked, cardModeNow, todayISO, reducedMotion, animateHeight, durationFor, countTo, S, N, DEFAULT_SEED, $, esc, pct, signed, events, SWEEP, MAX_PER_WEIGHT, CARD_COLORS, state, scoresHTML, teamChip, teamLogo, store, save, computeAdjusts, ownResults, activeResults, defaultCards, defaultStageId, stageStatusOf, loadStage, renderStageBar, writeRoute, openRoute, showPage, simulatable, recompute, sweepKey, requestMany, viewData, weightLabel, viewLabel, setView, runMany, applyViewMode, bindViewMode, bindTabs, boot });
+  Object.assign(App, { MAX_CARDS, cardTag, cardNameInput, cardComplete, isEditing, simulateSweep, getRun, cachedRun, lockData, lockViewData, stageLocked, cardModeNow, todayISO, reducedMotion, animateHeight, durationFor, countTo, S, N, DEFAULT_SEED, $, esc, pct, signed, events, SWEEP, MAX_PER_WEIGHT, CARD_COLORS, state, scoresHTML, teamChip, teamLogo, store, save, computeAdjusts, ownResults, activeResults, defaultCards, defaultStageId, stageStatusOf, loadStage, renderStageBar, writeRoute, openRoute, showPage, simulatable, recompute, sweepKey, requestMany, viewData, weightLabel, viewLabel, setView, runMany, applyViewMode, bindViewMode, bindTabs, boot });
   document.addEventListener("DOMContentLoaded", boot);
 })();
