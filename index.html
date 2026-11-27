@@ -112,7 +112,34 @@
           <div class="seg" role="group" aria-label="Weight presets" id="weightPresets">
             <button data-w="0">HLTV only</button><button data-w="50">50 / 50</button><button data-w="100">VRS only</button>
           </div>
+          <div class="bias-hint">
+            <span><b>HLTV</b> reacts fastest to the last 2–3 months and big LAN placements</span>
+            <span><b>VRS</b> weighs every match over 6 months, anchored by prize money</span>
+          </div>
           <p class="note">The slider sets the model for the matchup check, the head-to-head matrix and the Scenario page. Simulations always cover 0, 25, 50, 75 and 100% VRS.</p>
+          <details class="biases">
+            <summary>Recency and other biases of each ranking</summary>
+            <h4>Recency</h4>
+            <p><b>HLTV</b> scores achievements over 12 months with steep monthly decay, then adds a form score from the last 2 months and a recent-LAN score from the last 3 months, updated weekly. It is the more reactive of the two: a fresh trophy or a slump shows up quickly.</p>
+            <p><b>VRS</b> only looks at the last 6 months. Results from the latest month count fully, then fade linearly to zero (a 3-month-old result still counts 60%), and the Elo step processes matches in date order. Shorter memory overall, but smoother inside it, so one event moves it less.</p>
+            <h4>HLTV also</h4>
+            <ul>
+              <li><b>Rewards placements and prestige.</b> Points come from how deep you go at events, weighted by tier, not from every match. Teams that win plenty of maps but keep losing in playoffs look weaker.</li>
+              <li><b>Is LAN-first.</b> Online results carry a diminishing factor, so teams that mostly play online are underrated until they travel.</li>
+              <li><b>Penalises roster changes.</b> A 3-player core keeps the points, but losing a player costs a share of them, even when the replacement is an upgrade.</li>
+              <li><b>Is not a strength scale.</b> The leader is capped at 1000 and the formula is not public. This simulator uses ln(points), calibrated against VRS.</li>
+            </ul>
+            <h4>VRS also</h4>
+            <ul>
+              <li><b>Starts from prize money.</b> A team’s seed is built from its own winnings and the winnings of teams it beat (log-scaled, capped at $1M per event). Teams invited to rich events get a head start.</li>
+              <li><b>Counts every ranked match, online included.</b> Dominating a weaker regional scene can inflate a team until it meets other regions.</li>
+              <li><b>Rewards volume.</b> Beating many distinct opponents adds to the seed, so busier teams accumulate more.</li>
+              <li><b>May be overconfident.</b> Valve’s own check of its first model found win chances slightly too extreme at both ends. If you agree, raise the VRS scale above 400.</li>
+            </ul>
+            <h4>Using both</h4>
+            <p>Both read the same matches, so they are correlated (see the HLTV note below): mixing them cancels some biases rather than adding an independent opinion. Lean HLTV for “who is performing at big LANs right now”, lean VRS when HLTV looks anchored by one old trophy or a team’s form is spread across many smaller events, and distrust both for a team that just changed its roster.</p>
+            <p class="note">Sources: <a href="https://github.com/ValveSoftware/counter-strike_regional_standings" target="_blank" rel="noopener">Valve’s VRS code</a> (6-month window, 1-month grace, linear decay, prize-money seeding), <a href="https://www.hltv.org/news/40918/team-ranking-january-2025" target="_blank" rel="noopener">HLTV’s ranking summary</a>.</p>
+          </details>
         </div>
         <label class="field">VRS scale (points per 10:1 odds)
           <input id="vrsScale" type="number" min="100" max="1500" step="10">

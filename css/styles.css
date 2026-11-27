@@ -366,3 +366,17 @@ b.bad { color: var(--bad); }
 .sweepsum { margin: 0; font-size: .85rem; color: var(--muted); }
 .sweepsum b { color: var(--text); }
 #pickemPanel.collapsed .sweep-head .note { display: none; }
+
+/* ---------------------------------------------------------------- ranking biases */
+.bias-hint { display: flex; justify-content: space-between; gap: 14px; margin-top: 8px; font-size: .72rem; color: var(--muted); line-height: 1.35; }
+.bias-hint span { max-width: 48%; }
+.bias-hint span:last-child { text-align: right; }
+.bias-hint b { color: var(--text); }
+.biases { border: 1px solid var(--line); border-radius: 8px; background: var(--bg-2); padding: 8px 12px; font-size: .8rem; color: var(--muted); line-height: 1.45; }
+.biases summary { cursor: pointer; color: var(--text); font-weight: 600; }
+.biases[open] summary { margin-bottom: 6px; }
+.biases h4 { margin: 10px 0 4px; font-size: .72rem; text-transform: uppercase; letter-spacing: .09em; color: var(--accent-2); }
+.biases p { margin: 0 0 6px; }
+.biases ul { margin: 0 0 6px; padding-left: 18px; display: grid; gap: 4px; }
+.biases b { color: var(--text); }
+.biases a { color: var(--accent-2); }
