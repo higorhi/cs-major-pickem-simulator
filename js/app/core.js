@@ -97,7 +97,8 @@
 
   // ------------------------------------------------------------ event and stage loading
 
-  const PAGES = ["scenario", "lab"];
+  const PAGES = ["picks", "bracket", "odds", "model"];
+  const LEGACY_PAGES = { scenario: "bracket", lab: "model" };
   const defaultCards = (view) => view.cards.map((c) => ({ name: c.name, slots: c.slots.map((s) => [...s]) }));
   const simulatable = (view) => !!view && !!view.teams && (view.type === "swiss" || view.type === "playoffs");
 
@@ -176,7 +177,8 @@
     App.buildRatingsTable();
     App.renderAbout();
     App.syncControls();
-    $("oddsView").value = String(state.many.view);
+    $("oddsView").value = $("oddsViewLab").value = String(state.many.view);
+    $("rankChipLabel").textContent = state.many.view === "avg" ? "Blend of all" : weightLabel(SWEEP[state.many.view]);
     recompute(true);
   }
 
@@ -190,9 +192,60 @@
     }).join("");
   }
 
+  // ------------------------------------------------------------ motion helpers
+
+  const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const EASE_OUT = "cubic-bezier(.16, 1, .3, 1)", EASE_IN = "cubic-bezier(.7, 0, .84, 0)";
+  /** Duration grows with distance, like a physical panel: 220 ms for small moves up to 480 ms. */
+  const durationFor = (px) => Math.round(Math.min(480, 220 + Math.log2(1 + Math.abs(px)) * 26));
+
+  /** Animates the height of an element between two measured values; resolves when done. */
+  function animateHeight(el, from, to, easing) {
+    if (reducedMotion() || !el.animate) return Promise.resolve();
+    const anim = el.animate([{ height: from + "px", opacity: from ? 1 : 0 }, { height: to + "px", opacity: to ? 1 : 0 }],
+      { duration: durationFor(to - from), easing });
+    return anim.finished.catch(() => {});
+  }
+
+  /** Every <details> opens and closes with a height animation instead of a jump. */
+  function bindDetailsMotion() {
+    document.addEventListener("click", (e) => {
+      const summary = e.target.closest("details > summary");
+      if (!summary || reducedMotion()) return;
+      const details = summary.parentElement;
+      const body = [...details.children].find((c) => c !== summary);
+      if (!body) return;
+      e.preventDefault();
+      if (details.open) {
+        const h = body.offsetHeight;
+        body.style.overflow = "hidden";
+        animateHeight(body, h, 0, EASE_IN).then(() => { details.open = false; body.style.overflow = ""; });
+      } else {
+        details.open = true;
+        const h = body.offsetHeight;
+        body.style.overflow = "hidden";
+        animateHeight(body, 0, h, EASE_OUT).then(() => { body.style.overflow = ""; });
+      }
+    });
+  }
+
+  /** Counts a number up (or down) to its new value; text keeps its suffix (e.g. "%"). */
+  function countTo(el, to, format) {
+    const from = Number(el.dataset.value);
+    el.dataset.value = String(to);
+    if (reducedMotion() || !Number.isFinite(from) || Math.abs(from - to) < 1e-9) { el.textContent = format(to); return; }
+    const start = performance.now(), dur = durationFor((to - from) * 400);
+    const step = (now) => {
+      const t = Math.min(1, (now - start) / dur), k = 1 - Math.pow(1 - t, 4);
+      el.textContent = format(from + (to - from) * k);
+      if (t < 1 && el.isConnected) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+
   // ------------------------------------------------------------ routing
 
-  const currentPage = () => document.querySelector('.tab-btn[aria-selected="true"]')?.dataset.tab || "scenario";
+  const currentPage = () => document.querySelector('.tab-btn[aria-selected="true"]')?.dataset.tab || "picks";
   function writeRoute(page = currentPage()) {
     history.replaceState(null, "", `#${state.event.id}/${state.stage.id}/${page}`);
   }
@@ -200,19 +253,24 @@
   function openRoute() {
     const parts = location.hash.slice(1).split("/").filter(Boolean);
     let eventId, stageId, page;
-    if (parts.length === 1 && PAGES.includes(parts[0])) page = parts[0];
+    if (parts.length === 1 && (PAGES.includes(parts[0]) || parts[0] in LEGACY_PAGES)) page = parts[0];
     else [eventId, stageId, page] = parts;
+    page = LEGACY_PAGES[page] || page;
     const event = events.find((e) => e.id === eventId) || events[0];
     if (!event.stages.some((st) => st.id === stageId)) stageId = defaultStageId(event);
-    if (!PAGES.includes(page)) page = "scenario";
+    if (!PAGES.includes(page)) page = "picks";
     if (state.event !== event || !state.stage || state.stage.id !== stageId) loadStage(event.id, stageId);
     showPage(page);
   }
   function showPage(name) {
+    const changed = currentPage() !== name;
     document.querySelectorAll(".tab-btn").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === name)));
-    document.querySelectorAll("main > .tab").forEach((sec) => (sec.hidden = sec.id !== "tab-" + name));
+    document.querySelectorAll("main > .tab").forEach((sec) => {
+      sec.hidden = sec.id !== "tab-" + name;
+      if (!sec.hidden && changed) { sec.classList.remove("entering"); void sec.offsetWidth; sec.classList.add("entering"); }
+    });
     writeRoute(name);
-    if (name === "scenario") requestAnimationFrame(App.drawFlow);
+    if (name === "bracket") requestAnimationFrame(App.drawFlow);
   }
 
   // ------------------------------------------------------------ model
@@ -257,7 +315,8 @@
 
   function setView(view) {
     state.many.view = view;
-    $("oddsView").value = String(view);
+    $("oddsView").value = $("oddsViewLab").value = String(view);
+    $("rankChipLabel").textContent = view === "avg" ? "Blend of all" : weightLabel(SWEEP[view]);
     App.renderMany();
     App.renderPickem();
     save();
@@ -336,6 +395,16 @@
       writeRoute();
     });
     window.addEventListener("hashchange", openRoute);
+    $("modelShortcut").addEventListener("click", () => { showPage("model"); scrollTo({ top: 0, behavior: "smooth" }); });
+    // Ranking chip: a small menu around the "Odds from" select.
+    const chip = $("rankChip"), menu = chip.querySelector(".chip-menu"), chipBtn = chip.querySelector("button");
+    const setMenu = (open) => { menu.hidden = !open; chipBtn.setAttribute("aria-expanded", String(open)); };
+    chipBtn.addEventListener("click", () => setMenu(menu.hidden));
+    document.addEventListener("click", (e) => { if (!menu.hidden && !chip.contains(e.target)) setMenu(false); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !menu.hidden) setMenu(false); });
+    // Liquid refraction needs SVG filters inside backdrop-filter, which only Chromium supports.
+    const chromium = !!(navigator.userAgentData && navigator.userAgentData.brands.some((b) => /Chromium/.test(b.brand)));
+    document.documentElement.classList.toggle("liquid-on", chromium && CSS.supports("backdrop-filter", "url(#liquid) blur(1px)"));
   }
 
   function boot() {
@@ -352,11 +421,12 @@
       select.innerHTML = events.map((e) => `<option value="${esc(e.id)}">${esc(e.name)}</option>`).join("");
       select.addEventListener("change", () => { loadStage(select.value); writeRoute(); });
     }
+    bindDetailsMotion();
     bindTabs(); App.bindModelControls(); App.bindScenarioControls(); App.bindPlayoffScenario(); App.bindManyControls(); App.bindPickem(); App.bindPlayoffCards(); bindViewMode();
     openRoute();
     if (events.length > 1) select.value = state.event.id;
   }
 
-  Object.assign(App, { S, N, DEFAULT_SEED, $, esc, pct, signed, events, SWEEP, MAX_PER_WEIGHT, CARD_COLORS, state, scoresHTML, teamChip, teamLogo, store, save, computeAdjusts, ownResults, activeResults, defaultCards, defaultStageId, stageStatusOf, loadStage, renderStageBar, writeRoute, openRoute, showPage, simulatable, recompute, sweepKey, requestMany, viewData, weightLabel, viewLabel, setView, runMany, applyViewMode, bindViewMode, bindTabs, boot });
+  Object.assign(App, { reducedMotion, animateHeight, durationFor, countTo, S, N, DEFAULT_SEED, $, esc, pct, signed, events, SWEEP, MAX_PER_WEIGHT, CARD_COLORS, state, scoresHTML, teamChip, teamLogo, store, save, computeAdjusts, ownResults, activeResults, defaultCards, defaultStageId, stageStatusOf, loadStage, renderStageBar, writeRoute, openRoute, showPage, simulatable, recompute, sweepKey, requestMany, viewData, weightLabel, viewLabel, setView, runMany, applyViewMode, bindViewMode, bindTabs, boot });
   document.addEventListener("DOMContentLoaded", boot);
 })();

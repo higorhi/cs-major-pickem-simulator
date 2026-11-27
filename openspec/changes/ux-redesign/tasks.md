@@ -2,15 +2,17 @@
 
 ## 1. Theme and shell
 
-- [ ] 1.1 Add the glass theme (tokens, blurred fixed backdrop with orange/blue glow, glass panels, `@supports` fallback) and the CS2 logo header; verify with a Playwright screenshot against the prototype and a contrast check of body text on panels (WCAG AA)
-- [ ] 1.2 Embed `assets/brand/*` in the bundle like team logos; verify the bundled file shows logo and background with the network disabled
+- [x] 1.1 Add the glass theme (tokens, blurred fixed backdrop with orange/blue glow, glass panels, `@supports` fallback) and the CS2 logo header; verify with a Playwright screenshot against the prototype and a contrast check of body text on panels (WCAG AA)
+- [x] 1.2 Embed `assets/brand/*` in the bundle like team logos; verify the bundled file shows logo and background with the network disabled
+- [x] 1.3 Add a “liquid glass” refraction layer to the header, stage zone and page tabs (SVG displacement filter through `backdrop-filter`, Chrome only) with plain glass elsewhere; verify in Chrome that the effect shows and that Safari/Firefox-style fallback (feature detection off) still renders plain glass
+- [ ] 1.4 Add a motion system: logarithmic (fast-in, slow-out) easing tokens, height animations for expand / collapse (builder, ranking verdict, drawer, details), page-change and timeline transitions, number count-up on headline chances, and `prefers-reduced-motion` support; verify with a Playwright check that animations finish and are skipped under reduced motion
 
 ## 2. Layout and pages
 
-- [ ] 2.1 Restructure the page: header, stage switcher, timeline area, page tabs, then four sections (My picks, Bracket, Odds, Model lab), re-parenting existing panels by id; verify with a Playwright pass that every panel renders on its page with no console errors
-- [ ] 2.2 Routing for `picks`, `bracket`, `odds`, `model` with My picks as default and old `scenario` / `lab` links rewritten; verify with a Playwright test opening each URL form
-- [ ] 2.3 Replace long help paragraphs with “?” tips and move the ranking chart into a collapsed “Does my card depend on which ranking you trust?” section with its one-line verdict; verify visually and that the chart still updates
-- [ ] 2.4 Move “Odds from” into a header ranking chip (menu) and keep it in Model lab; verify both stay in sync
+- [x] 2.1 Restructure the page: header, stage switcher, timeline area, page tabs, then four sections (My picks, Bracket, Odds, Model lab), re-parenting existing panels by id; verify with a Playwright pass that every panel renders on its page with no console errors
+- [x] 2.2 Routing for `picks`, `bracket`, `odds`, `model` with My picks as default and old `scenario` / `lab` links rewritten; verify with a Playwright test opening each URL form
+- [x] 2.3 Replace long help paragraphs with “?” tips and move the ranking chart into a collapsed “Does my card depend on which ranking you trust?” section with its one-line verdict; verify visually and that the chart still updates
+- [x] 2.4 Move “Odds from” into a header ranking chip (menu) and keep it in Model lab; verify both stay in sync
 
 ## 3. Stage timeline
 

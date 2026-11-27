@@ -97,14 +97,15 @@
     document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !box.hidden) { setPop(false); popBtn.focus(); } });
     document.addEventListener("click", (e) => {
       if (e.target.closest("[data-open-bias]")) {
-        if (state.builderHidden) { state.builderHidden = false; App.applyBuilderState(); }
+        App.showPage("picks");
+        $("sweep").open = true;
         $("sweep").scrollIntoView({ behavior: "smooth", block: "start" });
         setPop(true);
       }
       const sc = e.target.closest("[data-scroll]");
       if (sc) $(sc.dataset.scroll).scrollIntoView({ behavior: "smooth", block: "start" });
     });
-    $("tab-lab").addEventListener("click", (e) => {
+    $("tab-model").addEventListener("click", (e) => {
       const btn = e.target.closest(".logobtn"); if (!btn) return;
       const t = +btn.dataset.team, mu = state.matchup;
       if (btn.dataset.side === "a") { if (t === mu.b) mu.b = mu.a; mu.a = t; } else { if (t === mu.a) mu.a = mu.b; mu.b = t; }

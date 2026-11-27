@@ -4,42 +4,69 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CS2 Major Pick’Em Simulator</title>
+<meta name="color-scheme" content="dark">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%277%27 fill=%27%234c8dff%27/%3E%3Ctext x=%2716%27 y=%2721%27 font-size=%2714%27 font-family=%27sans-serif%27 font-weight=%27800%27 text-anchor=%27middle%27 fill=%27white%27%3ECS%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
+<!-- Liquid glass: refraction map used by .liquid panels where the browser supports SVG filters in backdrop-filter. -->
+<svg class="defs" aria-hidden="true" width="0" height="0">
+  <filter id="liquid" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+    <feTurbulence type="fractalNoise" baseFrequency="0.008 0.012" numOctaves="2" seed="7" result="noise"/>
+    <feGaussianBlur in="noise" stdDeviation="2" result="soft"/>
+    <feDisplacementMap in="SourceGraphic" in2="soft" scale="38" xChannelSelector="R" yChannelSelector="G"/>
+  </filter>
+</svg>
 
 <header class="topbar">
-  <div class="brand">
-    <span class="brand-mark">CS</span>
-    <div><strong>Pick’Em Simulator</strong><span class="sub" id="eventLabel"></span></div>
+  <div class="topbar-inner glass liquid">
+    <div class="brand">
+      <img class="cs2" src="assets/brand/cs2-logo.svg" alt="Counter-Strike 2">
+      <div><strong>Pick’Em Simulator</strong><span class="sub" id="eventLabel"></span></div>
+    </div>
+    <select class="event-select" id="eventSelect" aria-label="Event" hidden></select>
+    <div class="chip-pop" id="rankChip">
+      <button class="chip-btn" aria-expanded="false" aria-haspopup="true" title="Which ranking the odds trust"><span class="chip-k">Ranking</span> <b id="rankChipLabel">Blend of all</b> ▾</button>
+      <div class="chip-menu glass" role="menu" hidden>
+        <label class="field">Odds from<select id="oddsView" title="Which simulated model the cards, pool and odds use"></select></label>
+        <p class="note">“Average of all weights” blends HLTV-only to VRS-only equally. Pick one weight to see the odds under that ranking.</p>
+      </div>
+    </div>
+    <button class="chip-btn" id="scoresToggle" aria-pressed="true" title="Show VRS and HLTV points on team tiles">VRS / HLTV</button>
+    <button class="chip-btn" id="modelShortcut" title="Model settings">⚙ Model</button>
   </div>
-  <select class="event-select" id="eventSelect" aria-label="Event" hidden></select>
-  <button class="btn small" id="scoresToggle" aria-pressed="true" title="Show VRS and HLTV points on team tiles">VRS / HLTV scores</button>
-  <nav class="tabs" role="tablist" aria-label="Pages">
-    <button class="tab-btn" role="tab" data-tab="scenario" aria-selected="true">Scenario</button>
-    <button class="tab-btn" role="tab" data-tab="lab" aria-selected="false">Simulations &amp; Model</button>
-  </nav>
 </header>
-<nav class="stagebar" id="stageBar" aria-label="Stages"></nav>
+
+<div class="shell">
+  <section class="stagezone glass liquid" aria-label="Stage and timeline">
+    <nav class="stagebar" id="stageBar" aria-label="Stages"></nav>
+    <div class="timeline" id="timeline" aria-label="Stage timeline"></div>
+  </section>
+
+  <nav class="tabs glass liquid" role="tablist" aria-label="Pages">
+    <button class="tab-btn" role="tab" data-tab="picks" aria-selected="true">My picks</button>
+    <button class="tab-btn" role="tab" data-tab="bracket" aria-selected="false">Bracket</button>
+    <button class="tab-btn" role="tab" data-tab="odds" aria-selected="false">Odds</button>
+    <button class="tab-btn" role="tab" data-tab="model" aria-selected="false">Model lab</button>
+  </nav>
 
 <main>
   <section class="panel stage-empty" id="stageEmpty"></section>
 
-  <!-- ===================================================== PICK'EM (always visible) -->
-  <section class="panel" id="pickemPanel" aria-label="Pick’Em cards">
-    <div class="panel-head">
-      <div class="titles">
-        <div class="eyebrow">Pick’Em</div>
-        <h2>Your cards</h2>
-        <p class="lede" id="pickemHelp">Drag teams from the pool into the 3–0, advance and 0–3 slots, or click a team and then a slot. Drag a placed team back to the pool (or press ×) to remove it, or onto another team to swap. Stats update live with the scenario and the simulations below.</p>
+  <!-- ===================================================== MY PICKS -->
+  <section class="tab" id="tab-picks" role="tabpanel">
+    <section class="panel" id="pickemPanel" aria-label="Pick’Em cards">
+      <div class="panel-head">
+        <div class="titles">
+          <h2>Your cards</h2>
+          <p class="lede" id="pickemHelp">Build your picks before the stage locks. <span class="tip" tabindex="0"><span class="tipicon">?</span><span class="tipbox" role="tooltip">Drag teams from the pool into the 3–0, advance and 0–3 slots, or click a team and then a slot. Drag a placed team back to the pool (or press ×) to remove it, or onto another team to swap.</span></span></p>
+          <p class="lede lock-note" id="lockNote" hidden></p>
+        </div>
+        <label class="field">Target<input id="target" type="number" min="1" max="10" value="5"></label>
+        <button class="btn" id="addCard">+ Add card</button>
+        <button class="btn" id="editPicks" hidden>Edit picks</button>
       </div>
-      <label class="field">Odds from<select id="oddsView" title="Which simulated model the card stats, team pool and finish table use"></select></label>
-      <label class="field">Target correct picks<input id="target" type="number" min="1" max="10" value="5"></label>
-      <button class="btn" id="addCard">+ Add card</button>
-      <button class="btn" id="toggleBuilder" aria-expanded="true">Hide builder</button>
-    </div>
-    <div class="pickem-grid">
+      <div class="pickem-grid">
       <aside class="pool" id="pool" aria-label="Team pool">
         <div class="pool-head">
           <h3>Teams</h3>
@@ -51,12 +78,14 @@
         <div class="tiles" id="poolTiles"></div>
       </aside>
       <div class="cards" id="cards"></div>
-    </div>
-    <div class="sweep" id="sweep">
-      <div class="sweep-head">
-        <div>
-          <div class="sweep-title"><h3>How the cards hold up across VRS weights</h3>
-            <div class="pop" id="biasPop"><button class="tipicon" aria-expanded="false" aria-controls="biasBox" title="How HLTV and VRS differ">?</button>
+      </div>
+      <details class="depends" id="sweep">
+        <summary><span class="depends-q">Does my card depend on which ranking you trust?</span> <span class="depends-a" id="sweepVerdict"></span></summary>
+        <div class="collapse-body">
+          <div class="sweep-head">
+            <div class="sweep-title">
+              <p class="note">Every simulation runs the same brackets at 0, 25, 50, 75 and 100% VRS. Click a column to use that weight everywhere.</p>
+              <div class="pop" id="biasPop"><button class="tipicon" aria-expanded="false" aria-controls="biasBox" title="How HLTV and VRS differ">?</button>
               <div class="popbox biases" id="biasBox" role="dialog" aria-label="How HLTV and VRS differ" hidden><b class="poptitle">HLTV vs VRS: recency and other biases</b>
             <h4>Recency</h4>
             <p><b>HLTV</b> scores achievements over 12 months with steep monthly decay, then adds a form score from the last 2 months and a recent-LAN score from the last 3 months, updated weekly. It is the more reactive of the two: a fresh trophy or a slump shows up quickly.</p>
@@ -79,26 +108,26 @@
             <p>Both read the same matches, so they are correlated (see the HLTV scale note in Simulation settings): mixing them cancels some biases rather than adding an independent opinion. Lean HLTV for “who is performing at big LANs right now”, lean VRS when HLTV looks anchored by one old trophy or a team’s form is spread across many smaller events, and distrust both for a team that just changed its roster.</p>
             <p class="note">Sources: <a href="https://github.com/ValveSoftware/counter-strike_regional_standings" target="_blank" rel="noopener">Valve’s VRS code</a> (6-month window, 1-month grace, linear decay, prize-money seeding), <a href="https://www.hltv.org/news/40918/team-ranking-january-2025" target="_blank" rel="noopener">HLTV’s ranking summary</a>.</p>
           </div></div>
+            </div>
+            <div class="seg" id="sweepMetric" role="group" aria-label="Metric">
+              <button data-metric="p">Chance of target+</button><button data-metric="e">Expected correct</button>
+            </div>
           </div>
-          <p class="note">Every simulation runs the same brackets with 0, 25, 50, 75 and 100% VRS weight, so you can see whether a card’s edge depends on which ranking you trust. Click a column to show that weight’s odds everywhere else.</p>
+          <div class="sweep-body" id="sweepBody"></div>
         </div>
-        <div class="seg" id="sweepMetric" role="group" aria-label="Metric">
-          <button data-metric="p">Chance of target+</button><button data-metric="e">Expected correct</button>
-        </div>
-      </div>
-      <div class="sweep-body" id="sweepBody"></div>
-    </div>
+      </details>
+    </section>
   </section>
 
-  <!-- ===================================================== PAGE 1: SCENARIO -->
-  <section class="tab" id="tab-scenario" role="tabpanel">
+  <!-- ===================================================== BRACKET -->
+  <section class="tab" id="tab-bracket" role="tabpanel" hidden>
     <div class="panel">
       <div class="panel-head">
         <div class="titles">
-          <div class="eyebrow">Explore</div>
           <h2 id="scenarioTitle">Swiss bracket</h2>
-          <p class="lede" id="scenarioLede">Play out a single bracket. <b>Favorites win</b> shows the most likely result of every match. <b>Sampled draw</b> plays one possible tournament by flipping a weighted coin in each match, and gives a new one every time you roll. Click a team to pin its win; later rounds are re-paired automatically. Win chances use the <b>Model</b> weight in the toolbar, shared with the head-to-head views.</p>
+          <p class="lede" id="scenarioLede">One bracket at the viewing point: real results stay, the rest is played out.</p>
         </div>
+        <div class="whatif" id="whatifScores" aria-label="Cards on this bracket"></div>
       </div>
       <div class="toolbar" style="margin-bottom:14px">
         <div class="seg" role="group" aria-label="How results are decided">
@@ -116,10 +145,9 @@
       <div class="toolbar results-bar">
         <div class="seg" id="entryMode" role="group" aria-label="What a click on a team does">
           <button data-entry="pin" aria-pressed="true" title="Clicks pin hypothetical wins for this bracket only">What-if pins</button>
-          <button data-entry="real" aria-pressed="false" title="Clicks record real match results; every simulation then treats them as settled">Enter real results</button>
+          <button data-entry="real" aria-pressed="false" title="Clicks record real match results; every simulation then treats them as settled">Record real results</button>
         </div>
         <span class="status" id="resultsNote" role="status"></span>
-        <div class="seg replay" id="replay" role="group" aria-label="Replay the stage" hidden></div>
         <button class="btn small" id="clearReal" hidden>Clear my results</button>
       </div>
       <div class="data-warnings" id="dataWarnings" role="alert" hidden></div>
@@ -140,14 +168,45 @@
     </div>
   </section>
 
-  <!-- ===================================================== PAGE 2: SIMULATIONS & MODEL -->
-  <section class="tab" id="tab-lab" role="tabpanel" hidden>
-    <div class="lab-top">
+  <!-- ===================================================== ODDS -->
+  <section class="tab" id="tab-odds" role="tabpanel" hidden>
+    <div class="lab-right">
+        <div class="insights" id="insights"></div>
+        <div class="panel sens">
+          <div class="sens-head">
+            <h3 id="sensTitle">Whose fate depends on the ranking you trust?</h3>
+            <span class="sens-legend"><i class="dot h"></i>HLTV only <i class="dot v"></i>VRS only · <span id="sensMetric">chance to qualify, biggest gaps first</span></span>
+          </div>
+          <div class="sens-grid" id="sensitivity"></div>
+        </div>
+    </div>
+    <div class="panel">
+      <div class="panel-head">
+        <div class="titles">
+          <h2 id="finishTitle">Finish probabilities</h2>
+          <p class="lede">Odds from <b id="finishView"></b> at the viewing point. <span class="tip" tabindex="0"><span class="tipicon">?</span><span class="tipbox" role="tooltip">Click a column to sort. Shading is relative within each column. The dashed line marks the projected top 8 when sorted by Qualify. Change the ranking blend with the Ranking chip in the header.</span></span></p>
+        </div>
+      </div>
+      <div class="table-wrap"><table class="data" id="finishTable"></table></div>
+    </div>
+    <div class="panel" id="backtestPanel" hidden>
+      <div class="panel-head"><div class="titles">
+        <div class="eyebrow">Model check</div>
+        <h2 id="backtestTitle">Model check</h2>
+        <p class="lede">How well each VRS / HLTV weight predicted the real matches, using only the ratings available before the stage started.</p>
+      </div></div>
+      <div id="backtestBody"></div>
+    </div>
+  </section>
+
+  <!-- ===================================================== MODEL LAB -->
+  <section class="tab" id="tab-model" role="tabpanel" hidden>
+    <div class="model-top">
       <div class="panel controls">
         <div>
           <div class="eyebrow">Simulations</div>
           <h2>Simulation settings</h2>
-          <p class="note">Each run plays the full stage thousands of times at 0, 25, 50, 75 and 100% VRS. These settings feed the Pick’Em odds, insights, finish table and sensitivity chart, and re-run automatically.</p>
+          <p class="note">These settings feed every page and re-run automatically. <span class="tip" tabindex="0"><span class="tipicon">?</span><span class="tipbox" role="tooltip">Each run plays the full stage thousands of times at 0, 25, 50, 75 and 100% VRS weight on the same random numbers, so differences come from the model alone.</span></span></p>
         </div>
         <div class="toolbar">
           <div class="field">Brackets per weight
@@ -162,6 +221,7 @@
           <button class="btn primary" id="run" style="align-self:flex-end">Run again (new seed)</button>
         </div>
         <div class="runline"><div class="progress" aria-hidden="true"><i id="progress"></i></div><span class="status" id="status" role="status"></span></div>
+        <label class="field">Odds from (ranking trust)<select id="oddsViewLab" aria-label="Odds from"></select></label>
         <hr class="sep">
         <div class="field upsets">How often do upsets happen?
           <div class="labels"><span>Chalk</span><span class="readout-md num" id="upsetsReadout"></span><span>Chaos</span></div>
@@ -192,60 +252,12 @@
         </div>
       </div>
 
-      <div class="lab-right">
-        <div class="insights" id="insights"></div>
-        <div class="panel sens">
-          <div class="sens-head">
-            <h3 id="sensTitle">Whose fate depends on the ranking you trust?</h3>
-            <span class="sens-legend"><i class="dot h"></i>HLTV only <i class="dot v"></i>VRS only · <span id="sensMetric">chance to qualify, biggest gaps first</span></span>
-          </div>
-          <div class="sens-grid" id="sensitivity"></div>
-        </div>
-      </div>
-    </div>
-
-    <div class="panel">
-      <div class="panel-head">
-        <div class="titles">
-          <h2 id="finishTitle">Finish probabilities</h2>
-          <p class="lede">Odds from: <b id="finishView"></b> (change it with “Odds from” in the Pick’Em panel). Click a column to sort. Shading is relative within each column. The dashed line marks the projected top&nbsp;8 when sorted by Qualify.</p>
-        </div>
-      </div>
-      <div class="table-wrap"><table class="data" id="finishTable"></table></div>
-    </div>
-
-    <div class="panel" id="backtestPanel" hidden>
-      <div class="panel-head"><div class="titles">
-        <div class="eyebrow">Model check</div>
-        <h2 id="backtestTitle">Model check</h2>
-        <p class="lede">How well each VRS / HLTV weight predicted the real matches, using only the ratings available before the stage started.</p>
-      </div></div>
-      <div id="backtestBody"></div>
-    </div>
-
-    <div class="ratings-row">
-      <div class="panel" id="ratingsPanel">
-        <div class="panel-head"><div class="titles">
-          <h2>Team ratings</h2>
-          <p class="lede">Each ranking’s signal in Elo-equivalent points relative to the field average, from this stage’s rating snapshot.</p>
-        </div></div>
-        <div class="table-wrap"><table class="data" id="ratingsTable"></table></div>
-      </div>
-      <div class="panel" id="adjustPanel">
-        <div class="panel-head"><div class="titles">
-          <h2>Team adjustments</h2>
-          <p class="lede">Elo points added on top of both rankings (roster news, form). <b>Event-wide</b> applies in every stage; <b>this stage</b> overrides it here only. Changes re-run the simulations.</p>
-        </div></div>
-        <div class="table-wrap"><table class="data" id="adjustTable"></table></div>
-      </div>
-    </div>
-
     <div class="panel h2h">
       <div class="h2h-head">
         <div class="titles">
           <div class="eyebrow">Head-to-head</div>
           <h2>One model, team vs team</h2>
-          <p class="lede">The matchup check and the matrix use one VRS/HLTV blend, set here (the Scenario page shares it).</p>
+          <p class="lede">The matchup check, the matrix and the Bracket page use this VRS / HLTV blend.</p>
         </div>
         <div class="h2h-slider">
           <div class="slider-row sl-main">
@@ -284,11 +296,36 @@
       </div>
       <div class="table-wrap"><table class="data matrix" id="matrix"></table></div>
     </div>
+    </div>
+    <div class="ratings-row">
+      <div class="panel" id="ratingsPanel">
+        <div class="panel-head"><div class="titles">
+          <h2>Team ratings</h2>
+          <p class="lede">Each ranking’s signal in Elo-equivalent points relative to the field average, from this stage’s rating snapshot.</p>
+        </div></div>
+        <div class="table-wrap"><table class="data" id="ratingsTable"></table></div>
+      </div>
+      <div class="panel" id="adjustPanel">
+        <div class="panel-head"><div class="titles">
+          <h2>Team adjustments</h2>
+          <p class="lede">Elo points added on top of both rankings (roster news, form). <b>Event-wide</b> applies in every stage; <b>this stage</b> overrides it here only. Changes re-run the simulations.</p>
+        </div></div>
+        <div class="table-wrap"><table class="data" id="adjustTable"></table></div>
+      </div>
+    </div>
 
     <div class="panel about" id="about"></div>
   </section>
-
 </main>
+</div>
+
+<!-- ===================================================== RESULTS DRAWER -->
+<aside class="drawer glass" id="resultsDrawer" aria-label="Enter results" aria-hidden="true">
+  <div class="drawer-head"><h2 id="drawerTitle">Results</h2><button class="btn small" id="drawerClose">Done</button></div>
+  <p class="note" id="drawerNote"></p>
+  <div id="drawerBody"></div>
+</aside>
+<div class="scrim" id="scrim" hidden></div>
 
 <script src="js/engine.js"></script>
 <script src="js/model.js"></script>

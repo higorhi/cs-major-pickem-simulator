@@ -44,7 +44,11 @@ The four pages are `main > .tab` sections (`tab-picks`, `tab-bracket`, `tab-odds
 A fixed `body::before` holds the background image with a CSS blur and darkening (rendered once by the compositor); panels use `backdrop-filter: blur() saturate()` with a light inner edge. `@supports not (backdrop-filter: blur(1px))` falls back to opaque panels. Colours keep the current tokens plus a CS2 orange accent for primary actions. The bundler embeds `assets/brand/*` as data URIs (same mechanism as team logos).
 - Alternative: WebGL “liquid glass” libraries — rejected (React-only or heavy, and the app has no build step).
 
-### 7. Ranking trust becomes a header chip
+### 7. Liquid glass and motion (added at apply time)
+- **Refraction:** an inline SVG filter (`feTurbulence` + `feDisplacementMap` with a soft edge mask) applied as `backdrop-filter: url(#liquid) blur() saturate()` on the header, stage zone and page tabs. Only Chromium supports SVG filters in `backdrop-filter`, so the class is added after feature detection; other browsers keep plain glass.
+- **Motion:** easing tokens `--ease-out-log: cubic-bezier(.16, 1, .3, 1)` (fast start, logarithmic settle) for entering and expanding, `--ease-in-log: cubic-bezier(.7, 0, .84, 0)` for leaving and collapsing; durations 180–420 ms by distance. Expand / collapse animate measured height (a small helper, since `height: auto` cannot be transitioned in every browser), pages cross-fade with a short rise, the timeline marker glides, headline chances count up. Everything is disabled under `prefers-reduced-motion: reduce`.
+
+### 8. Ranking trust becomes a header chip
 The existing “Odds from” select moves into a header chip with a small menu; Model lab shows the same control with its explanation.
 
 ## Risks / Trade-offs

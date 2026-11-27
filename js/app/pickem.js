@@ -212,9 +212,13 @@
       b.setAttribute("aria-pressed", String(b.dataset.metric === state.sweepMetric));
       b.textContent = b.dataset.metric === "p" ? (playoffs ? "Chance of all three goals" : "Chance of target+") : "Expected correct";
     });
-    if (!state.many.data || (state.many.data.type === "playoffs") !== playoffs) { box.innerHTML = `<p class="muted">Waiting for the simulation…</p>`; return; }
+    const verdict = (html) => { $("sweepVerdict").innerHTML = html; };
+    if (!state.many.data || (state.many.data.type === "playoffs") !== playoffs) { box.innerHTML = `<p class="muted">Waiting for the simulation…</p>`; verdict(""); return; }
     const stats = playoffs ? App.playoffSweepStats() : sweepStats();
-    if (!stats.cards.length) { box.innerHTML = `<p class="muted">Complete a card to see how it holds up across VRS weights.</p>`; return; }
+    if (!stats.cards.length) { box.innerHTML = `<p class="muted">Complete a card to see how it holds up across VRS weights.</p>`; verdict("Complete a card to find out"); return; }
+    verdict(stats.cards.length > 1 ? sweepSummary(stats)
+      : (() => { const v = stats.cols.slice(0, SWEEP.length).map((c) => c.values[0]); const lo = Math.min(...v), hi = Math.max(...v);
+        return `${esc(stats.cards[0].card.name)}: ${state.sweepMetric === "p" ? pct(lo, 0) + "–" + pct(hi, 0) : lo.toFixed(2) + "–" + hi.toFixed(2)} from HLTV-only to VRS-only`; })());
     const byP = state.sweepMetric === "p";
     const fmt = (v) => (byP ? pct(v) : v.toFixed(2));
     const color = (k) => CARD_COLORS[stats.cards[k].i % CARD_COLORS.length];
@@ -412,22 +416,17 @@
       const b = e.target.closest("button"); if (!b) return;
       state.poolMetric = +b.dataset.metric; renderPickem();
     });
-    $("oddsView").innerHTML = `<option value="avg">Average of all weights</option>` +
-      SWEEP.map((w, k) => `<option value="${k}">${weightLabel(w)}</option>`).join("");
-    $("oddsView").addEventListener("change", (e) => setView(e.target.value === "avg" ? "avg" : +e.target.value));
+    for (const id of ["oddsView", "oddsViewLab"]) {
+      $(id).innerHTML = `<option value="avg">Average of all weights</option>` +
+        SWEEP.map((w, k) => `<option value="${k}">${weightLabel(w)}</option>`).join("");
+      $(id).addEventListener("change", (e) => setView(e.target.value === "avg" ? "avg" : +e.target.value));
+    }
     $("sweep").addEventListener("click", (e) => {
       const v = e.target.closest("button[data-view]");
       if (v) { setView(v.dataset.view === "avg" ? "avg" : +v.dataset.view); return; }
       const mb = e.target.closest("#sweepMetric button");
       if (mb) { state.sweepMetric = mb.dataset.metric; renderSweep(); }
     });
-    $("toggleBuilder").addEventListener("click", () => {
-      state.builderHidden = !state.builderHidden;
-      try { localStorage.setItem("major-sim:builderHidden", state.builderHidden ? "1" : "0"); } catch { /* ignore */ }
-      applyBuilderState();
-    });
-    try { state.builderHidden = localStorage.getItem("major-sim:builderHidden") === "1"; } catch { /* ignore */ }
-    applyBuilderState();
     $("target").addEventListener("change", (e) => {
       state.target = Math.max(1, Math.min(10, Math.round(+e.target.value) || 5)); e.target.value = state.target;
       renderPickem(); save();
@@ -441,12 +440,6 @@
       $("addCard").disabled = state.cards.length >= 4;
       commit(true);
     });
-  }
-
-  function applyBuilderState() {
-    $("pickemPanel").classList.toggle("collapsed", !!state.builderHidden);
-    $("toggleBuilder").textContent = state.builderHidden ? "Edit cards" : "Hide builder";
-    $("toggleBuilder").setAttribute("aria-expanded", String(!state.builderHidden));
   }
 
   async function runCardAction(btn) {
@@ -473,5 +466,5 @@
     commit(true);
   }
 
-  Object.assign(App, { ZONES, drag, slotProbs, tileHTML, ICON_ERASER, ICON_TRASH, maximizeHTML, sourceKey, renderPickem, memo, slotsKey, scenarioScore, cardStatsHTML, sweepStats, sweepSummary, renderSweep, updateAllCards, applyDrop, commit, targetFromElement, sourceFromTile, endDrag, bindPickem, applyBuilderState, runCardAction });
+  Object.assign(App, { ZONES, drag, slotProbs, tileHTML, ICON_ERASER, ICON_TRASH, maximizeHTML, sourceKey, renderPickem, memo, slotsKey, scenarioScore, cardStatsHTML, sweepStats, sweepSummary, renderSweep, updateAllCards, applyDrop, commit, targetFromElement, sourceFromTile, endDrag, bindPickem, runCardAction });
 })();

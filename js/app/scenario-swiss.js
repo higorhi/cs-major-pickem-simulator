@@ -144,14 +144,6 @@
     $("dataWarnings").hidden = !state.dataWarnings.length;
     $("dataWarnings").innerHTML = state.dataWarnings.map((w) => `<div>⚠ ${esc(w)}</div>`).join("");
     $("clearReal").hidden = !App.ownResults().size;
-    // Replay: before the first round … after the last complete round, then latest.
-    const lastComplete = Math.min(lastRound, s.openRound - 1);
-    const points = n ? [...Array(lastComplete).keys()] : [];
-    const short = (r) => (playoffs ? ["QF", "SF", "Final"][r - 1] : "R" + r);
-    $("replay").hidden = !points.length;
-    $("replay").innerHTML = points.length ? `<span class="replay-label">Replay</span>` + points.map((r) =>
-      `<button data-replay="${r}" aria-pressed="${state.replay === r}" title="${r ? `Show the stage after ${roundName(r)}; later rounds are simulated` : "Show the stage before any result; everything is simulated"}">${r ? "After " + short(r) : "Start"}</button>`).join("") +
-      `<button data-replay="latest" aria-pressed="${state.replay == null}" title="All real results">Latest</button>` : "";
     bracketEl.classList.toggle("replaying", state.replay != null);
   }
 
@@ -250,12 +242,6 @@
     $("clearPins").addEventListener("click", () => { state.single.forced.clear(); renderScenario(); });
     $("modeRandom").addEventListener("click", () => { if (state.single.mode !== "random") roll(); });
     $("modeChalk").addEventListener("click", () => { state.single.mode = "chalk"; renderScenario(); });
-    $("replay").addEventListener("click", (e) => {
-      const btn = e.target.closest("button[data-replay]"); if (!btn) return;
-      state.replay = btn.dataset.replay === "latest" ? null : +btn.dataset.replay;
-      state.single.notice = "";
-      renderScenario(); App.renderPickem(); requestMany(0);
-    });
     $("entryMode").addEventListener("click", (e) => {
       const btn = e.target.closest("button[data-entry]"); if (!btn) return;
       state.single.entry = btn.dataset.entry; state.single.notice = ""; renderScenario();
