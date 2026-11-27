@@ -5,24 +5,31 @@
   const App = (window.App = window.App || {});
 
   const S = window.MajorSim;
+  const I18N = window.MajorI18n;
+  const { t, fmtNum, fmtInt, fmtDate } = I18N;
   const N = 16;
   const DEFAULT_SEED = 20261127;
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  const pct = (x, d = 1) => (x * 100).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }) + "%";
+  const pct = (x, d = 1) => I18N.fmtPct(x, d);
   const signed = (x) => (x >= 0 ? "+" : "−") + Math.abs(Math.round(x));
+  /** Translated text with every value HTML-escaped, for markup built from user or data strings. */
+  const th = (key, values = {}) => t(key, Object.fromEntries(Object.entries(values).map(([k, v]) => [k, k === "n" ? v : esc(v)])));
+  /** A stored notice ({ key, values } or "") in the current language. */
+  const noticeText = (n) => (n ? t(n.key, n.values) : "");
   const events = window.MajorEvents || [];
   const SWEEP = [0, 0.25, 0.5, 0.75, 1];   // VRS weights every simulation run covers
   const MAX_PER_WEIGHT = 200000;
   const CARD_COLORS = ["var(--accent)", "var(--warn)", "var(--good)", "#b98cff", "#ff6ec7", "#3fd7ff", "#ff9a3c", "#c8e66a"];
   const MAX_CARDS = 8;
-  /** Short tag for a card on pool chips and bracket badges: "Card A" → "A", "Higor" → "HI". */
+  /** Short tag for a card on pool chips and bracket badges: "Card A" / "Cartela A" → "A", "Higor" → "HI". */
   const cardTag = (card) => {
-    const m = /^Card (\w)$/.exec(card.name.trim());
+    const m = /^\p{L}+ (\w)$/u.exec(card.name.trim());
     return m ? m[1] : (card.name.replace(/[^\p{L}\p{N}]/gu, "").slice(0, 2).toUpperCase() || "?");
   };
+  const defaultCardName = (letter) => t("card.defaultName", { letter });
   const cardNameInput = (card, c) => `<input class="card-name" data-card="${c}" value="${esc(card.name)}" maxlength="24" spellcheck="false"
-    aria-label="Card name (click to rename)" title="Click to rename this card">`;
+    aria-label="${t("card.nameLabel")}" title="${t("card.nameTitle")}">`;
 
   const state = {
     event: null,
@@ -33,7 +40,7 @@
     model: null,
     single: { seed: DEFAULT_SEED, mode: "chalk", entry: "pin", forced: new Map(), result: null, flow: [], ribbons: [], focused: null, openRound: 1, notice: "" },
     results: new Map(),   // real results: matchKey -> winner index
-    many: { count: 50000, seed: DEFAULT_SEED, token: 0, running: false, data: null, pendingKey: null, view: "avg", sort: { key: "qual", dir: -1 }, timer: 0 },
+    many: { count: 50000, seed: DEFAULT_SEED, token: 0, running: false, data: null, pendingKey: null, view: "avg", sort: { key: "qual", dir: -1 }, timer: 0, status: null },
     sweepMetric: "p",
     maxGoal: "p",
     cards: [],
@@ -43,7 +50,7 @@
     builderHidden: false,
     matrixFmt: "bo1",
     matchup: { a: 0, b: 1 },
-    dataWarnings: [],
+    dataWarnings: [],     // { code, values } from the event data checks
     eventAdjusts: {},     // manual Elo per team key for the whole event
     overrides: {},        // per-stage manual Elo overrides by team key
     shippedResults: new Map(),
@@ -111,8 +118,18 @@
 
   const PAGES = ["picks", "bracket", "odds", "model"];
   const LEGACY_PAGES = { scenario: "bracket", lab: "model" };
-  const defaultCards = (view) => view.cards.map((c) => ({ name: c.name, slots: c.slots.map((s) => [...s]) }));
+  /** Starter cards from the event file; their "Card A"-style names follow the language they are created in. */
+  const defaultCards = (view) => view.cards.map((c) => ({
+    name: c.name.replace(/^Card ([A-H])$/, (_, letter) => defaultCardName(letter)), slots: c.slots.map((s) => [...s]),
+  }));
   const simulatable = (view) => !!view && !!view.teams && (view.type === "swiss" || view.type === "playoffs");
+  /** Stage label in the current language (event data may give { en, "pt-BR" }). */
+  const stageName = (stage) => I18N.pick(stage.label);
+  /** A stage view whose `label` follows the current language. */
+  function localizedView(view) {
+    const raw = view.label;
+    return Object.defineProperty(view, "label", { get: () => I18N.pick(raw), enumerable: true, configurable: true });
+  }
 
   /** Status of any stage of the current event, counting shipped and saved results. */
   function stageStatusOf(event, stageId) {
@@ -134,31 +151,18 @@
   function loadStage(eventId, stageId) {
     const event = events.find((e) => e.id === eventId) || events[0];
     if (!event.stages.some((st) => st.id === stageId)) stageId = defaultStageId(event);
-    const view = S.stageView(event, stageId);
+    const view = localizedView(S.stageView(event, stageId));
     state.event = event;
     state.stage = view;
     state.eventAdjusts = { ...((store.readEvent(event.id) || {}).adjusts || {}) };
     renderStageBar();
-    $("eventLabel").textContent = `${event.name} · ${view.label}`;
-    document.title = `USCG Pick’Em Simulator · ${event.name} ${view.label}`;
     document.body.classList.toggle("stage-unset", !simulatable(view));
     document.body.classList.toggle("stage-playoffs", view.type === "playoffs");
-    const po = view.type === "playoffs";
-    $("scenarioTitle").textContent = po ? "Playoff bracket" : "Swiss bracket";
-    if (!state.swissLede) state.swissLede = $("scenarioLede").innerHTML;
-    $("scenarioLede").innerHTML = po
-      ? "Play out the single-elimination bracket. <b>Favorites win</b> picks the model’s favourite in every match; <b>Sampled draw</b> flips a weighted coin per series (Bo3, Bo5 grand final). Click a team to pin its win; later rounds update automatically. Win chances use the <b>Model</b> weight in the toolbar."
-      : state.swissLede;
-    $("finishTitle").textContent = po ? "Round odds" : "Finish probabilities";
-    $("sensTitle").textContent = po ? "Whose title odds depend on the ranking you trust?" : "Whose fate depends on the ranking you trust?";
-    $("sensMetric").textContent = `${po ? "chance to win the title" : "chance to qualify"}, biggest gaps first`;
+    renderStageTexts();
     if (!simulatable(view)) {
       App.renderTimeline();
       clearTimeout(state.many.timer);
       state.many.token++;
-      $("stageEmpty").innerHTML = view.teams
-        ? `<h2>${esc(view.label)}</h2><p class="lede">This stage type is not supported yet.</p>`
-        : `<h2>${esc(view.label)}: teams not set yet</h2><p class="lede">The ${esc(view.label)} field is decided by the previous stage. It appears here once its teams and seeds are added to the event data.</p>`;
       return;
     }
 
@@ -169,7 +173,7 @@
     const cards = S.cardsFromKeys(saved.cards, view.keys);
     state.cards = cards.length ? cards : defaultCards(view);
     if (view.type === "playoffs") state.cards = state.cards.filter((c) => c.picks);
-    if (!state.cards.length) state.cards = [view.type === "playoffs" ? App.emptyPlayoffCard("Card A") : { name: "Card A", slots: [[-1, -1], new Array(6).fill(-1), [-1, -1]] }];
+    if (!state.cards.length) state.cards = [view.type === "playoffs" ? App.emptyPlayoffCard(defaultCardName("A")) : { name: defaultCardName("A"), slots: [[-1, -1], new Array(6).fill(-1), [-1, -1]] }];
     state.target = saved.target || 5;
     state.many.view = saved.view === "avg" || Number.isInteger(saved.view) ? saved.view : "avg";
     state.single = { seed: DEFAULT_SEED, mode: "chalk", entry: "pin", forced: new Map(), result: null, flow: [], ribbons: [], focused: null, openRound: 1, notice: "" };
@@ -184,8 +188,8 @@
     state.shippedResults = shipped.kept;
     state.results = merged;
     state.dataWarnings = shipped.warnings;
-    if (replaced.length) state.single.notice = `${replaced.length} of your entered ${replaced.length === 1 ? "result was" : "results were"} replaced by official results.`;
-    if (store.newerData) state.dataWarnings = [...state.dataWarnings, "This browser has data saved by a newer version of the simulator. This older version will not overwrite it; open the newer file to keep your latest picks."];
+    if (replaced.length) state.single.notice = { key: "notice.replacedByOfficial", values: { n: replaced.length } };
+    if (store.newerData) state.dataWarnings = [...state.dataWarnings, { code: "newerData", values: {} }];
 
     App.renderTimeline();
     App.renderPickem();
@@ -193,17 +197,33 @@
     App.renderAbout();
     App.syncControls();
     $("oddsView").value = $("oddsViewLab").value = String(state.many.view);
-    $("rankChipLabel").textContent = state.many.view === "avg" ? "Blend of all" : weightLabel(SWEEP[state.many.view]);
+    $("rankChipLabel").textContent = state.many.view === "avg" ? t("common.blendAll") : weightLabel(SWEEP[state.many.view]);
     recompute(true);
   }
 
+  /** Titles and notes that depend on the stage type, in the current language. */
+  function renderStageTexts() {
+    const view = state.stage, event = state.event, po = view.type === "playoffs";
+    $("eventLabel").textContent = `${event.name} · ${view.label}`;
+    document.title = `USCG Pick’Em Simulator · ${event.name} ${view.label}`;
+    $("scenarioTitle").textContent = t(po ? "bracket.titlePlayoffs" : "bracket.titleSwiss");
+    $("scenarioLede").innerHTML = t(po ? "bracket.ledePlayoffs" : "bracket.ledeSwiss");
+    $("finishTitle").textContent = t(po ? "odds.titlePlayoffs" : "odds.titleSwiss");
+    $("sensTitle").textContent = t(po ? "odds.sensTitlePlayoffs" : "odds.sensTitleSwiss");
+    $("sensMetric").textContent = t(po ? "odds.sensMetricPlayoffs" : "odds.sensMetricSwiss");
+    if (!simulatable(view)) {
+      $("stageEmpty").innerHTML = view.teams
+        ? `<h2>${esc(view.label)}</h2><p class="lede">${t("stage.unsupported")}</p>`
+        : `<h2>${th("stage.unsetTitle", { stage: view.label })}</h2><p class="lede">${th("stage.unsetText", { stage: view.label })}</p>`;
+    }
+  }
+
   function renderStageBar() {
-    const labels = { unset: "Teams TBD", upcoming: "Upcoming", live: "Live", finished: "Finished" };
     $("stageBar").innerHTML = state.event.stages.map((st) => {
       const status = stageStatusOf(state.event, st.id);
       const current = st.id === state.stage.id;
       return `<button class="stage-btn ${status}" data-stage="${esc(st.id)}" aria-current="${current ? "page" : "false"}">
-        <span class="stage-name">${esc(st.label)}</span><span class="stage-badge">${labels[status]}</span></button>`;
+        <span class="stage-name">${esc(stageName(st))}</span><span class="stage-badge">${t("stage.status." + status)}</span></button>`;
     }).join("");
   }
 
@@ -356,7 +376,8 @@
     m.running = false;
     document.body.classList.remove("simulating");
     $("run").disabled = false;
-    $("status").textContent = `${SWEEP.length} VRS weights × ${m.count.toLocaleString("en-US")} brackets` + (ms == null ? " (cached)" : ` in ${ms} ms`);
+    m.status = { count: m.count, ms };
+    renderStatus();
     App.renderMany();
     App.updateAllCards();
     if (App.scheduleTrend) App.scheduleTrend();
@@ -368,13 +389,29 @@
     if (!d) return null;
     return state.many.view === "avg" ? d.pooled : d.runs[state.many.view];
   }
-  const weightLabel = (w) => (w === 0 ? "HLTV only" : w === 1 ? "VRS only" : `${w * 100}% VRS`);
-  const viewLabel = () => (state.many.view === "avg" ? "average of 0, 25, 50, 75 and 100% VRS" : weightLabel(SWEEP[state.many.view]));
+  /** Simulation status line: the last finished run, or "Simulating…" while one is in progress. */
+  function renderStatus() {
+    const m = state.many;
+    if (m.running) { $("status").textContent = t("common.simulating"); return; }
+    if (!m.status) { $("status").textContent = ""; return; }
+    const { count, ms } = m.status;
+    $("status").textContent = ms == null ? t("status.cached", { weights: SWEEP.length, count: fmtInt(count) })
+      : t("status.done", { weights: SWEEP.length, count: fmtInt(count), ms: fmtInt(ms) });
+  }
+  const weightLabel = (w) => (w === 0 ? t("common.hltvOnly") : w === 1 ? t("common.vrsOnly") : t("common.vrsPct", { w: w * 100 }));
+  const viewLabel = () => (state.many.view === "avg" ? t("common.avgAllLong") : weightLabel(SWEEP[state.many.view]));
+  /** Options of the two "Odds from" selects. */
+  function renderOddsOptions() {
+    for (const id of ["oddsView", "oddsViewLab"]) {
+      $(id).innerHTML = `<option value="avg">${t("common.avgAll")}</option>` + SWEEP.map((w, k) => `<option value="${k}">${weightLabel(w)}</option>`).join("");
+      $(id).value = String(state.many.view);
+    }
+  }
 
   function setView(view) {
     state.many.view = view;
     $("oddsView").value = $("oddsViewLab").value = String(view);
-    $("rankChipLabel").textContent = view === "avg" ? "Blend of all" : weightLabel(SWEEP[view]);
+    $("rankChipLabel").textContent = view === "avg" ? t("common.blendAll") : weightLabel(SWEEP[view]);
     App.renderMany();
     App.renderPickem();
     save();
@@ -424,7 +461,7 @@
     const started = performance.now();
     m.running = true;
     $("run").disabled = true;
-    $("status").textContent = "Simulating…";
+    renderStatus();
     const data = await getRun(activeResults(), (f) => { $("progress").style.width = (100 * f) + "%"; });
     if (!data || token !== m.token) return; // superseded; the run stays cached for later
     applyRun(data, key, Math.round(performance.now() - started));
@@ -472,6 +509,63 @@
     applyViewMode();
   }
 
+  // ------------------------------------------------------------ language
+
+  const LANG_KEY = "major-sim:lang";
+  /** The saved language, else the browser's (Portuguese browsers get pt-BR). */
+  function initialLocale() {
+    let saved = null;
+    try { saved = localStorage.getItem(LANG_KEY); } catch { /* ignore */ }
+    return saved ? I18N.resolveLocale(saved) : I18N.detectLocale(navigator.languages || [navigator.language]);
+  }
+
+  /** Fills every data-i18n, data-i18n-html, data-i18n-title, data-i18n-aria-label and data-i18n-placeholder element. */
+  function applyStatic(root = document) {
+    root.querySelectorAll("[data-i18n]").forEach((el) => { el.textContent = t(el.dataset.i18n); });
+    root.querySelectorAll("[data-i18n-html]").forEach((el) => { el.innerHTML = t(el.dataset.i18nHtml); });
+    for (const [attr, prop] of [["title", "i18nTitle"], ["aria-label", "i18nAriaLabel"], ["placeholder", "i18nPlaceholder"]]) {
+      root.querySelectorAll(`[data-i18n-${attr}]`).forEach((el) => el.setAttribute(attr, t(el.dataset[prop])));
+    }
+  }
+
+  function applyLocale(locale) {
+    const active = I18N.setLocale(locale);
+    document.documentElement.lang = active;
+    $("langChipLabel").textContent = active.split("-")[0].toUpperCase();
+    document.querySelectorAll("#langChip [data-lang]").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.lang === active)));
+    applyStatic();
+  }
+
+  function setLanguage(locale) {
+    applyLocale(locale);
+    try { localStorage.setItem(LANG_KEY, I18N.getLocale()); } catch { /* ignore */ }
+    relocalize();
+  }
+
+  /** Redraws every view in the current language from the current state; simulations are not re-run. */
+  function relocalize() {
+    renderOddsOptions();
+    $("rankChipLabel").textContent = state.many.view === "avg" ? t("common.blendAll") : weightLabel(SWEEP[state.many.view]);
+    renderStageBar();
+    renderStageTexts();
+    App.renderTimeline();
+    if (!simulatable(state.stage)) return;
+    renderStatus();
+    App.buildRatingsTable(); App.updateRatings(); App.renderAbout(); App.syncControls();
+    App.renderMatchup(); App.renderMatrix(); App.renderScenario(); App.renderPickem(); App.renderBacktest(); App.renderMany();
+    if (App.resultsDrawerOpen()) App.renderResultsDrawer();
+  }
+
+  /** Header chip with a pop-up menu; returns a function that closes it. */
+  function bindChipMenu(chip) {
+    const menu = chip.querySelector(".chip-menu"), btn = chip.querySelector("button");
+    const setMenu = (open) => { menu.hidden = !open; btn.setAttribute("aria-expanded", String(open)); };
+    btn.addEventListener("click", () => setMenu(menu.hidden));
+    document.addEventListener("click", (e) => { if (!menu.hidden && !chip.contains(e.target)) setMenu(false); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !menu.hidden) setMenu(false); });
+    return () => setMenu(false);
+  }
+
   // ------------------------------------------------------------ tabs & boot
 
   function bindTabs() {
@@ -483,19 +577,21 @@
     });
     window.addEventListener("hashchange", openRoute);
     $("modelShortcut").addEventListener("click", () => { showPage("model"); scrollTo({ top: 0, behavior: "smooth" }); });
-    // Ranking chip: a small menu around the "Odds from" select.
-    const chip = $("rankChip"), menu = chip.querySelector(".chip-menu"), chipBtn = chip.querySelector("button");
-    const setMenu = (open) => { menu.hidden = !open; chipBtn.setAttribute("aria-expanded", String(open)); };
-    chipBtn.addEventListener("click", () => setMenu(menu.hidden));
-    document.addEventListener("click", (e) => { if (!menu.hidden && !chip.contains(e.target)) setMenu(false); });
-    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !menu.hidden) setMenu(false); });
+    bindChipMenu($("rankChip"));   // a small menu around the "Odds from" select
+    const closeLang = bindChipMenu($("langChip"));
+    $("langChip").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-lang]"); if (!b) return;
+      closeLang();
+      if (b.dataset.lang !== I18N.getLocale()) setLanguage(b.dataset.lang);
+    });
     // Liquid refraction needs SVG filters inside backdrop-filter, which only Chromium supports.
     const chromium = !!(navigator.userAgentData && navigator.userAgentData.brands.some((b) => /Chromium/.test(b.brand)));
     document.documentElement.classList.toggle("liquid-on", chromium && CSS.supports("backdrop-filter", "url(#liquid) blur(1px)"));
   }
 
   function boot() {
-    if (!events.length) { document.body.innerHTML = "<p style='padding:2rem'>No event modules loaded.</p>"; return; }
+    applyLocale(initialLocale());
+    if (!events.length) { document.body.innerHTML = `<p style='padding:2rem'>${t("boot.noEvents")}</p>`; return; }
     try { events.forEach(S.validateEvent); } catch (err) { document.body.innerHTML = `<p style='padding:2rem'>${esc(err.message)}</p>`; return; }
     events.forEach(store.migrate);
     const shared = store.readShared() || {};
@@ -508,12 +604,13 @@
       select.innerHTML = events.map((e) => `<option value="${esc(e.id)}">${esc(e.name)}</option>`).join("");
       select.addEventListener("change", () => { loadStage(select.value); writeRoute(); });
     }
+    renderOddsOptions();
     bindDetailsMotion();
     bindTabs(); App.bindTimeline(); App.bindResults(); App.bindShareCards(); App.bindModelControls(); App.bindScenarioControls(); App.bindPlayoffScenario(); App.bindManyControls(); App.bindPickem(); App.bindPlayoffCards(); bindViewMode();
     openRoute();
     if (events.length > 1) select.value = state.event.id;
   }
 
-  Object.assign(App, { MAX_CARDS, cardTag, cardNameInput, cardComplete, isEditing, simulateSweep, getRun, cachedRun, lockData, lockViewData, stageLocked, cardModeNow, todayISO, reducedMotion, animateHeight, durationFor, countTo, S, N, DEFAULT_SEED, $, esc, pct, signed, events, SWEEP, MAX_PER_WEIGHT, CARD_COLORS, state, scoresHTML, teamChip, teamLogo, store, save, computeAdjusts, ownResults, activeResults, defaultCards, defaultStageId, stageStatusOf, loadStage, renderStageBar, writeRoute, openRoute, showPage, simulatable, recompute, sweepKey, requestMany, viewData, weightLabel, viewLabel, setView, runMany, applyViewMode, bindViewMode, bindTabs, boot });
+  Object.assign(App, { I18N, t, th, fmtNum, fmtInt, fmtDate, noticeText, stageName, defaultCardName, renderStageTexts, renderStatus, renderOddsOptions, applyStatic, setLanguage, relocalize, MAX_CARDS, cardTag, cardNameInput, cardComplete, isEditing, simulateSweep, getRun, cachedRun, lockData, lockViewData, stageLocked, cardModeNow, todayISO, reducedMotion, animateHeight, durationFor, countTo, S, N, DEFAULT_SEED, $, esc, pct, signed, events, SWEEP, MAX_PER_WEIGHT, CARD_COLORS, state, scoresHTML, teamChip, teamLogo, store, save, computeAdjusts, ownResults, activeResults, defaultCards, defaultStageId, stageStatusOf, loadStage, renderStageBar, writeRoute, openRoute, showPage, simulatable, recompute, sweepKey, requestMany, viewData, weightLabel, viewLabel, setView, runMany, applyViewMode, bindViewMode, bindTabs, boot });
   document.addEventListener("DOMContentLoaded", boot);
 })();

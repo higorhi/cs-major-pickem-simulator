@@ -3,7 +3,7 @@
   "use strict";
 
   const App = window.App;
-  const { S, N, pct, esc, state, CARD_COLORS } = App;
+  const { S, N, pct, esc, t, state, CARD_COLORS } = App;
   const trend = { token: 0 };
 
   /** Fills the run cache for every reached point that is missing, one at a time in the background. */
@@ -45,8 +45,8 @@
     const path = pts.filter(Boolean).map(([px, py]) => `${px.toFixed(1)},${py.toFixed(1)}`).join(" ");
     const dots = pts.map((p, i) => (p
       ? `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="${i === view ? 4.2 : 2.6}" class="${i === view ? "cur" : ""}" style="fill:${color}"><title>${labels[i]}: ${pct(values[i])}</title></circle>`
-      : `<circle cx="${x(i).toFixed(1)}" cy="${H / 2}" r="2.4" class="pending"><title>${labels[i]}: simulating…</title></circle>`)).join("");
-    return `<svg class="spark" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Chance over time"><polyline points="${path}" style="stroke:${color}"/>${dots}</svg>`;
+      : `<circle cx="${x(i).toFixed(1)}" cy="${H / 2}" r="2.4" class="pending"><title>${t("trend.pending", { point: labels[i] })}</title></circle>`)).join("");
+    return `<svg class="spark" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${t("trend.label")}"><polyline points="${path}" style="stroke:${color}"/>${dots}</svg>`;
   }
 
   function renderTrend() {
@@ -64,7 +64,7 @@
       });
       const pending = values.some((v) => v == null);
       el.innerHTML = sparkline(values, view, CARD_COLORS[c % CARD_COLORS.length], labels) +
-        `<span class="spark-k">${esc(labels[0])} → ${esc(labels[labels.length - 1]).replace(/^./, (x) => x.toLowerCase())}${pending ? " · simulating…" : ""}</span>`;
+        `<span class="spark-k">${esc(labels[0])} → ${esc(labels[labels.length - 1]).replace(/^./, (x) => x.toLowerCase())}${pending ? " · " + t("trend.simulating") : ""}</span>`;
     });
   }
 

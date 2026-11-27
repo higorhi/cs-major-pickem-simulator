@@ -347,3 +347,11 @@ test("pickStatus decides picks from real records", () => {
   const prog = picks.cardProgress([[0, 5], [1, 2, 3, 4, 6, 7], [8, 9]], wins, losses);
   assert.deepEqual(prog, { correct: 1, wrong: 2, open: 7 });
 });
+
+test("a Swiss card is busted when right plus open picks fall below the target", () => {
+  assert.equal(picks.isCardBusted({ correct: 2, wrong: 6, open: 2 }, 5), true);
+  assert.equal(picks.isCardBusted({ correct: 3, wrong: 5, open: 2 }, 5), false);
+  assert.equal(picks.isCardBusted({ correct: 0, wrong: 0, open: 10 }, 5), false);
+  assert.equal(picks.isCardBusted({ correct: 5, wrong: 5, open: 0 }, 5), false, "already reached");
+  assert.equal(picks.isCardBusted({ correct: 5, wrong: 3, open: 2 }, 8), true, "follows the chosen target");
+});

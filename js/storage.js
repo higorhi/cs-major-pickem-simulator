@@ -156,27 +156,30 @@
 
   /**
    * Reads a cards file or share code for an event. Teams not in a stage become empty picks (with a warning);
-   * unknown stages and malformed cards are skipped. Returns { ok, stages, count, warnings } or { ok: false, error }.
+   * unknown stages and malformed cards are skipped. Returns { ok, stages, count, warnings } or { ok: false, error, values }.
+   * Errors and warnings are codes for the UI to word: errors "empty", "unreadable", "notCards", "otherEvent" ({ other }),
+   * "noCards"; warnings { code: "unknownStage" | "unknownTeam" | "malformed", values: { stage, team? } }.
    */
   function parseCardsImport(text, event) {
     let obj;
+    const fail = (error, values = {}) => ({ ok: false, error, values });
     try {
       const t = String(text || "").trim();
-      if (!t) return { ok: false, error: "Paste a share code or choose a file first." };
+      if (!t) return fail("empty");
       obj = JSON.parse(t.startsWith(SHARE_PREFIX) ? fromBase64Url(t.slice(SHARE_PREFIX.length)) : t);
-    } catch { return { ok: false, error: "That doesn’t look like a cards file or share code." }; }
-    if (!obj || obj.kind !== CARDS_KIND) return { ok: false, error: "That isn’t a USCG Pick’Em cards export." };
-    if (obj.event !== event.id) return { ok: false, error: `These cards are for ${obj.eventName || obj.event}, not ${event.name}.` };
+    } catch { return fail("unreadable"); }
+    if (!obj || obj.kind !== CARDS_KIND) return fail("notCards");
+    if (obj.event !== event.id) return fail("otherEvent", { other: String(obj.eventName || obj.event) });
     const warnings = [], stages = {};
     let count = 0;
     for (const [stageId, cards] of Object.entries(obj.stages || {})) {
       const stage = event.stages.find((s) => s.id === stageId);
-      if (!stage || !Array.isArray(cards)) { warnings.push(`Skipped unknown stage “${stageId}”.`); continue; }
+      if (!stage || !Array.isArray(cards)) { warnings.push({ code: "unknownStage", values: { stage: stageId } }); continue; }
       const allowed = new Set(stage.seeds || Object.keys(event.teams));
       const clean = (k) => {
         if (k == null) return null;
         if (allowed.has(k)) return k;
-        warnings.push(`${stage.label}: “${k}” isn’t in this stage, left empty.`);
+        warnings.push({ code: "unknownTeam", values: { stage: stageId, team: String(k) } });
         return null;
       };
       const out = [];
@@ -186,11 +189,11 @@
         else if (stage.type === "swiss" && Array.isArray(c.slots) && c.slots.map((x) => (Array.isArray(x) ? x.length : -1)).join() === "2,6,2") {
           const seen = new Set();
           out.push({ name, slots: c.slots.map((slot) => slot.map((k) => { const v = clean(k); if (v && seen.has(v)) return null; if (v) seen.add(v); return v; })) });
-        } else warnings.push(`${stage.label}: skipped a malformed card.`);
+        } else warnings.push({ code: "malformed", values: { stage: stageId } });
       }
       if (out.length) { stages[stageId] = out; count += out.length; }
     }
-    if (!count) return { ok: false, error: "No cards found for this event." };
+    if (!count) return fail("noCards");
     return { ok: true, stages, count, warnings };
   }
 

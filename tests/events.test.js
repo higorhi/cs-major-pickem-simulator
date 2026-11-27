@@ -80,7 +80,7 @@ test("shipped results are converted and checked against the pairing rules", () =
   view = events.stageView(events.validateEvent(withStage({ results: bad })), "stage-1");
   check = events.checkShippedResults(view);
   assert.equal(check.warnings.length, 1);
-  assert.match(check.warnings[0], /Round 1: Team 0 vs Team 1 \(won by Team 0\) does not match the pairing rules/);
+  assert.deepEqual(check.warnings[0], { code: "badResult", values: { round: 1, a: "Team 0", b: "Team 1", winner: "Team 0", playoffs: false } });
   assert.equal(check.kept.size, 7);
 });
 
@@ -163,7 +163,7 @@ test("shipped playoff results are checked against the bracket", () => {
   const check = events.checkShippedResults(view);
   assert.equal(check.kept.size, 1);
   assert.equal(check.warnings.length, 1);
-  assert.match(check.warnings[0], /Semifinal: Team 0 vs Team 3 \(won by Team 0\) does not match the bracket/);
+  assert.deepEqual(check.warnings[0], { code: "badResult", values: { round: 2, a: "Team 0", b: "Team 3", winner: "Team 0", playoffs: true } });
 });
 
 test("ratings must be published before the stage starts", () => {
@@ -214,4 +214,12 @@ test("trend planning: only points whose settings or fixed results changed are re
   assert.deepEqual(events.planTrend(cached, "S", more, 3), [2, 3]);
   // Changing a setting invalidates everything.
   assert.deepEqual(events.planTrend(cached, "S2", results, 2), [0, 1, 2]);
+});
+
+test("stage labels may be given per language", () => {
+  const e = makeEvent();
+  e.stages[2] = { ...e.stages[2], label: { en: "Playoffs", "pt-BR": "Mata-mata" } };
+  const view = events.stageView(events.validateEvent(e), "playoffs");
+  assert.deepEqual(view.label, { en: "Playoffs", "pt-BR": "Mata-mata" });
+  assert.equal(require("../js/i18n.js").pick(view.label, "pt-BR"), "Mata-mata");
 });

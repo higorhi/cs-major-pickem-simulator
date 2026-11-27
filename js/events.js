@@ -131,8 +131,9 @@
   }
 
   /**
-   * Checks a Swiss stage's shipped results against the pairing rules.
-   * Returns { kept: Map, warnings: [string] } where warnings name each ignored result.
+   * Checks a stage's shipped results against the pairing rules (Swiss) or the bracket (playoffs).
+   * Returns { kept: Map, warnings: [{ code: "badResult", values: { round, a, b, winner, playoffs } }] }, one per
+   * ignored result, with team names; the UI words them.
    */
   function checkShippedResults(view) {
     if (!view.teams || !view.results.size) return { kept: new Map(view.results), warnings: [] };
@@ -143,7 +144,7 @@
     for (const [key, winner] of view.results) {
       if (kept.has(key)) continue;
       const [round, a, b] = key.split(":").map(Number);
-      warnings.push(`${playoffs ? ["Quarterfinal", "Semifinal", "Grand final"][round - 1] : "Round " + round}: ${view.teams[a].name} vs ${view.teams[b].name} (won by ${view.teams[winner].name}) does not match the ${playoffs ? "bracket" : "pairing rules"} and was ignored.`);
+      warnings.push({ code: "badResult", values: { round, a: view.teams[a].name, b: view.teams[b].name, winner: view.teams[winner].name, playoffs } });
     }
     return { kept, warnings };
   }

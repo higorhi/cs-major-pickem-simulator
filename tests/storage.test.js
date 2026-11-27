@@ -128,9 +128,11 @@ test("cards export round-trips through a share code and a file", () => {
 
 test("cards import rejects foreign or broken input and cleans bad teams", () => {
   assert.equal(storage.parseCardsImport("", event).ok, false);
-  assert.match(storage.parseCardsImport("hello", event).error, /doesn’t look like/);
-  assert.match(storage.parseCardsImport(JSON.stringify({ kind: "other" }), event).error, /isn’t a USCG/);
-  assert.match(storage.parseCardsImport(JSON.stringify({ kind: storage.CARDS_KIND, event: "cologne-2026", eventName: "IEM Cologne 2026", stages: {} }), event).error, /for IEM Cologne 2026, not PGL Major Singapore 2026/);
+  assert.equal(storage.parseCardsImport("", event).error, "empty");
+  assert.equal(storage.parseCardsImport("hello", event).error, "unreadable");
+  assert.equal(storage.parseCardsImport(JSON.stringify({ kind: "other" }), event).error, "notCards");
+  const other = storage.parseCardsImport(JSON.stringify({ kind: storage.CARDS_KIND, event: "cologne-2026", eventName: "IEM Cologne 2026", stages: {} }), event);
+  assert.deepEqual([other.error, other.values], ["otherEvent", { other: "IEM Cologne 2026" }]);
   const messy = { kind: storage.CARDS_KIND, version: 1, event: "singapore-2026", stages: {
     "stage-2": [{ name: "  A very long friend name that keeps going ", slots: [["navi", "vitality"], ["navi", "g2", "fut", "1win", "liquid", "nip"], [null, null]] }, { name: "bad", slots: [["navi"]] }],
     "stage-9": [{ name: "x", slots: [] }],
@@ -142,7 +144,11 @@ test("cards import rejects foreign or broken input and cleans bad teams", () => 
   assert.equal(c.name.length, 24);
   assert.deepEqual(c.slots[0], ["navi", null], "Vitality is not in Stage 2");
   assert.equal(c.slots[1][0], null, "a team can only be used once per card");
-  assert.ok(r.warnings.some((w) => /vitality/.test(w)) && r.warnings.some((w) => /malformed/.test(w)) && r.warnings.some((w) => /stage-9/.test(w)));
+  assert.deepEqual(r.warnings, [
+    { code: "unknownTeam", values: { stage: "stage-2", team: "vitality" } },
+    { code: "malformed", values: { stage: "stage-2" } },
+    { code: "unknownStage", values: { stage: "stage-9" } },
+  ]);
 });
 
 test("merging imported cards adds with unique names, replaces, and respects the limit", () => {

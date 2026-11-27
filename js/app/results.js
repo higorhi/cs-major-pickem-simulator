@@ -3,10 +3,10 @@
   "use strict";
 
   const App = window.App;
-  const { S, $, esc, state, teamLogo } = App;
+  const { S, $, esc, t, th, state, teamLogo } = App;
 
   const isOpen = () => $("resultsDrawer").classList.contains("open");
-  const roundTitle = (r) => (state.stage.type === "playoffs" ? ["Quarterfinals", "Semifinals", "Grand final"][r - 1] : `Round ${r}`);
+  const roundTitle = (r) => (state.stage.type === "playoffs" ? t(["round.qfs", "round.sfs", "round.final"][r - 1]) : t("round.n", { n: r }));
 
   /** Matches of every round whose pairing is known, from a deterministic play-through with all real results fixed. */
   function knownMatches() {
@@ -15,17 +15,18 @@
     if (state.stage.type === "playoffs") S.playBracket(flat, () => 0.5, { fixed: state.results, trace, rounds: state.stage.rounds });
     else S.playSwiss(flat, () => 0.5, { fixed: state.results, trace, series: state.stage.series });
     const open = App.completeRounds() + 1;
-    return { open, rounds: [...new Set(trace.map((t) => t.round))].filter((r) => r <= open).map((r) => ({ r, matches: trace.filter((t) => t.round === r) })) };
+    return { open, rounds: [...new Set(trace.map((m) => m.round))].filter((r) => r <= open).map((r) => ({ r, matches: trace.filter((m) => m.round === r) })) };
   }
 
   function matchRow(m) {
     const official = state.shippedResults.has(m.key);
     const winner = state.results.has(m.key) ? state.results.get(m.key) : -1;
     const side = (i) => `<button class="rs-team ${winner === i ? "win" : winner >= 0 ? "lose" : ""}" data-key="${m.key}" data-team="${i}" ${official ? "disabled" : ""}
-      title="${official ? "Official result from the event data" : winner === i ? "Click again to remove this result" : "Record " + esc(state.teams[i].name) + " as the winner"}">
+      title="${official ? t("drawer.officialTitle") : winner === i ? t("drawer.removeTitle") : th("drawer.recordTitle", { team: state.teams[i].name })}">
       <span class="tlogo">${teamLogo(i)}</span><span class="rs-name">${esc(state.teams[i].name)}</span></button>`;
-    const meta = state.stage.type === "playoffs" ? `BO${m.bo}` : `${m.record} · BO${m.bo}`;
-    return `<div class="rs-row ${official ? "official" : ""}">${side(m.a)}<span class="rs-meta">${official ? "official" : meta}</span>${side(m.b)}</div>`;
+    const bo = t("common.bo", { n: m.bo });
+    const meta = state.stage.type === "playoffs" ? bo : `${m.record} · ${bo}`;
+    return `<div class="rs-row ${official ? "official" : ""}">${side(m.a)}<span class="rs-meta">${official ? t("drawer.official") : meta}</span>${side(m.b)}</div>`;
   }
 
   function renderResultsDrawer() {
@@ -33,12 +34,12 @@
     const { open, rounds } = knownMatches();
     const last = state.stage.type === "playoffs" ? 3 : 5;
     const finished = open > last;
-    $("drawerTitle").textContent = finished ? `${state.stage.label} results` : `${roundTitle(open)} results`;
+    $("drawerTitle").textContent = finished ? t("drawer.stageResults", { stage: state.stage.label }) : App.roundT("drawer.title", open);
     const current = rounds.find((x) => x.r === open);
     const left = current ? current.matches.filter((m) => !state.results.has(m.key)).length : 0;
     $("drawerNote").innerHTML = [
-      finished ? "Every match has a result. Open a round to correct it." : `Click the winner of each match. ${left ? `${left} to go.` : ""} Simulations and your cards update right away.`,
-      state.single.notice ? `<b>${esc(state.single.notice)}</b>` : "",
+      finished ? t("drawer.allDone") : t("drawer.howTo", { left: left ? t("drawer.left", { n: left }) : "" }).replace(/\s+/g, " "),
+      state.single.notice ? `<b>${esc(App.noticeText(state.single.notice))}</b>` : "",
     ].filter(Boolean).join(" ");
     const earlier = rounds.filter((x) => x.r < open).reverse();
     $("drawerBody").innerHTML =

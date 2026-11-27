@@ -205,9 +205,18 @@
     });
   }
 
+  /**
+   * Whether real results already rule out all three playoff goals (2+ quarterfinals, 1+ semifinal, champion),
+   * from playoffPickStatus.
+   */
+  function isPlayoffCardBusted(status) {
+    const alive = (from, to) => status.slice(from, to).filter((s) => s !== "wrong").length;
+    return alive(0, 4) < 2 || alive(4, 6) < 1 || status[6] === "wrong";
+  }
+
   return {
     QUARTERFINALS, REACH_LABELS, ROUND_NAMES, playBracket, settleBracket, simulateBracket, tallyReach, runBracketScenario,
     EMPTY_CARD, decodeBracket, cardCode, isPlayoffCardValid, setPlayoffPick, outcomeCode, outcomeHistogram,
-    playoffHits, playoffCardStats, bestPlayoffCard, playoffPickStatus,
+    playoffHits, playoffCardStats, bestPlayoffCard, playoffPickStatus, isPlayoffCardBusted,
   };
 });

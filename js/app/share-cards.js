@@ -3,7 +3,7 @@
   "use strict";
 
   const App = window.App;
-  const { S, $, esc, state, save, store } = App;
+  const { S, $, esc, t, th, state, save, store } = App;
 
   /** Cards of every stage of the current event, by team key (current stage from memory, others from storage). */
   function allStageCards() {
@@ -15,7 +15,10 @@
     return out;
   }
   const filled = (c) => (c.picks || c.slots.flat()).filter((k) => k != null).length;
-  const stageLabel = (id) => state.event.stages.find((s) => s.id === id)?.label || id;
+  const stageLabel = (id) => { const st = state.event.stages.find((s) => s.id === id); return st ? App.stageName(st) : id; };
+  /** Import problems, worded from the codes parseCardsImport returns. */
+  const errorText = (parsed) => t("import.error." + parsed.error, parsed.values);
+  const warningText = (w) => t("import.warn." + w.code, { ...w.values, stage: stageLabel(w.values.stage) });
 
   function openDialog(html) {
     const dlg = $("cardsDialog");
@@ -27,53 +30,53 @@
   function openExport() {
     const exported = S.exportCards(state.event, allStageCards());
     const stages = Object.entries(exported.stages);
-    if (!stages.length) { openDialog(`<h2>Export cards</h2><p class="note">You have no cards to export yet.</p><div class="dlg-actions"><button class="btn" data-dlg-close>Close</button></div>`); return; }
+    if (!stages.length) { openDialog(`<h2>${t("export.title")}</h2><p class="note">${t("export.none")}</p><div class="dlg-actions"><button class="btn" data-dlg-close>${t("common.close")}</button></div>`); return; }
     const code = S.toShareCode(exported);
-    openDialog(`<h2>Export cards</h2>
-      <p class="note">Only your cards are exported: no results, settings or simulations. A friend can import them and build on top.</p>
+    openDialog(`<h2>${t("export.title")}</h2>
+      <p class="note">${t("export.note")}</p>
       <ul class="dlg-list">${stages.map(([id, cards]) => `<li><b>${esc(stageLabel(id))}</b> ${cards.map((c) => `${esc(c.name)} <span class="muted">${filled(c)}/${c.picks ? 7 : 10}</span>`).join(" · ")}</li>`).join("")}</ul>
-      <label class="field">Share code (paste it in Discord)<textarea id="shareCode" readonly rows="3">${esc(code)}</textarea></label>
+      <label class="field">${t("export.codeLabel")}<textarea id="shareCode" readonly rows="3">${esc(code)}</textarea></label>
       <div class="dlg-actions">
-        <button class="btn primary" id="copyCode">Copy share code</button>
-        <button class="btn" id="downloadCards">Download file</button>
+        <button class="btn primary" id="copyCode">${t("export.copy")}</button>
+        <button class="btn" id="downloadCards">${t("export.download")}</button>
         <span class="status" id="exportStatus"></span>
-        <button class="btn" data-dlg-close>Close</button>
+        <button class="btn" data-dlg-close>${t("common.close")}</button>
       </div>`);
     $("copyCode").onclick = async () => {
       const ta = $("shareCode");
       try { await navigator.clipboard.writeText(code); } catch { ta.select(); document.execCommand("copy"); }
-      $("exportStatus").textContent = "Copied.";
+      $("exportStatus").textContent = t("export.copied");
     };
     $("downloadCards").onclick = () => {
       const blob = new Blob([JSON.stringify(exported, null, 2)], { type: "application/json" });
       const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: `uscg-cards-${state.event.id}.json` });
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-      $("exportStatus").textContent = "Saved to your downloads.";
+      $("exportStatus").textContent = t("export.saved");
     };
   }
 
   function openImport() {
-    openDialog(`<h2>Import cards</h2>
-      <p class="note">Paste a share code from a friend, or choose a cards file. Only cards are imported.</p>
-      <textarea id="importText" rows="4" placeholder="USCG1:… or the contents of uscg-cards-….json"></textarea>
-      <div class="dlg-actions left"><button class="btn small" id="chooseFile">Choose file…</button><input type="file" id="importFile" accept=".json,application/json" hidden></div>
+    openDialog(`<h2>${t("import.title")}</h2>
+      <p class="note">${t("import.note")}</p>
+      <textarea id="importText" rows="4" placeholder="${t("import.placeholder")}"></textarea>
+      <div class="dlg-actions left"><button class="btn small" id="chooseFile">${t("import.chooseFile")}</button><input type="file" id="importFile" accept=".json,application/json" hidden></div>
       <div id="importPreview" class="dlg-preview" aria-live="polite"></div>
-      <div class="seg" id="importMode" role="group" aria-label="How to import">
-        <button data-mode="add" aria-pressed="true" title="Keep your cards and add these">Add to my cards</button>
-        <button data-mode="replace" aria-pressed="false" title="Replace your cards in the stages this file covers">Replace my cards</button>
+      <div class="seg" id="importMode" role="group" aria-label="${t("import.modeLabel")}">
+        <button data-mode="add" aria-pressed="true" title="${t("import.addTitle")}">${t("import.add")}</button>
+        <button data-mode="replace" aria-pressed="false" title="${t("import.replaceTitle")}">${t("import.replace")}</button>
       </div>
       <div class="dlg-actions">
-        <button class="btn primary" id="doImport" disabled>Import</button>
-        <button class="btn" data-dlg-close>Cancel</button>
+        <button class="btn primary" id="doImport" disabled>${t("picks.import")}</button>
+        <button class="btn" data-dlg-close>${t("common.cancel")}</button>
       </div>`);
     let parsed = null, mode = "add";
     const preview = () => {
       parsed = S.parseCardsImport($("importText").value, state.event);
       $("doImport").disabled = !parsed.ok;
-      $("importPreview").innerHTML = !$("importText").value.trim() ? "" : !parsed.ok ? `<p class="warn">${esc(parsed.error)}</p>`
-        : `<p><b>${parsed.count} ${parsed.count === 1 ? "card" : "cards"}</b>: ${Object.entries(parsed.stages).map(([id, cards]) => `${esc(stageLabel(id))} (${cards.map((c) => esc(c.name)).join(", ")})`).join(" · ")}</p>` +
-          (parsed.warnings.length ? `<details class="dlg-warn"><summary>${parsed.warnings.length} ${parsed.warnings.length === 1 ? "note" : "notes"}</summary><ul>${parsed.warnings.map((w) => `<li>${esc(w)}</li>`).join("")}</ul></details>` : "");
+      $("importPreview").innerHTML = !$("importText").value.trim() ? "" : !parsed.ok ? `<p class="warn">${esc(errorText(parsed))}</p>`
+        : `<p><b>${t("import.count", { n: parsed.count })}</b>: ${Object.entries(parsed.stages).map(([id, cards]) => `${esc(stageLabel(id))} (${cards.map((c) => esc(c.name)).join(", ")})`).join(" · ")}</p>` +
+          (parsed.warnings.length ? `<details class="dlg-warn"><summary>${t("import.notes", { n: parsed.warnings.length })}</summary><ul>${parsed.warnings.map((w) => `<li>${esc(warningText(w))}</li>`).join("")}</ul></details>` : "");
     };
     $("importText").addEventListener("input", preview);
     $("chooseFile").onclick = () => $("importFile").click();
@@ -98,12 +101,13 @@
         const saved = store.readStage(state.event.id, stageId) || {};
         store.writeStage(state.event.id, stageId, { ...saved, cards: merged.cards });
       }
-      report.push(`${stageLabel(stageId)}: ${merged.added} added${merged.skipped ? `, ${merged.skipped} skipped (limit of ${App.MAX_CARDS})` : ""}`);
+      report.push(th("import.added", { stage: stageLabel(stageId), n: merged.added }) +
+        (merged.skipped ? th("import.skipped", { n: merged.skipped, max: App.MAX_CARDS }) : ""));
     }
     save();
     App.renderPickem(); App.renderScenario();
-    openDialog(`<h2>Cards imported</h2><ul class="dlg-list">${report.map((r) => `<li>${esc(r)}</li>`).join("")}</ul>
-      <div class="dlg-actions"><button class="btn primary" data-dlg-close>Done</button></div>`);
+    openDialog(`<h2>${t("import.doneTitle")}</h2><ul class="dlg-list">${report.map((r) => `<li>${r}</li>`).join("")}</ul>
+      <div class="dlg-actions"><button class="btn primary" data-dlg-close>${t("common.done")}</button></div>`);
   }
 
   function bindShareCards() {

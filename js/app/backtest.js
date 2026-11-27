@@ -3,7 +3,7 @@
   "use strict";
 
   const App = window.App;
-  const { S, N, $, esc, pct, SWEEP, state, teamChip, weightLabel, simulatable } = App;
+  const { S, N, $, esc, pct, t, th, fmtNum, fmtDate, SWEEP, state, teamChip, weightLabel, simulatable } = App;
   const PRE_STAGE_COUNT = 20000;
   const bt = { key: null, data: null, token: 0 };
 
@@ -39,10 +39,11 @@
     const view = state.stage;
     if (!view || view.type !== "swiss" || !simulatable(view) || S.stageStatus(view, state.results.size) !== "finished") { panel.hidden = true; return; }
     panel.hidden = false;
-    $("backtestTitle").textContent = `Model check: which ranking called ${view.label} best?`;
+    $("backtestTitle").textContent = t("backtest.title", { stage: view.label });
     const body = $("backtestBody");
+    const day = (iso) => (iso ? fmtDate(iso) : "?");
     if (!S.snapshotIsPreStage(view)) {
-      body.innerHTML = `<p class="muted">Unavailable: the rating snapshots for ${esc(view.label)} (VRS ${esc(view.ratingsAsOf.vrs || "?")}, HLTV ${esc(view.ratingsAsOf.hltv || "?")}) are dated after the stage started on ${esc(view.startDate || "?")}, so they already include its results.</p>`;
+      body.innerHTML = `<p class="muted">${th("backtest.unavailable", { stage: view.label, vrs: day(view.ratingsAsOf.vrs), hltv: day(view.ratingsAsOf.hltv), start: day(view.startDate) })}</p>`;
       return;
     }
 
@@ -55,27 +56,27 @@
       favouriteRate: Math.max(...scores.map((s) => s.favouriteRate)),
     };
     const cell = (s, k, txt) => `<td class="num ${Math.abs(s[k] - best[k]) < 1e-12 ? "best" : ""}">${txt}</td>`;
-    const scoreTable = `<table class="data bt-scores"><thead><tr><th class="left">Model</th>
-        <th title="Average −ln(chance given to the winner). Lower is better.">Log loss</th>
-        <th title="Average (1 − chance given to the winner)². Lower is better.">Brier</th>
-        <th title="Share of matches the model’s favourite won">Favourite won</th></tr></thead><tbody>` +
-      scores.map((s, k) => `<tr><th class="left" scope="row">${weightLabel(SWEEP[k])}</th>${cell(s, "logLoss", s.logLoss.toFixed(3))}${cell(s, "brier", s.brier.toFixed(3))}${cell(s, "favouriteRate", pct(s.favouriteRate, 0))}</tr>`).join("") +
+    const scoreTable = `<table class="data bt-scores"><thead><tr><th class="left">${t("backtest.model")}</th>
+        <th title="${t("backtest.logLossTitle")}">${t("backtest.logLoss")}</th>
+        <th title="${t("backtest.brierTitle")}">Brier</th>
+        <th title="${t("backtest.favTitle")}">${t("backtest.fav")}</th></tr></thead><tbody>` +
+      scores.map((s, k) => `<tr><th class="left" scope="row">${weightLabel(SWEEP[k])}</th>${cell(s, "logLoss", fmtNum(s.logLoss, 3))}${cell(s, "brier", fmtNum(s.brier, 3))}${cell(s, "favouriteRate", pct(s.favouriteRate, 0))}</tr>`).join("") +
       `</tbody></table>`;
 
     const key = JSON.stringify([state.event.id, view.id, state.settings.vrsScale, state.settings.hltvScaleMode, state.settings.hltvScaleManual, state.many.seed]);
-    let outcomes = `<p class="muted">Simulating the stage from scratch at each weight…</p>`, hindsight = "";
+    let outcomes = `<p class="muted">${t("backtest.simulating")}</p>`, hindsight = "";
     if (bt.key === key && bt.data) {
       const finish = realFinish();
-      const chance = (k, t) => bt.data[k].counts[t][finish[t]] / PRE_STAGE_COUNT;
-      const surprises = state.teams.map((_, t) => ({ t, ps: SWEEP.map((_, k) => chance(k, t)) }))
+      const chance = (k, team) => bt.data[k].counts[team][finish[team]] / PRE_STAGE_COUNT;
+      const surprises = state.teams.map((_, team) => ({ team, ps: SWEEP.map((_, k) => chance(k, team)) }))
         .map((x) => ({ ...x, avg: x.ps.reduce((a, b) => a + b, 0) / x.ps.length }))
         .sort((a, b) => a.avg - b.avg).slice(0, 5);
-      outcomes = `<table class="data bt-surprises"><thead><tr><th class="left">Biggest surprises</th><th>Finished</th>${SWEEP.map((w) => `<th>${w * 100}%</th>`).join("")}</tr></thead><tbody>` +
-        surprises.map(({ t, ps }) => `<tr><td class="left">${teamChip(t)}</td><td class="num">${S.FINISHES[finish[t]]}</td>${ps.map((p) => `<td class="num">${pct(p, p < 0.1 ? 1 : 0)}</td>`).join("")}</tr>`).join("") +
-        `</tbody></table><p class="note">Chance each model gave the team’s actual record before the stage (column = VRS weight).</p>`;
+      outcomes = `<table class="data bt-surprises"><thead><tr><th class="left">${t("backtest.surprises")}</th><th>${t("backtest.finished")}</th>${SWEEP.map((w) => `<th>${w * 100}%</th>`).join("")}</tr></thead><tbody>` +
+        surprises.map(({ team, ps }) => `<tr><td class="left">${teamChip(team)}</td><td class="num">${S.FINISHES[finish[team]]}</td>${ps.map((p) => `<td class="num">${pct(p, p < 0.1 ? 1 : 0)}</td>`).join("")}</tr>`).join("") +
+        `</tbody></table><p class="note">${t("backtest.surprisesNote")}</p>`;
       const cards = state.cards.filter((c) => S.isCardValid(c.slots));
       if (cards.length) {
-        hindsight = `<table class="data bt-cards"><thead><tr><th class="left">Card (as saved now)</th><th>Actual</th>${SWEEP.map((w) => `<th>${state.target}+ at ${w * 100}%</th>`).join("")}</tr></thead><tbody>` +
+        hindsight = `<table class="data bt-cards"><thead><tr><th class="left">${t("backtest.card")}</th><th>${t("backtest.actual")}</th>${SWEEP.map((w) => `<th>${t("backtest.atWeight", { n: state.target, w: w * 100 })}</th>`).join("")}</tr></thead><tbody>` +
           cards.map((c) => {
             const picks = S.flattenCard(c.slots);
             const hits = S.hitsFor(finish, picks);
@@ -89,7 +90,7 @@
     }
 
     body.innerHTML = `<div class="bt-grid"><div>${scoreTable}</div><div>${outcomes}</div></div>${hindsight}
-      <p class="note warn-note">${matches.length} matches scored with pre-stage ratings (VRS ${esc(view.ratingsAsOf.vrs)}, HLTV ${esc(view.ratingsAsOf.hltv)}) and the current Upsets level; manual adjustments are left out. One stage is far too few matches to conclude which ranking is better: differences this small may be noise.</p>`;
+      <p class="note warn-note">${th("backtest.footnote", { n: matches.length, vrs: day(view.ratingsAsOf.vrs), hltv: day(view.ratingsAsOf.hltv) })}</p>`;
   }
 
   Object.assign(App, { renderBacktest });

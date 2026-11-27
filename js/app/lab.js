@@ -3,13 +3,13 @@
   "use strict";
 
   const App = window.App;
-  const { S, N, $, esc, pct, signed, SWEEP, MAX_PER_WEIGHT, state, teamChip, teamLogo, save, computeAdjusts, recompute, requestMany, viewData, viewLabel } = App;
+  const { S, N, $, esc, pct, t, th, fmtNum, signed, SWEEP, MAX_PER_WEIGHT, state, teamChip, teamLogo, save, computeAdjusts, recompute, requestMany, viewData, viewLabel, weightLabel } = App;
   function syncControls() {
     const s = state.settings;
     $("weight").value = $("scenarioWeight").value = Math.round(s.vrsWeight * 100);
     $("vrsScale").value = $("upsets").value = s.vrsScale;
     $("hltvManual").value = s.hltvScaleManual;
-    $("gValue").textContent = S.GLICKO_G.toFixed(3);
+    $("gValue").textContent = fmtNum(S.GLICKO_G, 3);
     $("count").value = state.many.count;
     $("seed").value = state.many.seed;
     $("target").value = state.target;
@@ -19,13 +19,13 @@
   function updateModelLabels() {
     const s = state.settings, w = Math.round(s.vrsWeight * 100);
     $("weightReadout").textContent = `${w}% VRS · ${100 - w}% HLTV`;
-    $("scenarioWeightReadout").textContent = w === 0 ? "HLTV only" : w === 100 ? "VRS only" : `${w}% VRS`;
+    $("scenarioWeightReadout").textContent = weightLabel(w / 100);
     document.querySelectorAll("#weightPresets button").forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.w === w)));
     document.querySelectorAll("#hltvMode button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === s.hltvScaleMode)));
     $("hltvManual").disabled = s.hltvScaleMode !== "manual";
     document.querySelectorAll("#countPresets button").forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.count === state.many.count)));
     const gap100 = S.logistic(100 * Math.LN10 * S.GLICKO_G / s.vrsScale);
-    $("upsetsReadout").textContent = s.vrsScale === 400 ? "Valve’s calibration" : s.vrsScale < 400 ? "Fewer upsets than Valve" : "More upsets than Valve";
+    $("upsetsReadout").textContent = t(s.vrsScale === 400 ? "upsets.valve" : s.vrsScale < 400 ? "upsets.fewer" : "upsets.more");
     let fav = 0;
     const n = state.teams.length;
     const pairs = state.stage.type === "playoffs" ? S.QUARTERFINALS : [...Array(n / 2).keys()].map((i) => [i, i + n / 2]);
@@ -34,13 +34,10 @@
       for (const [a, b] of pairs) fav += Math.max(prob[a][b], prob[b][a]);
     });
     fav /= SWEEP.length * pairs.length;
-    $("upsetsExample").innerHTML = `A 100-point VRS gap gives the favorite <b>${pct(gap100, 0)}</b>. The average round-1 favorite wins <b>${pct(fav, 0)}</b> of Bo1s. ` +
-      `Valve’s default (marked) was fitted on all matches, including lopsided tier-2 games; Major fields are closer, so a bit toward Chaos is reasonable.`;
+    $("upsetsExample").innerHTML = t("upsets.example", { gap: pct(gap100, 0), fav: pct(fav, 0) });
     const auto = S.calibrateHltvScale(state.teams, s);
     const r = S.vrsHltvCorrelation(state.teams);
-    $("hltvNote").textContent = s.hltvScaleMode === "auto"
-      ? `Auto = ${auto.toFixed(2)}, fitted so HLTV matches VRS across the field (VRS–HLTV correlation r = ${r.toFixed(2)}).`
-      : `Manual value. Auto would give ${auto.toFixed(2)} (VRS–HLTV correlation r = ${r.toFixed(2)}).`;
+    $("hltvNote").textContent = t(s.hltvScaleMode === "auto" ? "hltv.autoNote" : "hltv.manualNote", { auto: fmtNum(auto), r: fmtNum(r) });
   }
 
   function bindModelControls() {
@@ -116,24 +113,24 @@
   // ------------------------------------------------------------ model tab views
 
   function buildRatingsTable() {
-    $("ratingsTable").innerHTML = `<thead><tr><th>#</th><th>Team</th><th>VRS</th><th>HLTV</th>
-      <th title="VRS signal in Elo points vs field average">VRS signal</th><th title="HLTV signal in Elo points vs field average">HLTV signal</th></tr></thead><tbody>` +
+    $("ratingsTable").innerHTML = `<thead><tr><th>#</th><th>${t("common.team")}</th><th>VRS</th><th>HLTV</th>
+      <th title="${t("ratings.signalTitle", { rank: "VRS" })}">${t("ratings.signal", { rank: "VRS" })}</th><th title="${t("ratings.signalTitle", { rank: "HLTV" })}">${t("ratings.signal", { rank: "HLTV" })}</th></tr></thead><tbody>` +
       state.teams.map((t, i) => `<tr><td class="seed num">${i + 1}</td><td>${teamChip(i)}</td><td class="num">${t.vrs}</td><td class="num">${t.hltv}</td>
         <td class="num" id="rv${i}"></td><td class="num" id="rh${i}"></td></tr>`).join("") + "</tbody>";
     renderAdjustTable();
   }
 
   function renderAdjustTable() {
-    const label = esc(state.stage.label);
-    $("adjustTable").innerHTML = `<thead><tr><th>Team</th><th title="Applies in every stage of the event">Event-wide</th>
-      <th title="Overrides the event-wide value in ${label} only">${label} only</th><th>In effect</th></tr></thead><tbody>` +
-      state.teams.map((t, i) => {
-        const eventWide = t.key in state.eventAdjusts ? state.eventAdjusts[t.key] : t.adjust || 0;
-        const hasOverride = t.key in state.overrides;
+    const stage = state.stage.label;
+    $("adjustTable").innerHTML = `<thead><tr><th>${t("common.team")}</th><th title="${t("adjust.eventTitle")}">${t("adjust.event")}</th>
+      <th title="${th("adjust.stageTitle", { stage })}">${th("adjust.stageOnly", { stage })}</th><th>${t("adjust.inEffect")}</th></tr></thead><tbody>` +
+      state.teams.map((tm, i) => {
+        const eventWide = tm.key in state.eventAdjusts ? state.eventAdjusts[tm.key] : tm.adjust || 0;
+        const hasOverride = tm.key in state.overrides;
         return `<tr class="${hasOverride ? "has-override" : ""}"><td>${teamChip(i)}</td>
-          <td><input class="adj num" data-scope="event" data-team="${i}" type="number" min="-600" max="600" step="1" value="${eventWide}" aria-label="Event-wide adjustment for ${esc(t.name)}"></td>
-          <td class="override-cell"><input class="adj num" data-scope="stage" data-team="${i}" type="number" min="-600" max="600" step="1" value="${hasOverride ? state.overrides[t.key] : ""}" placeholder="—" aria-label="${label} override for ${esc(t.name)}">
-            ${hasOverride ? `<button class="iconbtn clear-override" data-team="${i}" title="Clear the ${label} override" aria-label="Clear the ${label} override for ${esc(t.name)}">×</button>` : ""}</td>
+          <td><input class="adj num" data-scope="event" data-team="${i}" type="number" min="-600" max="600" step="1" value="${eventWide}" aria-label="${th("adjust.eventLabel", { team: tm.name })}"></td>
+          <td class="override-cell"><input class="adj num" data-scope="stage" data-team="${i}" type="number" min="-600" max="600" step="1" value="${hasOverride ? state.overrides[tm.key] : ""}" placeholder="—" aria-label="${th("adjust.stageLabel", { stage, team: tm.name })}">
+            ${hasOverride ? `<button class="iconbtn clear-override" data-team="${i}" title="${th("adjust.clearTitle", { stage })}" aria-label="${th("adjust.clearLabel", { stage, team: tm.name })}">×</button>` : ""}</td>
           <td class="num"><b>${signed(state.adjusts[i])}</b></td></tr>`;
       }).join("") + "</tbody>";
   }
@@ -148,19 +145,20 @@
 
   function renderMatchup() {
     const { a, b } = state.matchup, m = state.model;
-    const grid = (side, chosen, other) => state.teams.map((t, i) => `<button class="logobtn ${i === chosen ? "sel" : ""} ${i === other ? "taken" : ""}" data-side="${side}" data-team="${i}"
-      aria-pressed="${i === chosen}" title="${esc(t.name)} · VRS ${t.vrs} · HLTV ${t.hltv}" aria-label="${esc(t.name)}">${teamLogo(i)}</button>`).join("");
+    const grid = (side, chosen, other) => state.teams.map((tm, i) => `<button class="logobtn ${i === chosen ? "sel" : ""} ${i === other ? "taken" : ""}" data-side="${side}" data-team="${i}"
+      aria-pressed="${i === chosen}" title="${esc(tm.name)} · VRS ${tm.vrs} · HLTV ${tm.hltv}" aria-label="${esc(tm.name)}">${teamLogo(i)}</button>`).join("");
     $("gridA").innerHTML = grid("a", a, b);
     $("gridB").innerHTML = grid("b", b, a);
     const ta = state.teams[a], tb = state.teams[b];
     $("matchupHead").innerHTML = `<div class="side a"><span class="biglogo">${teamLogo(a)}</span><b>${esc(ta.name)}</b><small class="muted num">VRS ${ta.vrs} · HLTV ${ta.hltv}</small></div>
-      <span class="vs">vs</span>
+      <span class="vs">${t("common.vs")}</span>
       <div class="side b"><span class="biglogo">${teamLogo(b)}</span><b>${esc(tb.name)}</b><small class="muted num">VRS ${tb.vrs} · HLTV ${tb.hltv}</small></div>`;
+    const bo1 = t("common.bo1"), bo3 = t("common.bo3");
     const rows = [
-      ["VRS only (Bo1)", S.pairProb(m.vrsNats, a, b)],
-      ["HLTV only (Bo1)", S.pairProb(m.hltvNats, a, b)],
-      ["Blend + manual (Bo1)", m.prob[a][b]],
-      ["Blend + manual (Bo3)", S.seriesProb(m.prob[a][b])],
+      [`${t("common.vrsOnly")} (${bo1})`, S.pairProb(m.vrsNats, a, b)],
+      [`${t("common.hltvOnly")} (${bo1})`, S.pairProb(m.hltvNats, a, b)],
+      [t("h2h.blend", { bo: bo1 }), m.prob[a][b]],
+      [t("h2h.blend", { bo: bo3 }), S.seriesProb(m.prob[a][b])],
     ];
     $("matchupRows").innerHTML = rows.map(([label, p]) => `<div class="prob-row"><span class="lbl">${label}</span>
       <div class="probbar" role="img" aria-label="${esc(ta.name)} ${pct(p, 0)}, ${esc(tb.name)} ${pct(1 - p, 0)}">
@@ -169,12 +167,12 @@
 
   function renderMatrix() {
     const m = state.model, bo3 = state.matrixFmt === "bo3";
-    const head = state.teams.map((t, i) => `<th title="${esc(t.name)}">${teamLogo(i)}</th>`).join("");
-    const body = state.teams.map((t, a) => `<tr><th class="rowh" scope="row">${teamChip(a)}</th>` +
+    const head = state.teams.map((tm, i) => `<th title="${esc(tm.name)}">${teamLogo(i)}</th>`).join("");
+    const body = state.teams.map((tm, a) => `<tr><th class="rowh" scope="row">${teamChip(a)}</th>` +
       state.teams.map((_, b) => {
         if (a === b) return `<td class="self">–</td>`;
         const p = bo3 ? S.seriesProb(m.prob[a][b]) : m.prob[a][b];
-        return `<td class="num heat ${p >= 0.5 ? "good" : "bad"}" style="--v:${Math.min(1, Math.abs(p - 0.5) * 2).toFixed(2)}" title="${esc(t.name)} beats ${esc(state.teams[b].name)}: ${pct(p)}">${Math.round(p * 100)}</td>`;
+        return `<td class="num heat ${p >= 0.5 ? "good" : "bad"}" style="--v:${Math.min(1, Math.abs(p - 0.5) * 2).toFixed(2)}" title="${th("h2h.beats", { a: tm.name, b: state.teams[b].name, chance: pct(p) })}">${Math.round(p * 100)}</td>`;
       }).join("") + "</tr>").join("");
     $("matrix").innerHTML = `<thead><tr><th class="rowh"></th>${head}</tr></thead><tbody>${body}</tbody>`;
   }
@@ -182,24 +180,25 @@
   function renderAbout() {
     const sources = (state.stage.sources || []).map((s) => `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.label)}</a>`).join(" · ");
     const asOf = state.stage.ratingsAsOf || {};
+    const chip = (cls, key) => `<span class="chip ${cls}">${t("about.chip." + key)}</span>`;
     $("about").innerHTML = `
-      <h2>How the simulation works</h2>
+      <h2>${t("about.how")}</h2>
       <ul>
-        <li><b>Rating → win chance.</b> Each team gets a strength in log-odds: <code>w · VRS signal + (1 − w) · HLTV signal + manual</code>. A team beats another in one map with probability <code>1 / (1 + e^(Δstrength))</code>.</li>
-        <li><b>VRS signal.</b> Valve’s own expected-score formula, <code>1 / (1 + 10^(g·Δ / −400))</code> with <code>g ≈ ${S.GLICKO_G.toFixed(3)}</code> (fixed RD = 75). A 400-point gap is ≈ 90%, a 100-point gap ≈ 64%.</li>
-        <li><b>HLTV signal.</b> HLTV does not publish a probability model, so we use <code>scale · ln(points)</code>. The scale is calibrated by regressing VRS on ln(HLTV points) across the field so both signals sit on the same scale, which keeps the weight slider honest.</li>
-        <li><b>Best-of-3.</b> Elimination and advancement matches use <code>p²(3 − 2p)</code>, assuming independent maps with the same win chance.</li>
-        <li><b>Swiss pairing.</b> Round 1 is seed i vs seed i+8. Inside a record group teams are ordered by Buchholz (opponents’ wins − losses), then initial seed. Rounds 2–3: highest seed vs lowest available non-rematch. Rounds 4–5: first row of Valve’s priority table without a rematch.</li>
+        <li>${t("about.how1")}</li>
+        <li>${t("about.how2", { g: fmtNum(S.GLICKO_G, 3) })}</li>
+        <li>${t("about.how3")}</li>
+        <li>${t("about.how4")}</li>
+        <li>${t("about.how5")}</li>
       </ul>
-      <h2>What was checked in this version</h2>
+      <h2>${t("about.checked")}</h2>
       <ul>
-        <li><span class="chip ok">Verified</span>Format rules match Valve’s Major supplemental rulebook: 3 wins / 3 losses, Bo3 for elimination and advancement, round-1 pairings, priority table, Buchholz and seed tie-breaks. Automated tests confirm no rematches, round sizes of 8-8-8-6-3 and finish counts of 2/3/3/3/3/2 in every simulated bracket.</li>
-        <li><span class="chip fix">Fixed</span>The earlier version converted VRS with a divisor of 560, which understated VRS gaps by ~27% (a 400-point gap gave ~84% instead of Valve’s ~90%). Combined with the HLTV term, a “50% VRS” setting behaved more like 45% VRS / 55% HLTV. VRS now uses Valve’s Glicko formula and the HLTV scale is calibrated to match.</li>
-        <li><span class="chip fix">Fixed</span>Finishes are now tracked in full (3–0, 3–1, 3–2, 2–3, 1–3, 0–3) and the random generator is a proper seeded PRNG; single-bracket results are stable when you pin another match.</li>
-        <li><span class="chip assume">Assumption</span>A VRS/HLTV win chance applies to one map and to Bo1 matches alike. Map vetoes, side picks, form, roster changes and rating uncertainty are not modelled. If upsets look too rare, move the Upsets slider toward Chaos.</li>
-        <li><span class="chip assume">Assumption</span>Rematch edge cases: if every pairing option contains a rematch, the option with the fewest rematches is used (the rulebook does not specify this).</li>
+        <li>${chip("ok", "verified")}${t("about.check1")}</li>
+        <li>${chip("fix", "fixed")}${t("about.check2")}</li>
+        <li>${chip("fix", "fixed")}${t("about.check3")}</li>
+        <li>${chip("assume", "assumption")}${t("about.check4")}</li>
+        <li>${chip("assume", "assumption")}${t("about.check5")}</li>
       </ul>
-      <p class="note">Ratings: VRS as of ${esc(asOf.vrs || "n/a")}, HLTV as of ${esc(asOf.hltv || "n/a")}. Sources: ${sources}</p>`;
+      <p class="note">${th("about.ratings", { vrs: asOf.vrs ? App.fmtDate(asOf.vrs) : t("common.na"), hltv: asOf.hltv ? App.fmtDate(asOf.hltv) : t("common.na") })} ${t("about.sources")} ${sources}</p>`;
   }
 
   function teamRows() {
@@ -219,13 +218,13 @@
     }).sort((a, b) => b.title - a.title || a.i - b.i);
     const max = { qf: Math.max(...rows.map((r) => r.qf)) || 1, final: Math.max(...rows.map((r) => r.final)) || 1, title: Math.max(...rows.map((r) => r.title)) || 1 };
     const cell = (p, k) => (p < 0.0005 ? `<td class="heat zero num">–</td>` : `<td class="heat num good" style="--v:${(p / max[k]).toFixed(2)}">${pct(p)}</td>`);
-    $("finishTable").innerHTML = `<thead><tr><th>#</th><th>Team</th><th>Win quarterfinal</th><th>Reach final</th><th>Win title</th></tr></thead><tbody>` +
+    $("finishTable").innerHTML = `<thead><tr><th>#</th><th>${t("common.team")}</th><th>${t("odds.winQf")}</th><th>${t("odds.reachFinal")}</th><th>${t("odds.winTitle")}</th></tr></thead><tbody>` +
       rows.map((r) => `<tr><td class="seed num">${r.i + 1}</td><td>${teamChip(r.i)}</td>${cell(r.qf, "qf")}${cell(r.final, "final")}${cell(r.title, "title")}</tr>`).join("") + "</tbody>";
   }
 
   function renderMany() {
     if (!state.many.data) return;
-    $("finishView").textContent = viewLabel();
+    $("finishLede").innerHTML = th("odds.lede", { view: viewLabel() });
     if (state.many.data.type === "playoffs") { renderPlayoffOdds(); renderSensitivity(); return; }
     const rows = teamRows();
     const { key, dir } = state.many.sort;
@@ -236,9 +235,9 @@
     });
     const colMax = S.FINISHES.map((_, c) => Math.max(...rows.map((r) => r.f[c])) || 1);
 
-    const cols = [["seed", "#"], ["name", "Team"], ...S.FINISHES.map((l, c) => ["f" + c, l]), ["qual", "Qualify"]];
+    const cols = [["seed", "#"], ["name", t("common.team")], ...S.FINISHES.map((l, c) => ["f" + c, l]), ["qual", t("odds.qualify")]];
     const head = cols.map(([k, label]) => `<th scope="col" aria-sort="${k === key ? (dir > 0 ? "ascending" : "descending") : "none"}">
-      <button data-sort="${k}">${label}${k === key ? (dir > 0 ? " ▲" : " ▼") : ""}</button></th>`).join("") + "<th>Most likely</th>";
+      <button data-sort="${k}">${label}${k === key ? (dir > 0 ? " ▲" : " ▼") : ""}</button></th>`).join("") + `<th>${t("odds.mostLikely")}</th>`;
     const body = sorted.map((r, pos) => {
       const best = r.f.indexOf(Math.max(...r.f));
       const cut = key === "qual" && dir < 0 && pos === 7 ? "cut" : "";
@@ -257,10 +256,10 @@
     const tossups = [...rows].sort((a, b) => Math.abs(a.qual - 0.5) - Math.abs(b.qual - 0.5)).map((r) => [r.i, r.qual]);
     renderSensitivity();
     $("insights").innerHTML =
-      list("Most likely 3–0", top(by((r) => r.f[0]))) +
-      list("Most likely 0–3", top(by((r) => r.f[5]))) +
-      list("Safest to qualify", top(by((r) => r.qual))) +
-      list("Toss-ups (qualify chance)", top(tossups));
+      list(t("odds.likely30"), top(by((r) => r.f[0]))) +
+      list(t("odds.likely03"), top(by((r) => r.f[5]))) +
+      list(t("odds.safest"), top(by((r) => r.qual))) +
+      list(t("odds.tossups"), top(tossups));
   }
 
   /** Qualify chance with HLTV only vs VRS only, for the teams whose fate depends most on the ranking. */
@@ -272,9 +271,9 @@
     const order = state.teams.map((_, i) => i).sort((a, b) => Math.abs(v[b] - h[b]) - Math.abs(v[a] - h[a]));
     $("sensitivity").innerHTML = order.map((i) => {
       const gap = v[i] - h[i], lo = Math.min(v[i], h[i]);
-      const who = Math.abs(gap) < 0.005 ? `<span class="muted">same</span>`
+      const who = Math.abs(gap) < 0.005 ? `<span class="muted">${t("odds.same")}</span>`
         : `<span class="${gap > 0 ? "v" : "h"}">${gap > 0 ? "VRS" : "HLTV"} +${Math.round(Math.abs(gap) * 100)}</span>`;
-      return `<div class="srow" title="${esc(state.teams[i].name)}: ${pct(h[i])} with HLTV only, ${pct(v[i])} with VRS only">${teamChip(i)}
+      return `<div class="srow" title="${th("odds.sensTitle", { team: state.teams[i].name, h: pct(h[i]), v: pct(v[i]) })}">${teamChip(i)}
         <div class="dumb"><i class="bar" style="left:${(lo * 100).toFixed(1)}%;width:${(Math.abs(gap) * 100).toFixed(1)}%"></i>
         <i class="dot h" style="left:${(h[i] * 100).toFixed(1)}%"></i><i class="dot v" style="left:${(v[i] * 100).toFixed(1)}%"></i></div>
         <span class="gap num">${who}</span></div>`;

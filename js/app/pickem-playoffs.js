@@ -3,9 +3,9 @@
   "use strict";
 
   const App = window.App;
-  const { S, $, esc, pct, SWEEP, CARD_COLORS, state, teamLogo, save, viewData, activeResults } = App;
+  const { S, $, esc, pct, t, th, fmtNum, SWEEP, CARD_COLORS, state, teamLogo, save, viewData, activeResults } = App;
   const ROUND_OF_SLOT = [1, 1, 1, 1, 2, 2, 3];
-  const GOALS = [["all", "all three goals"], ["champ", "the champion pick"], ["exp", "number of right picks"]];
+  const GOALS = ["all", "champ", "exp"];
 
   const emptyCard = (name) => ({ name, picks: S.EMPTY_CARD() });
 
@@ -29,7 +29,7 @@
     const p = odds ? odds[team][ROUND_OF_SLOT[slot] - 1] : null;
     const mark = picked && status !== "open" ? `<span class="pickmark ${status}">${status === "correct" ? "✓" : "✗"}</span>` : "";
     return `<button class="potile ${picked ? "picked" : ""} ${picked && status !== "open" ? "pick-" + status : ""}" data-card="${c}" data-slot="${slot}" data-team="${team}"
-      aria-pressed="${picked}" title="${name}${p !== null ? ` · ${pct(p, 1)} to ${["win the quarterfinal", "win the semifinal", "win the title"][ROUND_OF_SLOT[slot] - 1]}` : ""}">
+      aria-pressed="${picked}" title="${name}${p !== null ? ` · ${t("po.chanceTo" + ROUND_OF_SLOT[slot], { chance: pct(p, 1) })}` : ""}">
       <span class="tlogo">${teamLogo(team)}</span><span class="tprob num">${p !== null ? pct(p, 0) : "&nbsp;"}</span>${mark}</button>`;
   }
 
@@ -42,52 +42,50 @@
       if (slot === 5) return [picks[2], picks[3]].filter((t) => t >= 0);
       return [picks[4], picks[5]].filter((t) => t >= 0);
     };
-    const need = ["", "", "", "", "Pick both quarterfinals on this side first", "Pick both quarterfinals on this side first", "Pick both semifinals first"];
+    const need = (slot) => (slot < 4 ? "" : t(slot < 6 ? "po.needQf" : "po.needSf"));
     const row = (slot) => {
       const opts = slotOptions(slot);
-      return `<div class="porow">${opts.length === 2 ? opts.map((t) => optionTile(c, slot, t, picks[slot] === t, status[slot], odds)).join('<span class="povs">vs</span>')
-        : `<span class="poneed">${need[slot]}</span>`}</div>`;
+      return `<div class="porow">${opts.length === 2 ? opts.map((tm) => optionTile(c, slot, tm, picks[slot] === tm, status[slot], odds)).join(`<span class="povs">${t("common.vs")}</span>`)
+        : `<span class="poneed">${need(slot)}</span>`}</div>`;
     };
     const col = (title, slots) => `<div class="pocol"><h4>${title}</h4>${slots.map(row).join("")}</div>`;
-    const placed = picks.filter((t) => t >= 0).length;
+    const placed = picks.filter((tm) => tm >= 0).length;
     const valid = S.isPlayoffCardValid(picks);
+    const busted = valid && activeResults().size > 0 && S.isPlayoffCardBusted(status);
     let stats;
-    if (!hist) stats = `<p class="muted">Waiting for the simulation…</p>`;
-    else if (!valid) stats = `<p class="warn">Make all 7 picks to see the odds (${placed}/7).</p>`;
+    if (!hist) stats = `<p class="muted">${t("common.waiting")}</p>`;
+    else if (!valid) stats = `<p class="warn">${t("po.makeAll", { placed })}</p>`;
     else {
       const s = S.playoffCardStats(picks, hist);
-      stats = `<div class="bigstat"><b class="num">${pct(s.all)}</b><span>all three goals</span></div>
-        <div class="bigstat sm"><b class="num">${pct(s.qf2, 0)}</b><span>2+ quarterfinals</span></div>
-        <div class="bigstat sm"><b class="num">${pct(s.sf1, 0)}</b><span>1+ semifinal</span></div>
-        <div class="bigstat sm"><b class="num">${pct(s.champ, 0)}</b><span>champion</span></div>
-        <div class="bigstat sm"><b class="num">${s.expected.toFixed(2)}</b><span>avg right of 7</span></div>`;
+      stats = (busted
+        ? `<div class="bigstat busted"><b class="busted-badge" title="${t("busted.title", { chance: pct(s.all) })}">${t("busted.badge")}</b><span>${t("po.allGoals")}</span></div>`
+        : `<div class="bigstat"><b class="num">${pct(s.all)}</b><span>${t("po.allGoals")}</span></div>`) + `
+        <div class="bigstat sm"><b class="num">${pct(s.qf2, 0)}</b><span>${t("po.qf2")}</span></div>
+        <div class="bigstat sm"><b class="num">${pct(s.sf1, 0)}</b><span>${t("po.sf1")}</span></div>
+        <div class="bigstat sm"><b class="num">${pct(s.champ, 0)}</b><span>${t("po.champ")}</span></div>
+        <div class="bigstat sm"><b class="num">${fmtNum(s.expected)}</b><span>${t("po.avgRight")}</span></div>`;
     }
     if (activeResults().size) {
       const right = status.filter((x) => x === "correct").length, wrong = status.filter((x) => x === "wrong").length;
-      stats += `<div class="bigstat real"><b class="num">${right}<small>/7</small></b><span>already right · ${wrong} wrong</span></div>`;
+      stats += `<div class="bigstat real"><b class="num">${right}<small>/7</small></b><span>${t("po.alreadyRight", { n: wrong })}</span></div>`;
     }
-    const goalSelect = `<select class="pogoal" aria-label="What to maximize">${GOALS.map(([v, l]) => `<option value="${v}" ${state.maxGoalPlayoff === v ? "selected" : ""}>${l}</option>`).join("")}</select>`;
+    const goalSelect = `<select class="pogoal" aria-label="${t("max.goalLabel")}">${GOALS.map((v) => `<option value="${v}" ${state.maxGoalPlayoff === v ? "selected" : ""}>${t("po.goal." + v)}</option>`).join("")}</select>`;
     return `<article class="pcard pocard" data-card="${c}">
       <header>
         <h3><i class="swatch-dot" style="background:${CARD_COLORS[c % CARD_COLORS.length]}"></i>${App.cardNameInput(card, c)}${placed < 7 ? ` <small class="muted num">${placed}/7</small>` : ""}</h3>
         <div class="cstats">${stats}</div>
-        <div class="toolbar">${valid ? "" : `<div class="maxctl" role="group" aria-label="Fill ${esc(card.name)} automatically">
-            <button class="btn small" data-act="max" title="Replace this card with the best bracket for the goal on the right">Maximize</button>${goalSelect}
-            <span class="tip" tabindex="0"><span class="tipicon" aria-hidden="true">?</span><span class="tipbox" role="tooltip">
-              <b>All three goals</b> finds the bracket most likely to complete Valve’s three playoff challenges at once: 2+ correct quarterfinals, 1+ correct semifinal and the champion.
-              <b>The champion pick</b> picks the most likely champion first, then the best bracket around it.
-              <b>Number of right picks</b> maximizes the average number of correct picks out of 7.
-              <span class="muted">All 128 possible brackets are checked on start-of-stage simulations (no playoff results, like in the game), using the “Odds from” setting.</span></span></span>
+        <div class="toolbar">${valid ? "" : `<div class="maxctl" role="group" aria-label="${th("max.groupLabel", { card: card.name })}">
+            <button class="btn small" data-act="max" title="${t("po.maxTitle")}">${t("max.button")}</button>${goalSelect}
+            <span class="tip" tabindex="0"><span class="tipicon" aria-hidden="true">?</span><span class="tipbox" role="tooltip">${t("po.maxTip")}</span></span>
           </div>`}
-          <button class="iconbtn" data-act="clear" title="Clear all picks on ${esc(card.name)}" aria-label="Clear ${esc(card.name)}">${App.ICON_ERASER}</button>
-          ${total > 1 ? `<button class="iconbtn danger" data-act="delete" title="Delete ${esc(card.name)}" aria-label="Delete ${esc(card.name)}">${App.ICON_TRASH}</button>` : ""}</div>
+          ${App.cardButtonsHTML(card, total)}</div>
       </header>
-      <div class="pobracket">${col("Quarterfinals", [0, 1, 2, 3])}${col("Semifinals", [4, 5])}${col("Champion", [6])}</div>
+      <div class="pobracket">${col(t("round.qfs"), [0, 1, 2, 3])}${col(t("round.sfs"), [4, 5])}${col(t("round.champion"), [6])}</div>
     </article>`;
   }
 
   function renderPlayoffCards() {
-    if (!state.cards.length || !state.cards.every((c) => c.picks)) state.cards = [emptyCard("Card A")];
+    if (!state.cards.length || !state.cards.every((c) => c.picks)) state.cards = [emptyCard(App.defaultCardName("A"))];
     const odds = roundOdds(), hist = currentHist(), total = state.cards.length;
     $("addCard").disabled = total >= App.MAX_CARDS;
     $("cards").innerHTML = state.cards.map((card, c) => cardHTML(card, c, total, odds, hist)).join("");

@@ -809,3 +809,16 @@ input.card-name:focus { outline: none; border-color: var(--accent); background: 
 .dlg-warn summary { cursor: pointer; color: var(--warn); font-size: .8rem; }
 .dlg-warn ul { margin: 6px 0 0; padding-left: 18px; font-size: .78rem; color: var(--muted); }
 #importMode { width: max-content; }
+
+/* Language chip */
+.lang-btn .globe { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.7; opacity: .85; }
+.chip-menu.lang-menu { width: 210px; padding: 6px; gap: 2px; }
+.lang-menu button { text-align: left; padding: 8px 12px; border: 0; border-radius: 9px; background: transparent; color: var(--text); font: inherit; font-size: .84rem; cursor: pointer; }
+.lang-menu button:hover { background: rgba(255,255,255,.08); }
+.lang-menu button[aria-checked="true"] { background: color-mix(in srgb, var(--accent) 22%, transparent); font-weight: 700; }
+.lang-menu button[aria-checked="true"]::after { content: " ✓"; color: var(--accent); }
+
+/* Busted card: real results already rule it out */
+.bigstat b.busted-badge { display: block; width: max-content; font-size: .95rem; font-weight: 800; letter-spacing: .01em; line-height: 1; padding: 7px 12px; border-radius: 999px;
+  color: #ffd3da; background: color-mix(in srgb, var(--bad) 22%, transparent); border: 1px solid color-mix(in srgb, var(--bad) 60%, transparent);
+  box-shadow: 0 0 18px -6px var(--bad); white-space: nowrap; margin-bottom: 4px; }

@@ -133,3 +133,12 @@ test("decided playoff picks from real results", () => {
   const fixed = new Map([[engine.matchKey(1, 0, 7), 7], [engine.matchKey(1, 3, 4), 3]]);
   assert.deepEqual(playoffs.playoffPickStatus(card, fixed), ["wrong", "correct", "open", "open", "wrong", "open", "wrong"]);
 });
+
+test("a playoff card is busted once any of the three goals is out of reach", () => {
+  const o = "open", c = "correct", w = "wrong";
+  assert.equal(playoffs.isPlayoffCardBusted([o, o, o, o, o, o, o]), false);
+  assert.equal(playoffs.isPlayoffCardBusted([w, w, c, o, o, o, o]), false, "two quarterfinals can still come right");
+  assert.equal(playoffs.isPlayoffCardBusted([w, w, w, o, o, o, o]), true, "at most one quarterfinal left");
+  assert.equal(playoffs.isPlayoffCardBusted([c, c, o, o, w, w, o]), true, "no semifinal can come right");
+  assert.equal(playoffs.isPlayoffCardBusted([c, c, o, o, c, o, w]), true, "champion pick lost");
+});

@@ -106,8 +106,23 @@ The loader validates the file and reports the stage and team at fault. A minimal
 | `js/app/scenario-swiss.js` | Swiss bracket view (Bracket page) |
 | `js/app/lab.js` | Odds and Model lab pages |
 | `js/backtest.js`, `js/app/backtest.js` | Model check for finished stages |
+| `js/i18n.js`, `js/i18n/*.js` | Translation, plurals and locale formatting; one dictionary per language |
 | `events/*.js` | Per-event data |
-| `tests/` | Rules, model and Monte Carlo sanity tests |
+| `tests/` | Rules, model, Monte Carlo sanity and translation completeness tests |
+
+## Languages
+
+The app ships in English and Português (Brasil). It opens in the browser’s language (Portuguese browsers get pt-BR), and the chip at the top right switches and remembers the choice.
+
+- **Text lives in `js/i18n/<locale>.js`**, one flat `key: text` map per language. Text may contain `{name}` placeholders and trusted markup; counts use `{ one, other }` (and `zero` where the language treats 0 like 1, as Portuguese does).
+- **Static page text** in `index.html` names its key with `data-i18n` (text), `data-i18n-html`, `data-i18n-title`, `data-i18n-aria-label` or `data-i18n-placeholder`. **Script text** calls `t("key", values)`, or `th()` when the values are user or data strings going into markup.
+- **Numbers and dates** go through `pct`, `fmtNum`, `fmtInt` and `fmtDate` so they follow the language.
+- **Stage labels** in event files may be a string or `{ en: "…", "pt-BR": "…" }`.
+- **Sentences about one round** get a key per round (`….swiss`, `….po1`–`….po3`), because some languages inflect around round names.
+
+To add a language: copy `js/i18n/en.js` to `js/i18n/<locale>.js`, translate every entry, add the locale to `LOCALES` and `LOCALE_NAMES` in `js/i18n.js`, add a menu entry in the language chip in `index.html`, and load the file after `en.js`. `npm test` fails until every key and placeholder matches English, and when page or script text bypasses translation.
+
+Portuguese follows the community’s vocabulary: the Pick’Em is the **redondo** (a busted card is a **redondo esfolado**), cards are **cartelas**, picks are **palpites**, upsets are **zebras**, Bo3 is **MD3**; Stage, playoffs and Major stay as they are.
 
 ## Assets
 

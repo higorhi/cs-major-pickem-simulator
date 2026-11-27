@@ -18,42 +18,52 @@
   </filter>
 </svg>
 
+<!-- Text lives in js/i18n/<locale>.js; data-i18n* attributes name the keys (see README.md). -->
 <header class="topbar">
   <div class="topbar-inner glass liquid">
     <div class="brand">
       <img class="cs2" src="assets/brand/cs2-logo.svg" alt="Counter-Strike 2">
-      <div><strong id="eventLabel"></strong><span class="sub">CS2 Major Pick’Em</span></div>
+      <div><strong id="eventLabel"></strong><span class="sub" data-i18n="header.sub"></span></div>
     </div>
-    <div class="uscg" role="img" aria-label="USCG Pick’Em Simulator, by Us Cara Gaming" title="Us Cara Gaming">
+    <div class="uscg" role="img" data-i18n-aria-label="header.uscgLabel" title="Us Cara Gaming">
       <span class="uscg-word" aria-hidden="true">USCG</span>
       <span class="uscg-sub" aria-hidden="true">Pick’Em Simulator</span>
     </div>
     <div class="top-actions">
-    <select class="event-select" id="eventSelect" aria-label="Event" hidden></select>
+    <select class="event-select" id="eventSelect" data-i18n-aria-label="header.event" hidden></select>
     <div class="chip-pop" id="rankChip">
-      <button class="chip-btn" aria-expanded="false" aria-haspopup="true" title="Which ranking the odds trust"><span class="chip-k">Ranking</span> <b id="rankChipLabel">Blend of all</b> ▾</button>
+      <button class="chip-btn" aria-expanded="false" aria-haspopup="true" data-i18n-title="header.rankTitle"><span class="chip-k" data-i18n="header.ranking"></span> <b id="rankChipLabel"></b> ▾</button>
       <div class="chip-menu glass" role="menu" hidden>
-        <label class="field">Odds from<select id="oddsView" title="Which simulated model the cards, pool and odds use"></select></label>
-        <p class="note">“Average of all weights” blends HLTV-only to VRS-only equally. Pick one weight to see the odds under that ranking.</p>
+        <label class="field"><span data-i18n="common.oddsFrom"></span><select id="oddsView" data-i18n-title="header.oddsViewTitle"></select></label>
+        <p class="note" data-i18n="header.rankNote"></p>
       </div>
     </div>
-    <button class="chip-btn" id="scoresToggle" aria-pressed="true" title="Show VRS and HLTV points on team tiles">VRS / HLTV</button>
-    <button class="chip-btn" id="modelShortcut" title="Model settings">⚙ Model</button>
+    <button class="chip-btn" id="scoresToggle" aria-pressed="true" data-i18n-title="header.scoresTitle">VRS / HLTV</button>
+    <button class="chip-btn" id="modelShortcut" data-i18n-title="header.modelTitle">⚙ <span data-i18n="header.model"></span></button>
+    <div class="chip-pop" id="langChip">
+      <button class="chip-btn lang-btn" aria-expanded="false" aria-haspopup="true" data-i18n-title="header.language" data-i18n-aria-label="header.language">
+        <svg class="globe" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.6 3.9 5.6 3.9 9s-1.3 6.4-3.9 9c-2.6-2.6-3.9-5.6-3.9-9S9.4 5.6 12 3Z"/></svg>
+        <b id="langChipLabel">EN</b> ▾</button>
+      <div class="chip-menu glass lang-menu" role="menu" hidden>
+        <button role="menuitemradio" data-lang="en" lang="en" aria-checked="true">English</button>
+        <button role="menuitemradio" data-lang="pt-BR" lang="pt-BR" aria-checked="false">Português (Brasil)</button>
+      </div>
+    </div>
     </div>
   </div>
 </header>
 
 <div class="shell">
-  <section class="stagezone glass liquid" aria-label="Stage and timeline">
-    <nav class="stagebar" id="stageBar" aria-label="Stages"></nav>
-    <div class="timeline" id="timeline" aria-label="Stage timeline"></div>
+  <section class="stagezone glass liquid" data-i18n-aria-label="stage.zoneLabel">
+    <nav class="stagebar" id="stageBar" data-i18n-aria-label="stage.barLabel"></nav>
+    <div class="timeline" id="timeline" data-i18n-aria-label="stage.timelineLabel"></div>
   </section>
 
-  <nav class="tabs glass liquid" role="tablist" aria-label="Pages">
-    <button class="tab-btn" role="tab" data-tab="picks" aria-selected="true">My picks</button>
-    <button class="tab-btn" role="tab" data-tab="bracket" aria-selected="false">Bracket</button>
-    <button class="tab-btn" role="tab" data-tab="odds" aria-selected="false">Odds</button>
-    <button class="tab-btn" role="tab" data-tab="model" aria-selected="false">Model lab</button>
+  <nav class="tabs glass liquid" role="tablist" data-i18n-aria-label="tabs.label">
+    <button class="tab-btn" role="tab" data-tab="picks" aria-selected="true" data-i18n="tabs.picks"></button>
+    <button class="tab-btn" role="tab" data-tab="bracket" aria-selected="false" data-i18n="tabs.bracket"></button>
+    <button class="tab-btn" role="tab" data-tab="odds" aria-selected="false" data-i18n="tabs.odds"></button>
+    <button class="tab-btn" role="tab" data-tab="model" aria-selected="false" data-i18n="tabs.model"></button>
   </nav>
 
 <main>
@@ -61,25 +71,25 @@
 
   <!-- ===================================================== MY PICKS -->
   <section class="tab" id="tab-picks" role="tabpanel">
-    <section class="panel" id="pickemPanel" aria-label="Pick’Em cards">
+    <section class="panel" id="pickemPanel" data-i18n-aria-label="picks.panelLabel">
       <div class="panel-head">
         <div class="titles">
-          <h2>Your cards</h2>
-          <p class="lede" id="pickemHelp">Build your picks before the stage locks. <span class="tip" tabindex="0"><span class="tipicon">?</span><span class="tipbox" role="tooltip">Drag teams from the pool into the 3–0, advance and 0–3 slots, or click a team and then a slot. Drag a placed team back to the pool (or press ×) to remove it, or onto another team to swap.</span></span></p>
+          <h2 data-i18n="picks.title"></h2>
+          <p class="lede" id="pickemHelp"><span data-i18n="picks.help"></span> <span class="tip" tabindex="0"><span class="tipicon">?</span><span class="tipbox" role="tooltip" data-i18n="picks.helpTip"></span></span></p>
           <p class="lede lock-note" id="lockNote" hidden></p>
         </div>
-        <label class="field">Target<input id="target" type="number" min="1" max="10" value="5"></label>
-        <button class="btn" id="addCard">+ Add card</button>
-        <button class="btn" id="importCards" title="Add a friend’s cards from a share code or file">Import</button>
-        <button class="btn" id="exportCards" title="Share your cards as a code or file">Export</button>
-        <button class="btn" id="editPicks" hidden>Edit picks</button>
+        <label class="field"><span data-i18n="picks.target"></span><input id="target" type="number" min="1" max="10" value="5"></label>
+        <button class="btn" id="addCard" data-i18n="picks.addCard"></button>
+        <button class="btn" id="importCards" data-i18n="picks.import" data-i18n-title="picks.importTitle"></button>
+        <button class="btn" id="exportCards" data-i18n="picks.export" data-i18n-title="picks.exportTitle"></button>
+        <button class="btn" id="editPicks" hidden></button>
       </div>
       <div class="pickem-grid">
-      <aside class="pool" id="pool" aria-label="Team pool">
+      <aside class="pool" id="pool" data-i18n-aria-label="picks.poolLabel">
         <div class="pool-head">
-          <h3>Teams</h3>
-          <div class="seg" id="poolMetric" role="group" aria-label="Probability to show">
-            <button data-metric="0">3–0</button><button data-metric="1">Advance</button><button data-metric="2">0–3</button>
+          <h3 data-i18n="picks.teams"></h3>
+          <div class="seg" id="poolMetric" role="group" data-i18n-aria-label="picks.poolMetric">
+            <button data-metric="0">3–0</button><button data-metric="1" data-i18n="picks.advance"></button><button data-metric="2">0–3</button>
           </div>
         </div>
         <p class="note" id="poolHint"></p>
@@ -89,37 +99,37 @@
       <div class="cards" id="cards"></div>
       </div>
       <details class="depends" id="sweep">
-        <summary><span class="depends-q">Does my card depend on which ranking you trust?</span> <span class="depends-a" id="sweepVerdict"></span></summary>
+        <summary><span class="depends-q" data-i18n="sweep.question"></span> <span class="depends-a" id="sweepVerdict"></span></summary>
         <div class="collapse-body">
           <div class="sweep-head">
             <div class="sweep-title">
-              <p class="note">Every simulation runs the same brackets at 0, 25, 50, 75 and 100% VRS. Click a column to use that weight everywhere.</p>
-              <div class="pop" id="biasPop"><button class="tipicon" aria-expanded="false" aria-controls="biasBox" title="How HLTV and VRS differ">?</button>
-              <div class="popbox biases" id="biasBox" role="dialog" aria-label="How HLTV and VRS differ" hidden><b class="poptitle">HLTV vs VRS: recency and other biases</b>
-            <h4>Recency</h4>
-            <p><b>HLTV</b> scores achievements over 12 months with steep monthly decay, then adds a form score from the last 2 months and a recent-LAN score from the last 3 months, updated weekly. It is the more reactive of the two: a fresh trophy or a slump shows up quickly.</p>
-            <p><b>VRS</b> only looks at the last 6 months. Results from the latest month count fully, then fade linearly to zero (a 3-month-old result still counts 60%), and the Elo step processes matches in date order. Shorter memory overall, but smoother inside it, so one event moves it less.</p>
-            <h4>HLTV also</h4>
+              <p class="note" data-i18n="sweep.note"></p>
+              <div class="pop" id="biasPop"><button class="tipicon" aria-expanded="false" aria-controls="biasBox" data-i18n-title="bias.title">?</button>
+              <div class="popbox biases" id="biasBox" role="dialog" data-i18n-aria-label="bias.title" hidden><b class="poptitle" data-i18n="bias.heading"></b>
+            <h4 data-i18n="bias.recency"></h4>
+            <p data-i18n-html="bias.recencyHltv"></p>
+            <p data-i18n-html="bias.recencyVrs"></p>
+            <h4 data-i18n="bias.hltvAlso"></h4>
             <ul>
-              <li><b>Rewards placements and prestige.</b> Points come from how deep you go at events, weighted by tier, not from every match. Teams that win plenty of maps but keep losing in playoffs look weaker.</li>
-              <li><b>Is LAN-first.</b> Online results carry a diminishing factor, so teams that mostly play online are underrated until they travel.</li>
-              <li><b>Penalises roster changes.</b> A 3-player core keeps the points, but losing a player costs a share of them, even when the replacement is an upgrade.</li>
-              <li><b>Is not a strength scale.</b> The leader is capped at 1000 and the formula is not public. This simulator uses ln(points), calibrated against VRS.</li>
+              <li data-i18n-html="bias.hltv1"></li>
+              <li data-i18n-html="bias.hltv2"></li>
+              <li data-i18n-html="bias.hltv3"></li>
+              <li data-i18n-html="bias.hltv4"></li>
             </ul>
-            <h4>VRS also</h4>
+            <h4 data-i18n="bias.vrsAlso"></h4>
             <ul>
-              <li><b>Starts from prize money.</b> A team’s seed is built from its own winnings and the winnings of teams it beat (log-scaled, capped at $1M per event). Teams invited to rich events get a head start.</li>
-              <li><b>Counts every ranked match, online included.</b> Dominating a weaker regional scene can inflate a team until it meets other regions.</li>
-              <li><b>Rewards volume.</b> Beating many distinct opponents adds to the seed, so busier teams accumulate more.</li>
-              <li><b>May be overconfident.</b> Valve’s own check of its first model found win chances slightly too extreme at both ends. If you agree, move the Upsets slider in Simulation settings toward Chaos.</li>
+              <li data-i18n-html="bias.vrs1"></li>
+              <li data-i18n-html="bias.vrs2"></li>
+              <li data-i18n-html="bias.vrs3"></li>
+              <li data-i18n-html="bias.vrs4"></li>
             </ul>
-            <h4>Using both</h4>
-            <p>Both read the same matches, so they are correlated (see the HLTV scale note in Simulation settings): mixing them cancels some biases rather than adding an independent opinion. Lean HLTV for “who is performing at big LANs right now”, lean VRS when HLTV looks anchored by one old trophy or a team’s form is spread across many smaller events, and distrust both for a team that just changed its roster.</p>
-            <p class="note">Sources: <a href="https://github.com/ValveSoftware/counter-strike_regional_standings" target="_blank" rel="noopener">Valve’s VRS code</a> (6-month window, 1-month grace, linear decay, prize-money seeding), <a href="https://www.hltv.org/news/40918/team-ranking-january-2025" target="_blank" rel="noopener">HLTV’s ranking summary</a>.</p>
+            <h4 data-i18n="bias.both"></h4>
+            <p data-i18n-html="bias.bothText"></p>
+            <p class="note" data-i18n-html="bias.sources"></p>
           </div></div>
             </div>
-            <div class="seg" id="sweepMetric" role="group" aria-label="Metric">
-              <button data-metric="p">Chance of target+</button><button data-metric="e">Expected correct</button>
+            <div class="seg" id="sweepMetric" role="group" data-i18n-aria-label="sweep.metric">
+              <button data-metric="p"></button><button data-metric="e"></button>
             </div>
           </div>
           <div class="sweep-body" id="sweepBody"></div>
@@ -133,47 +143,47 @@
     <div class="panel">
       <div class="panel-head">
         <div class="titles">
-          <h2 id="scenarioTitle">Swiss bracket</h2>
-          <p class="lede" id="scenarioLede">One bracket at the viewing point: real results stay, the rest is played out.</p>
+          <h2 id="scenarioTitle"></h2>
+          <p class="lede" id="scenarioLede"></p>
         </div>
-        <div class="whatif" id="whatifScores" aria-label="Cards on this bracket"></div>
+        <div class="whatif" id="whatifScores" data-i18n-aria-label="bracket.whatifLabel"></div>
       </div>
       <div class="toolbar" style="margin-bottom:14px">
-        <div class="seg" role="group" aria-label="How results are decided">
-          <button id="modeChalk" aria-pressed="true" title="Whoever the model favors wins every match: the single most likely bracket, match by match">Favorites win</button>
-          <button id="modeRandom" aria-pressed="false" title="Each match is decided by a weighted coin flip using the win chances shown">Sampled draw</button>
+        <div class="seg" role="group" data-i18n-aria-label="bracket.modeLabel">
+          <button id="modeChalk" aria-pressed="true" data-i18n="bracket.chalk" data-i18n-title="bracket.chalkTitle"></button>
+          <button id="modeRandom" aria-pressed="false" data-i18n="bracket.random" data-i18n-title="bracket.randomTitle"></button>
         </div>
-        <button class="btn primary" id="reroll">Roll a sampled draw</button>
-        <button class="btn" id="clearPins">Clear pinned results</button>
-        <label class="field inline-field" title="Same weight as the head-to-head views on the Simulations &amp; Model page">Model
-          <input type="range" id="scenarioWeight" min="0" max="100" step="5" aria-label="Weight on VRS for this bracket">
+        <button class="btn primary" id="reroll"></button>
+        <button class="btn" id="clearPins" data-i18n="bracket.clearPins"></button>
+        <label class="field inline-field" data-i18n-title="bracket.weightTitle"><span data-i18n="header.model"></span>
+          <input type="range" id="scenarioWeight" min="0" max="100" step="5" data-i18n-aria-label="bracket.weightLabel">
           <span class="num readout-sm" id="scenarioWeightReadout"></span>
         </label>
         <span class="status" id="scenarioSeed"></span>
       </div>
       <div class="toolbar results-bar">
-        <div class="seg" id="entryMode" role="group" aria-label="What a click on a team does">
-          <button data-entry="pin" aria-pressed="true" title="Clicks pin hypothetical wins for this bracket only">What-if pins</button>
-          <button data-entry="real" aria-pressed="false" title="Clicks record real match results; every simulation then treats them as settled">Record real results</button>
+        <div class="seg" id="entryMode" role="group" data-i18n-aria-label="bracket.entryLabel">
+          <button data-entry="pin" aria-pressed="true" data-i18n="bracket.entryPin" data-i18n-title="bracket.entryPinTitle"></button>
+          <button data-entry="real" aria-pressed="false" data-i18n="bracket.entryReal" data-i18n-title="bracket.entryRealTitle"></button>
         </div>
         <span class="status" id="resultsNote" role="status"></span>
-        <button class="btn small" id="clearReal" hidden>Clear my results</button>
+        <button class="btn small" id="clearReal" data-i18n="bracket.clearReal" hidden></button>
       </div>
       <div class="data-warnings" id="dataWarnings" role="alert" hidden></div>
       <div class="legend">
-        <span><i class="swatch win"></i>Winners move on</span>
-        <span><i class="swatch loss"></i>Losers move on</span>
-        <span>Arrow width = number of teams</span>
-        <span><span class="realmark">✓</span> real result (used by every simulation)</span>
-        <span>◇ what-if pin (this bracket only)</span>
-        <span>↯ upset (winner had &lt; 50%)</span>
-        <span>A / B badges: your cards’ picks (green = correct)</span>
-        <span>Hover or Tab onto a team to trace its path.</span>
+        <span><i class="swatch win"></i><span data-i18n="legend.winners"></span></span>
+        <span><i class="swatch loss"></i><span data-i18n="legend.losers"></span></span>
+        <span data-i18n="legend.width"></span>
+        <span><span class="realmark">✓</span> <span data-i18n="legend.real"></span></span>
+        <span>◇ <span data-i18n="legend.pin"></span></span>
+        <span>↯ <span data-i18n="legend.upset"></span></span>
+        <span data-i18n="legend.badges"></span>
+        <span data-i18n="legend.trace"></span>
       </div>
-      <div class="bracket-scroll" tabindex="0" aria-label="Swiss bracket, scrolls horizontally">
+      <div class="bracket-scroll" tabindex="0" data-i18n-aria-label="bracket.scrollLabel">
         <div class="board" id="board"><canvas class="flow" id="flow" aria-hidden="true"></canvas><div class="rounds" id="bracket"></div></div>
       </div>
-      <div class="pbracket" id="pbracket" aria-label="Playoff bracket"></div>
+      <div class="pbracket" id="pbracket" data-i18n-aria-label="bracket.playoffLabel"></div>
     </div>
   </section>
 
@@ -183,8 +193,8 @@
         <div class="insights" id="insights"></div>
         <div class="panel sens">
           <div class="sens-head">
-            <h3 id="sensTitle">Whose fate depends on the ranking you trust?</h3>
-            <span class="sens-legend"><i class="dot h"></i>HLTV only <i class="dot v"></i>VRS only · <span id="sensMetric">chance to qualify, biggest gaps first</span></span>
+            <h3 id="sensTitle"></h3>
+            <span class="sens-legend"><i class="dot h"></i><span data-i18n="common.hltvOnly"></span> <i class="dot v"></i><span data-i18n="common.vrsOnly"></span> · <span id="sensMetric"></span></span>
           </div>
           <div class="sens-grid" id="sensitivity"></div>
         </div>
@@ -192,17 +202,17 @@
     <div class="panel">
       <div class="panel-head">
         <div class="titles">
-          <h2 id="finishTitle">Finish probabilities</h2>
-          <p class="lede">Odds from <b id="finishView"></b> at the viewing point. <span class="tip" tabindex="0"><span class="tipicon">?</span><span class="tipbox" role="tooltip">Click a column to sort. Shading is relative within each column. The dashed line marks the projected top 8 when sorted by Qualify. Change the ranking blend with the Ranking chip in the header.</span></span></p>
+          <h2 id="finishTitle"></h2>
+          <p class="lede"><span id="finishLede"></span> <span class="tip" tabindex="0"><span class="tipicon">?</span><span class="tipbox" role="tooltip" data-i18n="odds.tableTip"></span></span></p>
         </div>
       </div>
       <div class="table-wrap"><table class="data" id="finishTable"></table></div>
     </div>
     <div class="panel" id="backtestPanel" hidden>
       <div class="panel-head"><div class="titles">
-        <div class="eyebrow">Model check</div>
-        <h2 id="backtestTitle">Model check</h2>
-        <p class="lede">How well each VRS / HLTV weight predicted the real matches, using only the ratings available before the stage started.</p>
+        <div class="eyebrow" data-i18n="backtest.eyebrow"></div>
+        <h2 id="backtestTitle"></h2>
+        <p class="lede" data-i18n="backtest.lede"></p>
       </div></div>
       <div id="backtestBody"></div>
     </div>
@@ -214,42 +224,42 @@
       <div class="model-col">
       <div class="panel controls">
         <div>
-          <div class="eyebrow">Simulations</div>
-          <h2>Simulation settings</h2>
-          <p class="note">These settings feed every page and re-run automatically. <span class="tip" tabindex="0"><span class="tipicon">?</span><span class="tipbox" role="tooltip">Each run plays the full stage thousands of times at 0, 25, 50, 75 and 100% VRS weight on the same random numbers, so differences come from the model alone.</span></span></p>
+          <div class="eyebrow" data-i18n="model.eyebrow"></div>
+          <h2 data-i18n="model.title"></h2>
+          <p class="note"><span data-i18n="model.note"></span> <span class="tip" tabindex="0"><span class="tipicon">?</span><span class="tipbox" role="tooltip" data-i18n="model.noteTip"></span></span></p>
         </div>
         <div class="toolbar">
-          <div class="field">Brackets per weight
-            <div class="seg" role="group" aria-label="Brackets per weight" id="countPresets">
+          <div class="field"><span data-i18n="model.perWeight"></span>
+            <div class="seg" role="group" data-i18n-aria-label="model.perWeight" id="countPresets">
               <button data-count="10000">10k</button><button data-count="50000">50k</button><button data-count="100000">100k</button><button data-count="200000">200k</button>
             </div>
           </div>
-          <label class="field">Custom<input id="count" type="number" min="100" max="200000" step="100"></label>
+          <label class="field"><span data-i18n="model.custom"></span><input id="count" type="number" min="100" max="200000" step="100"></label>
         </div>
         <div class="toolbar">
-          <label class="field">Seed<input id="seed" type="number" min="0" max="4294967295"></label>
-          <button class="btn primary" id="run" style="align-self:flex-end">Run again (new seed)</button>
+          <label class="field"><span data-i18n="model.seed"></span><input id="seed" type="number" min="0" max="4294967295"></label>
+          <button class="btn primary" id="run" style="align-self:flex-end" data-i18n="model.run"></button>
         </div>
         <div class="runline"><div class="progress" aria-hidden="true"><i id="progress"></i></div><span class="status" id="status" role="status"></span></div>
-        <label class="field">Odds from (ranking trust)<select id="oddsViewLab" aria-label="Odds from"></select></label>
+        <label class="field"><span data-i18n="model.oddsFrom"></span><select id="oddsViewLab" data-i18n-aria-label="common.oddsFrom"></select></label>
         <hr class="sep">
-        <div class="field upsets">How often do upsets happen?
-          <div class="labels"><span>Chalk</span><span class="readout-md num" id="upsetsReadout"></span><span>Chaos</span></div>
-          <input type="range" id="upsets" min="250" max="900" step="10" list="upsetTicks" aria-label="How often upsets happen" aria-describedby="upsetsExample">
+        <div class="field upsets"><span data-i18n="model.upsets"></span>
+          <div class="labels"><span data-i18n="model.chalk"></span><span class="readout-md num" id="upsetsReadout"></span><span data-i18n="model.chaos"></span></div>
+          <input type="range" id="upsets" min="250" max="900" step="10" list="upsetTicks" data-i18n-aria-label="model.upsets" aria-describedby="upsetsExample">
           <datalist id="upsetTicks"><option value="400"></option></datalist>
           <span class="note" id="upsetsExample"></span>
         </div>
         <details class="advanced">
-          <summary>Advanced: raw rating scales</summary>
-          <p class="note">The Upsets slider sets the VRS scale; in Auto mode the HLTV scale follows it so both rankings stay equally confident. Use Manual only if you think HLTV should be more or less decisive than VRS.</p>
+          <summary data-i18n="model.advanced"></summary>
+          <p class="note" data-i18n="model.advancedNote"></p>
           <div class="scales">
-          <div class="field">VRS scale (pts per 10:1 odds)
+          <div class="field"><span data-i18n="model.vrsScale"></span>
             <input id="vrsScale" type="number" min="100" max="1500" step="10">
-            <span class="note">400 = Valve’s calibration (400-pt gap ≈ 90%). Glicko factor <code id="gValue"></code>.</span>
+            <span class="note"><span data-i18n="model.vrsScaleNote"></span> <code id="gValue"></code>.</span>
           </div>
-          <div class="field">HLTV scale (log-odds per ln point)
+          <div class="field"><span data-i18n="model.hltvScale"></span>
             <div class="scale-row">
-              <div class="seg" role="group" aria-label="HLTV scale mode" id="hltvMode"><button data-mode="auto">Auto</button><button data-mode="manual">Manual</button></div>
+              <div class="seg" role="group" data-i18n-aria-label="model.hltvMode" id="hltvMode"><button data-mode="auto" data-i18n="model.auto"></button><button data-mode="manual" data-i18n="model.manual"></button></div>
               <input id="hltvManual" type="number" min="0.1" max="2" step="0.01">
             </div>
             <span class="note" id="hltvNote"></span>
@@ -257,14 +267,14 @@
         </div>
         </details>
         <div class="toolbar">
-          <button class="btn small" data-scroll="adjustPanel">Team adjustments ↓</button>
-          <button class="btn small" id="resetModel">Reset settings and adjustments</button>
+          <button class="btn small" data-scroll="adjustPanel" data-i18n="model.toAdjust"></button>
+          <button class="btn small" id="resetModel" data-i18n="model.reset"></button>
         </div>
       </div>
       <div class="panel" id="ratingsPanel">
         <div class="panel-head"><div class="titles">
-          <h2>Team ratings</h2>
-          <p class="lede">Each ranking’s signal in Elo-equivalent points relative to the field average, from this stage’s rating snapshot.</p>
+          <h2 data-i18n="model.ratings"></h2>
+          <p class="lede" data-i18n="model.ratingsLede"></p>
         </div></div>
         <div class="table-wrap"><table class="data" id="ratingsTable"></table></div>
       </div>
@@ -272,8 +282,8 @@
       <div class="model-col">
       <div class="panel" id="adjustPanel">
         <div class="panel-head"><div class="titles">
-          <h2>Team adjustments</h2>
-          <p class="lede">Elo points added on top of both rankings (roster news, form). <b>Event-wide</b> applies in every stage; <b>this stage</b> overrides it here only. Changes re-run the simulations.</p>
+          <h2 data-i18n="model.adjust"></h2>
+          <p class="lede" data-i18n-html="model.adjustLede"></p>
         </div></div>
         <div class="table-wrap"><table class="data" id="adjustTable"></table></div>
       </div>
@@ -283,43 +293,43 @@
     <div class="panel h2h">
       <div class="h2h-head">
         <div class="titles">
-          <div class="eyebrow">Head-to-head</div>
-          <h2>One model, team vs team</h2>
-          <p class="lede">The matchup check, the matrix and the Bracket page use this VRS / HLTV blend.</p>
+          <div class="eyebrow" data-i18n="h2h.eyebrow"></div>
+          <h2 data-i18n="h2h.title"></h2>
+          <p class="lede" data-i18n="h2h.lede"></p>
         </div>
         <div class="h2h-slider">
           <div class="slider-row sl-main">
             <div class="labels"><span>HLTV</span><span class="readout num" id="weightReadout"></span><span>VRS</span></div>
-            <input type="range" id="weight" min="0" max="100" step="5" aria-label="Weight on VRS">
+            <input type="range" id="weight" min="0" max="100" step="5" data-i18n-aria-label="h2h.weightLabel">
             <div class="bias-hint">
-              <span><b>HLTV</b> reacts fastest to the last 2–3 months and big LAN placements</span>
-              <span><b>VRS</b> weighs every match over 6 months, anchored by prize money</span>
+              <span data-i18n-html="h2h.hintHltv"></span>
+              <span data-i18n-html="h2h.hintVrs"></span>
             </div>
           </div>
           <div class="sl-side">
-            <div class="seg" role="group" aria-label="Weight presets" id="weightPresets">
-              <button data-w="0">HLTV only</button><button data-w="25">25%</button><button data-w="50">50 / 50</button><button data-w="75">75%</button><button data-w="100">VRS only</button>
+            <div class="seg" role="group" data-i18n-aria-label="h2h.presets" id="weightPresets">
+              <button data-w="0" data-i18n="common.hltvOnly"></button><button data-w="25">25%</button><button data-w="50">50 / 50</button><button data-w="75">75%</button><button data-w="100" data-i18n="common.vrsOnly"></button>
             </div>
-            <button class="linkbtn" data-open-bias>How the two rankings differ ›</button>
+            <button class="linkbtn" data-open-bias data-i18n="h2h.openBias"></button>
           </div>
         </div>
       </div>
 
-      <h3 class="subhead">Matchup check</h3>
-      <p class="note">Click one team in each grid.</p>
+      <h3 class="subhead" data-i18n="h2h.matchup"></h3>
+      <p class="note" data-i18n="h2h.matchupNote"></p>
       <div class="matchup-body">
-        <div class="mpick"><div class="mlabel a">Team A</div><div class="logogrid" id="gridA" role="group" aria-label="Pick team A"></div></div>
+        <div class="mpick"><div class="mlabel a" data-i18n="h2h.teamA"></div><div class="logogrid" id="gridA" role="group" data-i18n-aria-label="h2h.pickA"></div></div>
         <div class="mresult">
           <div class="mhead" id="matchupHead"></div>
           <div class="prob-rows" id="matchupRows"></div>
         </div>
-        <div class="mpick"><div class="mlabel b">Team B</div><div class="logogrid" id="gridB" role="group" aria-label="Pick team B"></div></div>
+        <div class="mpick"><div class="mlabel b" data-i18n="h2h.teamB"></div><div class="logogrid" id="gridB" role="group" data-i18n-aria-label="h2h.pickB"></div></div>
       </div>
 
       <div class="subhead-row">
-        <div><h3 class="subhead">Head-to-head matrix</h3><p class="note">Chance that the row team beats the column team.</p></div>
-        <div class="seg" role="group" aria-label="Match format" id="matrixFormat">
-          <button data-fmt="bo1" aria-pressed="true">Bo1</button><button data-fmt="bo3" aria-pressed="false">Bo3</button>
+        <div><h3 class="subhead" data-i18n="h2h.matrix"></h3><p class="note" data-i18n="h2h.matrixNote"></p></div>
+        <div class="seg" role="group" data-i18n-aria-label="h2h.format" id="matrixFormat">
+          <button data-fmt="bo1" aria-pressed="true" data-i18n="common.bo1"></button><button data-fmt="bo3" aria-pressed="false" data-i18n="common.bo3"></button>
         </div>
       </div>
       <div class="table-wrap"><table class="data matrix" id="matrix"></table></div>
@@ -329,13 +339,13 @@
 </div>
 
 <!-- ===================================================== RESULTS DRAWER -->
-<aside class="drawer glass" id="resultsDrawer" aria-label="Enter results" aria-hidden="true">
-  <div class="drawer-head"><h2 id="drawerTitle">Results</h2><button class="btn small" id="drawerClose">Done</button></div>
+<aside class="drawer glass" id="resultsDrawer" data-i18n-aria-label="drawer.label" aria-hidden="true">
+  <div class="drawer-head"><h2 id="drawerTitle"></h2><button class="btn small" id="drawerClose" data-i18n="common.done"></button></div>
   <p class="note" id="drawerNote"></p>
   <div id="drawerBody"></div>
 </aside>
 <div class="scrim" id="scrim" hidden></div>
-<dialog class="cards-dialog glass" id="cardsDialog" aria-label="Export or import cards"><div id="cardsDialogBody"></div></dialog>
+<dialog class="cards-dialog glass" id="cardsDialog" data-i18n-aria-label="share.dialogLabel"><div id="cardsDialogBody"></div></dialog>
 
 <script src="js/engine.js"></script>
 <script src="js/model.js"></script>
@@ -344,6 +354,9 @@
 <script src="js/storage.js"></script>
 <script src="js/backtest.js"></script>
 <script src="js/playoffs.js"></script>
+<script src="js/i18n.js"></script>
+<script src="js/i18n/en.js"></script>
+<script src="js/i18n/pt-BR.js"></script>
 <!-- Event modules: add new ones here (see README.md) -->
 <script src="events/singapore-2026.js"></script>
 <script src="js/app/core.js"></script>

@@ -67,6 +67,9 @@
     return out;
   }
 
+  /** A card is busted once even every open pick coming right cannot reach the target (from cardProgress). */
+  const isCardBusted = (progress, target) => progress.correct + progress.open < target;
+
   /** Correct picks in every simulated bracket (one byte per bracket). */
   function bracketHits(codes, n, total, picks) {
     const out = new Uint8Array(total);
@@ -228,7 +231,7 @@
 
   return {
     SLOT_SIZES, SLOT_LABELS, SLOT_HIT, TOTAL_PICKS,
-    flattenCard, isCardValid, pickStatus, cardProgress, hitsFor, hitDistribution, bracketHits, pairedLead, cardStats,
+    flattenCard, isCardValid, pickStatus, cardProgress, isCardBusted, hitsFor, hitDistribution, bracketHits, pairedLead, cardStats,
     slotProbabilities, bestExpectedCard, optimizeCard,
   };
 });
