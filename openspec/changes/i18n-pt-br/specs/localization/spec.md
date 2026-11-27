@@ -36,11 +36,26 @@ Every user-facing text SHALL be available in both languages: page text, buttons,
 - **THEN** stage buttons, the timeline and card notes use the Portuguese stage labels from the event data
 
 ### Requirement: Community vocabulary
-The Portuguese translation SHALL follow the vocabulary Brazilian CS players use: Pick’Em, Stage, playoffs, Major and finish records (3-0, 0-3) unchanged; series lengths as MD1 / MD3 / MD5; upsets as “zebra”. A glossary in the design fixes these terms.
+The Portuguese translation SHALL follow the vocabulary Brazilian CS players use: Pick’Em as “redondo” in running text (the USCG wordmark is a brand and stays as is); Stage, playoffs, Major and finish records (3-0, 0-3) unchanged; series lengths as MD1 / MD3 / MD5; upsets as “zebra”. A glossary in the design fixes these terms.
 
 #### Scenario: Series length
 - **WHEN** a Bo3 match is shown with Portuguese selected
 - **THEN** it reads “MD3”
+
+#### Scenario: Pick’Em in running text
+- **WHEN** the lock note is shown with Portuguese selected
+- **THEN** it refers to the user’s Pick’Em as “redondo”
+
+### Requirement: Busted cards
+A card SHALL show a “Busted” badge (Portuguese: “Redondo esfolado”) once real results make its stage’s Pick’Em requirement impossible to meet, regardless of the model. Cards that can still pass do not show it.
+
+#### Scenario: Swiss card busted
+- **WHEN** real results leave a Swiss card with 2 right picks and 2 still open
+- **THEN** the card shows “Busted”, or “Redondo esfolado” in Portuguese
+
+#### Scenario: Still alive
+- **WHEN** a Swiss card has 3 right picks and 2 still open
+- **THEN** no badge is shown
 
 ### Requirement: Locale formatting
 Percentages, decimals, large counts and dates SHALL follow the active language: English “53.3%”, “4.62”, “50,000”, “Nov 27”; Portuguese “53,3%”, “4,62”, “50.000”, “27 de nov.”.

@@ -8,7 +8,8 @@ The simulator is being shared with the Us Cara Gaming group, most of whom play a
 
 - A **language selector** chip in the header’s top-right controls: English and Português (Brasil). The app opens in the browser’s language (pt-BR browsers get Portuguese), the choice is remembered, and switching re-renders immediately without losing state.
 - **All user-facing text** is translatable: static page text, tooltips and screen-reader labels, text built in scripts (headlines, notices, drawer, dialogs, model check, explanations), messages from the data and import logic, and stage labels from event files.
-- **Brazilian Portuguese translation** in the community’s vocabulary: Pick’Em, Stage, playoffs, Major, 3-0 / 0-3 stay as players say them; Bo3 / Bo5 become MD3 / MD5; upsets become “zebras”.
+- **Brazilian Portuguese translation** in the community’s vocabulary: Pick’Em becomes “redondo” (Gaules’ nickname); Stage, playoffs, Major, 3-0 / 0-3 stay as players say them; Bo3 / Bo5 become MD3 / MD5; upsets become “zebras”.
+- **Busted badge:** a card that real results have made impossible to pass shows “Busted” (“Redondo esfolado”).
 - **Locale formatting:** percentages, decimals, counts and dates follow the language (pt-BR: “53,3%”, “4,62”, “27 de nov.”).
 - **Guards:** a test that both languages define the same keys and placeholders, and a scan that fails on hard-coded English in UI code.
 - Out of scope: other languages (the structure allows adding them), translating team names, translating source/attribution titles of external pages.

@@ -38,14 +38,20 @@ Every string in `js/app/*.js` uses `t()`. Switching language calls `applyStatic(
 ### 7. Event data labels
 Stage labels may be a string or `{ en, "pt-BR" }`; `stageView` returns the label for the active language (string labels stay valid).
 
-### 8. Completeness checks
+### 8. Busted badge
+A pure check in `picks.js` / `playoffs.js` decides from real results alone whether a card can still meet its stage’s Pick’Em requirement (Swiss: right picks plus still-open picks below 5). A busted card shows a badge in place of its chance; the 0% chance stays in the tooltip. This is the one new behaviour in this change, added because its Portuguese label is the community joke.
+
+### 9. Completeness checks
 Node tests load both dictionaries and assert identical key sets and identical placeholder names per key. A scan test reads `index.html` (text nodes and the translatable attributes) and `js/app/*.js` template strings and fails on English words outside `t()` / `data-i18n`, with an allow-list for brand names and symbols.
 
 ## Glossary (pt-BR)
 
 | English | Português (Brasil) |
 |---|---|
-| Pick’Em, Major, Stage, playoffs | Pick’Em, Major, Stage, playoffs |
+| Pick’Em (in running text: “your Pick’Em”, “Pick’Em rules”) | Redondo (“seu redondo”, “regras do redondo”), Gaules’ nickname the community uses |
+| Busted (card can no longer pass) | Redondo esfolado |
+| Major, Stage, playoffs | Major, Stage, playoffs |
+| USCG Pick’Em Simulator wordmark | unchanged (brand) |
 | 3-0 / 3-1 or 3-2 / 0-3 | 3-0 / 3-1 ou 3-2 / 0-3 |
 | Bo1 / Bo3 / Bo5 | MD1 / MD3 / MD5 |
 | upset | zebra |
