@@ -1,0 +1,68 @@
+# Spec Delta
+
+## Purpose
+
+Lets the user move between events, the stages of an event and the two pages of a stage, with the current view reflected in the URL and each stage remembering its own cards and settings.
+
+## ADDED Requirements
+
+### Requirement: Stage switcher
+The page SHALL show a stage switcher below the header listing every stage of the current event in order, each with its label and a status badge (Upcoming, Live or Finished). Exactly one stage is selected.
+
+#### Scenario: Switching stage
+- **WHEN** the user selects Stage 1 in the switcher
+- **THEN** the Pick’Em panel, the bracket and the simulations all show Stage 1’s teams and data
+
+#### Scenario: Status badges
+- **WHEN** Stage 1 is finished, Stage 2 has some results and Stage 3 has none
+- **THEN** the badges read Finished, Live and Upcoming respectively
+
+### Requirement: Default stage
+When no stage is specified, the simulator SHALL open the first `live` stage, else the first `upcoming` stage with known teams, else the last stage.
+
+#### Scenario: Opening during Stage 2
+- **WHEN** the user opens the simulator without a stage in the URL while Stage 2 is live
+- **THEN** Stage 2 is selected
+
+### Requirement: Event selection
+When more than one event is available, the header SHALL show an event dropdown; changing it SHALL load that event at its default stage. With a single event the dropdown is hidden.
+
+#### Scenario: One event
+- **WHEN** only Singapore 2026 is included
+- **THEN** no event dropdown is shown
+
+### Requirement: Pages within a stage
+Each stage SHALL offer the Scenario page and the Simulations & Model page, with the Pick’Em panel visible above both. The selected page SHALL persist when switching stages.
+
+#### Scenario: Page kept across stages
+- **WHEN** the user is on Simulations & Model for Stage 2 and switches to Stage 1
+- **THEN** Simulations & Model for Stage 1 is shown
+
+### Requirement: URL reflects the view
+The URL SHALL encode event, stage and page (e.g. `#singapore-2026/stage-1/scenario`). Opening such a URL SHALL show that view; an unknown event or stage SHALL fall back to the defaults.
+
+#### Scenario: Shared link
+- **WHEN** the user opens `#singapore-2026/playoffs/lab`
+- **THEN** the Singapore playoffs are shown on the Simulations & Model page
+
+#### Scenario: Unknown stage in URL
+- **WHEN** the URL names a stage that does not exist
+- **THEN** the default stage of that event is shown and the URL is corrected
+
+### Requirement: Per-stage persistence
+Pick’Em cards, target, manual Elo adjustments and odds view SHALL be saved per event and stage. Model settings (upsets level, HLTV scale mode), bracket count and display preferences SHALL be shared across stages.
+
+#### Scenario: Cards stay with their stage
+- **WHEN** the user edits a Stage 2 card, switches to Stage 1 and back
+- **THEN** the edited Stage 2 card is still there and Stage 1 shows its own cards
+
+#### Scenario: Upsets level shared
+- **WHEN** the user moves the Upsets slider on Stage 2 and switches to Stage 3
+- **THEN** Stage 3 uses the same upsets level
+
+### Requirement: Saved state migration
+State saved by the previous single-stage version SHALL be carried over to the matching stage of the new event format.
+
+#### Scenario: Existing Stage 2 cards
+- **WHEN** a user who saved Stage 2 cards before this change opens the new version
+- **THEN** those cards appear on Singapore Stage 2
