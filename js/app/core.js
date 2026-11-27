@@ -509,7 +509,7 @@
       select.addEventListener("change", () => { loadStage(select.value); writeRoute(); });
     }
     bindDetailsMotion();
-    bindTabs(); App.bindTimeline(); App.bindResults(); App.bindModelControls(); App.bindScenarioControls(); App.bindPlayoffScenario(); App.bindManyControls(); App.bindPickem(); App.bindPlayoffCards(); bindViewMode();
+    bindTabs(); App.bindTimeline(); App.bindResults(); App.bindShareCards(); App.bindModelControls(); App.bindScenarioControls(); App.bindPlayoffScenario(); App.bindManyControls(); App.bindPickem(); App.bindPlayoffCards(); bindViewMode();
     openRoute();
     if (events.length > 1) select.value = state.event.id;
   }

@@ -70,6 +70,8 @@
         </div>
         <label class="field">Target<input id="target" type="number" min="1" max="10" value="5"></label>
         <button class="btn" id="addCard">+ Add card</button>
+        <button class="btn" id="importCards" title="Add a friend’s cards from a share code or file">Import</button>
+        <button class="btn" id="exportCards" title="Share your cards as a code or file">Export</button>
         <button class="btn" id="editPicks" hidden>Edit picks</button>
       </div>
       <div class="pickem-grid">
@@ -333,6 +335,7 @@
   <div id="drawerBody"></div>
 </aside>
 <div class="scrim" id="scrim" hidden></div>
+<dialog class="cards-dialog glass" id="cardsDialog" aria-label="Export or import cards"><div id="cardsDialogBody"></div></dialog>
 
 <script src="js/engine.js"></script>
 <script src="js/model.js"></script>
@@ -351,6 +354,7 @@
 <script src="js/app/timeline.js"></script>
 <script src="js/app/trend.js"></script>
 <script src="js/app/results.js"></script>
+<script src="js/app/share-cards.js"></script>
 <script src="js/app/lab.js"></script>
 <script src="js/app/backtest.js"></script>
 </body>

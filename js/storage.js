@@ -126,5 +126,92 @@
     return store;
   }
 
-  return { STORE_VERSION, SETTING_FIELDS, createStore, mergeResults, resultsToKeys, resultsFromKeys, cardsToKeys, cardsFromKeys };
+  // ------------------------------------------------------------ card export / import
+  //
+  // A cards file holds only Pick’Em cards (by team key) for the stages of one event:
+  //   { kind: "uscg-pickem-cards", version: 1, event, eventName, exported, stages: { stageId: [{ name, slots } | { name, picks }] } }
+  // A share code is the same JSON, UTF-8 and base64url encoded, prefixed with "USCG1:" so it pastes cleanly in chat.
+
+  const CARDS_KIND = "uscg-pickem-cards";
+  const SHARE_PREFIX = "USCG1:";
+  const MAX_NAME = 24;
+
+  const toBase64Url = (text) => {
+    const bytes = new TextEncoder().encode(text);
+    let bin = ""; bytes.forEach((b) => { bin += String.fromCharCode(b); });
+    return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  };
+  const fromBase64Url = (code) => {
+    const bin = atob(code.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((code.length + 3) % 4));
+    return new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
+  };
+
+  /** Builds the export object from cards stored by team key, keeping only stages that have cards. */
+  function exportCards(event, cardsByStage, now = new Date()) {
+    const stages = {};
+    for (const st of event.stages) if (cardsByStage[st.id] && cardsByStage[st.id].length) stages[st.id] = cardsByStage[st.id];
+    return { kind: CARDS_KIND, version: 1, event: event.id, eventName: event.name, exported: now.toISOString(), stages };
+  }
+  const toShareCode = (obj) => SHARE_PREFIX + toBase64Url(JSON.stringify(obj));
+
+  /**
+   * Reads a cards file or share code for an event. Teams not in a stage become empty picks (with a warning);
+   * unknown stages and malformed cards are skipped. Returns { ok, stages, count, warnings } or { ok: false, error }.
+   */
+  function parseCardsImport(text, event) {
+    let obj;
+    try {
+      const t = String(text || "").trim();
+      if (!t) return { ok: false, error: "Paste a share code or choose a file first." };
+      obj = JSON.parse(t.startsWith(SHARE_PREFIX) ? fromBase64Url(t.slice(SHARE_PREFIX.length)) : t);
+    } catch { return { ok: false, error: "That doesn’t look like a cards file or share code." }; }
+    if (!obj || obj.kind !== CARDS_KIND) return { ok: false, error: "That isn’t a USCG Pick’Em cards export." };
+    if (obj.event !== event.id) return { ok: false, error: `These cards are for ${obj.eventName || obj.event}, not ${event.name}.` };
+    const warnings = [], stages = {};
+    let count = 0;
+    for (const [stageId, cards] of Object.entries(obj.stages || {})) {
+      const stage = event.stages.find((s) => s.id === stageId);
+      if (!stage || !Array.isArray(cards)) { warnings.push(`Skipped unknown stage “${stageId}”.`); continue; }
+      const allowed = new Set(stage.seeds || Object.keys(event.teams));
+      const clean = (k) => {
+        if (k == null) return null;
+        if (allowed.has(k)) return k;
+        warnings.push(`${stage.label}: “${k}” isn’t in this stage, left empty.`);
+        return null;
+      };
+      const out = [];
+      for (const c of cards) {
+        const name = String((c && c.name) || "Card").trim().slice(0, MAX_NAME) || "Card";
+        if (stage.type === "playoffs" && Array.isArray(c.picks) && c.picks.length === 7) out.push({ name, picks: c.picks.map(clean) });
+        else if (stage.type === "swiss" && Array.isArray(c.slots) && c.slots.map((x) => (Array.isArray(x) ? x.length : -1)).join() === "2,6,2") {
+          const seen = new Set();
+          out.push({ name, slots: c.slots.map((slot) => slot.map((k) => { const v = clean(k); if (v && seen.has(v)) return null; if (v) seen.add(v); return v; })) });
+        } else warnings.push(`${stage.label}: skipped a malformed card.`);
+      }
+      if (out.length) { stages[stageId] = out; count += out.length; }
+    }
+    if (!count) return { ok: false, error: "No cards found for this event." };
+    return { ok: true, stages, count, warnings };
+  }
+
+  /**
+   * Adds imported cards to existing ones ("add") or replaces them ("replace"), keeping at most `max` cards.
+   * Duplicate names get a number. Returns { cards, added, skipped }.
+   */
+  function mergeCards(existing, incoming, mode = "add", max = 8) {
+    const cards = mode === "replace" ? [] : existing.map((c) => ({ ...c }));
+    const names = new Set(cards.map((c) => c.name));
+    let added = 0, skipped = 0;
+    for (const c of incoming) {
+      if (cards.length >= max) { skipped++; continue; }
+      let name = c.name, n = 2;
+      while (names.has(name)) name = `${c.name.slice(0, MAX_NAME - 4)} (${n++})`;
+      names.add(name);
+      cards.push({ ...c, name });
+      added++;
+    }
+    return { cards, added, skipped };
+  }
+
+  return { STORE_VERSION, SETTING_FIELDS, createStore, CARDS_KIND, exportCards, toShareCode, parseCardsImport, mergeCards, mergeResults, resultsToKeys, resultsFromKeys, cardsToKeys, cardsFromKeys };
 });

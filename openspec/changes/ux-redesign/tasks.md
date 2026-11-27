@@ -43,6 +43,7 @@
 - [x] 7.0d Model lab rearranged into two balanced columns (settings + ratings | adjustments + explainer) with head-to-head full width; verified column heights within ~200 px
 - [x] 7.0e USCG synthwave wordmark centred in the header (embedded Audiowide, OFL), page title and favicon; verified the font loads offline in the bundle
 - [x] 7.0f Renamable cards (title input, saved per stage, short tags on chips and badges) and up to 8 cards per stage for tracking friends; verified renaming mid-simulation, the limit, and names/picks after closing and reopening the page
+- [x] 7.0g Export / import of cards only (share code `USCG1:…` or `.json` file, Add or Replace, validation and duplicate names); verified with unit tests and a two-browser test on the offline bundle (copy, download, import by code and by file, reload)
 
 ## 8. Integration
 

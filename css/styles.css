@@ -792,3 +792,20 @@ input.card-name:hover { border-color: var(--line-2); background: rgba(255,255,25
 input.card-name:focus { outline: none; border-color: var(--accent); background: rgba(8, 11, 18, .6); }
 .pcard h3 { display: flex; align-items: center; gap: 2px; }
 .chip-card, .pickbadge { min-width: 16px; padding: 0 3px; width: auto; }
+
+/* ---------------------------------------------------------------- export / import dialog */
+.cards-dialog { width: min(560px, calc(100vw - 32px)); padding: 22px; border-radius: 20px; color: var(--text); background: rgba(14, 19, 29, .9); border: 1px solid var(--line-2);
+  animation: pop-in var(--t-mid) var(--ease-out-log); }
+.cards-dialog.closing { animation: pop-in var(--t-fast) var(--ease-in-log) reverse; }
+.cards-dialog::backdrop { background: rgba(3, 5, 9, .5); backdrop-filter: blur(4px); animation: fade-in var(--t-mid) var(--ease-out-log); }
+.cards-dialog h2 { font-size: 1.1rem; margin-bottom: 6px; }
+#cardsDialogBody { display: grid; gap: 12px; }
+.cards-dialog textarea { width: 100%; resize: vertical; font: .78rem/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text); background: rgba(8, 11, 18, .7); border: 1px solid var(--line-2); border-radius: 10px; padding: 10px; }
+.cards-dialog textarea:focus { outline: none; border-color: var(--accent); }
+.dlg-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.dlg-actions.left { justify-content: flex-start; }
+.dlg-list { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: .86rem; }
+.dlg-preview p { margin: 0; font-size: .86rem; }
+.dlg-warn summary { cursor: pointer; color: var(--warn); font-size: .8rem; }
+.dlg-warn ul { margin: 6px 0 0; padding-left: 18px; font-size: .78rem; color: var(--muted); }
+#importMode { width: max-content; }

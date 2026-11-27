@@ -12,7 +12,7 @@ The simulator will be sent to friends who run it on their own machines, fill in 
 - **Updates keep saved picks**: a friend replaces the old file with the new one and their cards, results and settings are still there (relies on the versioned saved data from `multi-stage-majors`), verified in Chrome, Safari and Firefox.
 - **Saved-data guidance in the app**: a first-run note explaining that picks are saved in this browser on this computer, and a warning when the browser cannot save (e.g. private windows).
 - **Results ship with each build**: real results known when the build is made are included, so friends do not have to enter them by hand (uses shipped results from `multi-stage-majors`).
-- Out of scope: exporting or importing cards, hosting the simulator online, automatic update checks.
+- Out of scope: hosting the simulator online, automatic update checks. (Exporting and importing cards was added in `ux-redesign`.)
 
 ## Capabilities
 

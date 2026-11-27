@@ -54,6 +54,17 @@ Every card SHALL have an editable name (up to 24 characters) in its title, renam
 - **WHEN** a simulation finishes while the user is typing a card name
 - **THEN** the typing is not interrupted and the card updates when the name field loses focus
 
+### Requirement: Cards can be exported and imported
+The user SHALL be able to export the cards of every stage of the event, and nothing else (no results, settings or simulations), as a share code (text for chat) or a file, and import such a code or file to add the cards to their own or replace them. Imports SHALL reject other events, drop teams not in a stage, keep at most eight cards per stage and number duplicate names.
+
+#### Scenario: Sharing with a friend
+- **WHEN** a friend pastes the share code from “Export” into “Import” and chooses Add to my cards
+- **THEN** the cards appear next to their own, with the same picks, and stay after reloading
+
+#### Scenario: Wrong event
+- **WHEN** a code from another Major is pasted
+- **THEN** Import stays disabled and the dialog names the event the cards belong to
+
 ### Requirement: Maximize never uses results
 Maximize SHALL always choose cards from start-of-stage simulations, at any viewing point, and say so (“uses the odds at picks lock”).
 

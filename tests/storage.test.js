@@ -106,3 +106,54 @@ test("playoff cards round-trip through team keys", () => {
   assert.deepEqual(stored[0].picks, ["navi", "fut", "the-mongolz", "nemiga", "navi", "the-mongolz", null]);
   assert.deepEqual(storage.cardsFromKeys(stored, keys8), cards);
 });
+
+// ------------------------------------------------------------------ card export / import
+
+test("cards export round-trips through a share code and a file", () => {
+  const s2 = [{ name: "Higor", slots: [["the-mongolz", "fut"], ["navi", "nemiga", "g2", "parivision", "1win", "liquid"], ["lynn-vision", null]] }];
+  const obj = storage.exportCards(event, { "stage-2": s2, "stage-3": [] }, new Date("2026-11-27T22:00:00Z"));
+  assert.deepEqual(Object.keys(obj.stages), ["stage-2"]);
+  const code = storage.toShareCode(obj);
+  assert.match(code, /^USCG1:[A-Za-z0-9_-]+$/);
+  for (const text of [code, JSON.stringify(obj, null, 2)]) {
+    const r = storage.parseCardsImport(text, event);
+    assert.equal(r.ok, true);
+    assert.equal(r.count, 1);
+    assert.deepEqual(r.stages["stage-2"], s2);
+  }
+  // Non-ASCII names survive the share code.
+  const joao = storage.exportCards(event, { "stage-2": [{ ...s2[0], name: "João ✓" }] });
+  assert.equal(storage.parseCardsImport(storage.toShareCode(joao), event).stages["stage-2"][0].name, "João ✓");
+});
+
+test("cards import rejects foreign or broken input and cleans bad teams", () => {
+  assert.equal(storage.parseCardsImport("", event).ok, false);
+  assert.match(storage.parseCardsImport("hello", event).error, /doesn’t look like/);
+  assert.match(storage.parseCardsImport(JSON.stringify({ kind: "other" }), event).error, /isn’t a USCG/);
+  assert.match(storage.parseCardsImport(JSON.stringify({ kind: storage.CARDS_KIND, event: "cologne-2026", eventName: "IEM Cologne 2026", stages: {} }), event).error, /for IEM Cologne 2026, not PGL Major Singapore 2026/);
+  const messy = { kind: storage.CARDS_KIND, version: 1, event: "singapore-2026", stages: {
+    "stage-2": [{ name: "  A very long friend name that keeps going ", slots: [["navi", "vitality"], ["navi", "g2", "fut", "1win", "liquid", "nip"], [null, null]] }, { name: "bad", slots: [["navi"]] }],
+    "stage-9": [{ name: "x", slots: [] }],
+  } };
+  const r = storage.parseCardsImport(JSON.stringify(messy), event);
+  assert.equal(r.ok, true);
+  assert.equal(r.count, 1);
+  const c = r.stages["stage-2"][0];
+  assert.equal(c.name.length, 24);
+  assert.deepEqual(c.slots[0], ["navi", null], "Vitality is not in Stage 2");
+  assert.equal(c.slots[1][0], null, "a team can only be used once per card");
+  assert.ok(r.warnings.some((w) => /vitality/.test(w)) && r.warnings.some((w) => /malformed/.test(w)) && r.warnings.some((w) => /stage-9/.test(w)));
+});
+
+test("merging imported cards adds with unique names, replaces, and respects the limit", () => {
+  const mine = [{ name: "Higor", slots: [] }, { name: "Davi", slots: [] }];
+  const theirs = [{ name: "Davi", slots: [] }, { name: "João", slots: [] }];
+  const add = storage.mergeCards(mine, theirs, "add", 8);
+  assert.deepEqual(add.cards.map((c) => c.name), ["Higor", "Davi", "Davi (2)", "João"]);
+  assert.equal(add.added, 2);
+  const rep = storage.mergeCards(mine, theirs, "replace", 8);
+  assert.deepEqual(rep.cards.map((c) => c.name), ["Davi", "João"]);
+  const full = storage.mergeCards(Array.from({ length: 7 }, (_, i) => ({ name: "C" + i })), theirs, "add", 8);
+  assert.equal(full.cards.length, 8);
+  assert.equal(full.skipped, 1);
+});
