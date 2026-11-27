@@ -13,6 +13,7 @@ Swiss-stage simulator for CS2 Majors (16-team Swiss, Bo1 / Bo3 elimination match
 Open `index.html` directly (no build, no server needed), or `npm start` and visit http://localhost:8080.
 `npm run bundle` writes a single shareable file to `dist/pickem-simulator.html`.
 `npm test` runs the engine tests (Node 18+).
+`npm run logos` downloads any missing team logos from Liquipedia into `assets/logos/` (the bundle embeds them, so the single file works offline).
 
 ## Add a new Major / stage
 

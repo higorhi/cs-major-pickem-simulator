@@ -68,7 +68,10 @@ A team’s adjustment (roster news, form) usually holds for the whole event, so 
 ### 12. Cards stay editable
 Cards are not locked when a stage starts (exploration tool). “Already N right” and the model check’s card hindsight therefore describe the card as currently saved.
 
-### 13. Model check computes exact match scores
+### 13. Playoff Pick’Em is a connected bracket (verified)
+Pick’Em guides and tools for Cologne 2026 and Singapore 2026 (SkinSniper “your quarterfinal winners move on to your semifinals”, Waxpeer rules “the team you pick moves on in your bracket”, CS.MONEY “if the team you picked to win the tournament is eliminated in the quarterfinals, your semifinal and final predictions will automatically be counted as incorrect”) agree that the seven playoff picks form one bracket. The playoff card therefore keeps the bracket rule and the 128-bracket exhaustive auto-fill. Singapore’s new third-place decider is not known to be part of Pick’Em and stays out of scope.
+
+### 14. Model check computes exact match scores
 Per real match and weight, the model’s probability of the actual winner is computed directly (series probability for that match’s format) from pre-stage ratings and the current upsets level — no simulation needed. Outcome-level comparisons and card hindsight use the replay `r = 0` simulation run.
 
 ## Risks / Trade-offs
@@ -89,7 +92,6 @@ Per real match and weight, the model’s probability of the actual winner is com
 
 - Navigation hierarchy (user feedback after groups 1–6): the page tabs live in the header while the stage switcher sits below them, which suggests stages belong to pages. The layout should show event → stage → page; to be agreed in the UX pass (task 9.0).
 
-- Playoff Pick’Em bracket consistency: whether semifinal and final picks must come from earlier picks in the game. Verified by a dedicated task before the playoff card is built; if picks are independent, the pickem-cards spec delta is updated first and auto-fill still searches exhaustively (2⁴ × 4² × 8 = 2,048 combinations instead of 128 brackets).
 
 - Stage 3 series rule for Singapore (all Bo3 vs deciders only): confirm from PGL’s announcement before Stage 3 data entry.
 - Whether replay point should be shareable in the URL (can be added without changing the approach).

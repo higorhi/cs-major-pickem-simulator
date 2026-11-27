@@ -2,7 +2,7 @@
 
 ## 1. Offline logos
 
-- [ ] 1.1 Add a script that downloads every team logo into `assets/logos/<team-key>.<ext>` (manual fallback for blocked downloads) and point event data at the cached files; verify every team in Singapore has a cached logo or a deliberate monogram fallback
+- [x] 1.1 Add a script that downloads every team logo into `assets/logos/<team-key>.<ext>` (manual fallback for blocked downloads) and point event data at the cached files; verify every team in Singapore has a cached logo or a deliberate monogram fallback
 - [ ] 1.2 Make the bundler inline cached logos as data URIs in release mode; verify the release file shows all logos with the network disabled (Playwright with offline context)
 
 ## 2. Release build

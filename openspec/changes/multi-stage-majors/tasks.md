@@ -48,7 +48,7 @@
 
 ## 8. Playoffs
 
-- [ ] 8.1 Verify in the game (or Valve’s Pick’Em page) whether playoff semifinal and final picks must come from earlier picks; if not, update the pickem-cards spec delta before continuing; record the finding in design.md
+- [x] 8.1 Verify in the game (or Valve’s Pick’Em page) whether playoff semifinal and final picks must come from earlier picks; if not, update the pickem-cards spec delta before continuing; record the finding in design.md
 - [x] 8.2 Implement `js/playoffs.js` (fixed bracket 1v8/4v5 and 2v7/3v6, per-round best-of, fixed results and pins, reach codes, batch simulation); verify with tests that title odds sum to 1 per weight, a fixed quarterfinal is respected, and the Bo5 final matches the closed form
 - [ ] 8.3 Add the playoff card kind per the verified rules (7 picks, dependent-pick clearing if picks form a bracket, three Valve goals plus all-three, exhaustive Maximize for each goal, decided picks); verify with node tests for goal scoring on hand-built brackets and that exhaustive search beats or ties every enumerated card
 - [x] 8.4 Build the playoff Scenario bracket view (favorites / sampled draw, pins, real results) and the playoff Simulations page (round-odds table; Swiss-only widgets hidden); verify with the Playwright smoke check on the playoff stage
