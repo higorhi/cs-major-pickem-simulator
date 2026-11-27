@@ -111,11 +111,20 @@
         </label>
         <span class="status" id="scenarioSeed"></span>
       </div>
+      <div class="toolbar results-bar">
+        <div class="seg" id="entryMode" role="group" aria-label="What a click on a team does">
+          <button data-entry="pin" aria-pressed="true" title="Clicks pin hypothetical wins for this bracket only">What-if pins</button>
+          <button data-entry="real" aria-pressed="false" title="Clicks record real match results; every simulation then treats them as settled">Enter real results</button>
+        </div>
+        <span class="status" id="resultsNote" role="status"></span>
+        <button class="btn small" id="clearReal" hidden>Clear real results</button>
+      </div>
       <div class="legend">
         <span><i class="swatch win"></i>Winners move on</span>
         <span><i class="swatch loss"></i>Losers move on</span>
         <span>Arrow width = number of teams</span>
-        <span>◇ pinned result</span>
+        <span><span class="realmark">✓</span> real result (used by every simulation)</span>
+        <span>◇ what-if pin (this bracket only)</span>
         <span>↯ upset (winner had &lt; 50%)</span>
         <span>A / B badges: your cards’ picks (green = correct)</span>
         <span>Hover or Tab onto a team to trace its path.</span>

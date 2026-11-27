@@ -20,7 +20,8 @@
     settings: { ...S.DEFAULT_SETTINGS },
     adjusts: [],
     model: null,
-    single: { seed: DEFAULT_SEED, mode: "chalk", forced: new Map(), result: null, flow: [], ribbons: [], focused: null },
+    single: { seed: DEFAULT_SEED, mode: "chalk", entry: "pin", forced: new Map(), result: null, flow: [], ribbons: [], focused: null, openRound: 1, notice: "" },
+    results: new Map(),   // real results: matchKey -> winner index
     many: { count: 50000, seed: DEFAULT_SEED, token: 0, running: false, data: null, pendingKey: null, view: "avg", sort: { key: "qual", dir: -1 }, timer: 0 },
     sweepMetric: "p",
     maxGoal: "p",
@@ -62,7 +63,7 @@
     try {
       localStorage.setItem(storageKey(), JSON.stringify({
         settings: state.settings, adjusts: state.adjusts, cards: state.cards.map((c) => ({ name: c.name, slots: c.slots })),
-        target: state.target, count: state.many.count, seed: state.many.seed,
+        target: state.target, count: state.many.count, seed: state.many.seed, results: [...state.results],
       }));
     } catch { /* storage unavailable (e.g. private mode): ignore */ }
   }
@@ -88,7 +89,8 @@
     state.settings = { ...S.DEFAULT_SETTINGS };
     state.adjusts = event.teams.map((t) => t.adjust || 0);
     state.cards = defaultCards(event);
-    state.single = { seed: DEFAULT_SEED, mode: "chalk", forced: new Map(), result: null, flow: [], ribbons: [], focused: null };
+    state.single = { seed: DEFAULT_SEED, mode: "chalk", entry: "pin", forced: new Map(), result: null, flow: [], ribbons: [], focused: null, openRound: 1, notice: "" };
+    state.results = new Map();
     state.many.data = null;
     state.many.pendingKey = null;
     state.matchup = { a: 0, b: 1 };
@@ -102,6 +104,7 @@
         if (!state.cards.length) state.cards = defaultCards(event);
       }
       state.target = saved.target || 5;
+      if (Array.isArray(saved.results)) state.results = new Map(saved.results.map(([key, winner]) => [String(key), Number(winner)]));
       state.many.count = Math.min(MAX_PER_WEIGHT, saved.count || state.many.count);
       state.many.seed = saved.seed ?? state.many.seed;
     }
@@ -302,6 +305,29 @@
       <p class="note">Ratings: VRS as of ${esc(asOf.vrs || "n/a")}, HLTV as of ${esc(asOf.hltv || "n/a")}. Sources: ${sources}</p>`;
   }
 
+  // ------------------------------------------------------------ real results
+
+  const seriesRule = () => state.event.series || "deciders-bo3";
+
+  /** Drops real results whose pairing is no longer settled; returns how many were removed. */
+  function settleResults() {
+    const { kept, removed, openRound } = S.settleFixed(state.teams.map(() => state.teams.map(() => 0.5)), state.results, seriesRule());
+    state.results = kept;
+    state.single.openRound = openRound;
+    return removed;
+  }
+
+  function setRealResult(key, team) {
+    if (state.results.get(key) === team) state.results.delete(key); else state.results.set(key, team);
+    state.single.forced.delete(key);
+    const removed = settleResults();
+    state.single.notice = removed ? `Cleared ${removed} later real ${removed === 1 ? "result" : "results"} whose pairing no longer exists.` : "";
+    save();
+    renderScenario();
+    renderPickem();
+    requestMany(0);
+  }
+
   // ------------------------------------------------------------ scenario (single bracket)
 
   function cardBadgesFor(team, finish) {
@@ -317,27 +343,37 @@
     const s = state.single;
     let res;
     for (let guard = 0; guard < 10; guard++) {
-      res = S.runScenario(state.model.prob, { seed: s.seed, forced: s.forced, mode: s.mode });
+      res = S.runScenario(state.model.prob, { seed: s.seed, forced: s.forced, fixed: state.results, series: seriesRule(), mode: s.mode });
       const active = new Set(res.trace.map((m) => m.key));
       let pruned = false;
-      for (const key of [...s.forced.keys()]) if (!active.has(key)) { s.forced.delete(key); pruned = true; }
+      for (const key of [...s.forced.keys()]) if (!active.has(key) || state.results.has(key)) { s.forced.delete(key); pruned = true; }
       if (!pruned) break;
     }
     s.result = res;
     const { trace, finish } = res;
+    const realMode = s.entry === "real";
+    settleResults();
 
     const rounds = [1, 2, 3, 4, 5].map((round) => {
       const matches = trace.filter((m) => m.round === round);
       const records = [...new Set(matches.map((m) => m.record))];
       return `<div class="round"><h3>Round ${round}</h3><div class="groups">${records.map((record) => {
         const inGroup = matches.filter((m) => m.record === record);
-        return `<div class="group"><h4>${record}<small class="${inGroup[0].bo3 ? "bo3" : ""}">${inGroup[0].bo3 ? "BO3" : "BO1"}</small></h4>${inGroup.map(({ a, b, key, winner, chance }) =>
-          `<div class="match">${[a, b].map((i) => {
+        return `<div class="group"><h4>${record}<small class="${inGroup[0].bo3 ? "bo3" : ""}">BO${inGroup[0].bo}</small></h4>${inGroup.map(({ a, b, key, winner, chance, fixed }) =>
+          `<div class="match ${fixed ? "is-real" : ""}">${[a, b].map((i) => {
             const own = i === a ? chance : 1 - chance;
-            const pinned = s.forced.get(key) === i;
-            return `<button data-key="${key}" data-team="${i}" data-round="${round}" class="${pinned ? "locked" : ""} ${winner === i && own < 0.5 ? "upset" : ""}"
-              aria-pressed="${winner === i}" title="Click to ${pinned ? "unpin" : "pin"} a win for ${esc(state.teams[i].name)}">
-              ${teamChip(i)}<span class="odds">${pct(own, 0)}${pinned ? '<span class="lock" aria-label="Pinned result">◇</span>' : ""}</span>${scoresHTML(i)}</button>`;
+            const pinned = !fixed && s.forced.get(key) === i;
+            const name = esc(state.teams[i].name);
+            const unsettled = realMode && round > s.openRound;
+            const title = realMode
+              ? (unsettled ? `Round ${round} pairings depend on earlier results; enter round ${s.openRound} first`
+                : fixed && winner === i ? `Remove the real result (${name} won)` : `Mark ${name} as the real winner`)
+              : (fixed ? `Real result: ${esc(state.teams[winner].name)} won. Switch to “Enter real results” to change it`
+                : `Click to ${pinned ? "unpin" : "pin"} a what-if win for ${name}`);
+            const cls = [pinned ? "locked" : "", fixed ? (winner === i ? "real" : "real-lost") : "", !fixed && winner === i && own < 0.5 ? "upset" : "", unsettled ? "unsettled" : ""].join(" ");
+            return `<button data-key="${key}" data-team="${i}" data-round="${round}" class="${cls}"
+              aria-pressed="${winner === i}" title="${title}">
+              ${teamChip(i)}<span class="odds">${fixed ? (winner === i ? '<span class="realmark" aria-label="Real result">✓</span>' : "") : pct(own, 0)}${pinned ? '<span class="lock" aria-label="Pinned result">◇</span>' : ""}</span>${scoresHTML(i)}</button>`;
           }).join("")}</div>`).join("")}</div>`;
       }).join("")}</div></div>`;
     }).join("");
@@ -374,6 +410,12 @@
     $("modeRandom").setAttribute("aria-pressed", String(s.mode === "random"));
     $("modeChalk").setAttribute("aria-pressed", String(s.mode === "chalk"));
     $("reroll").textContent = s.mode === "random" ? "Roll another draw" : "Roll a sampled draw";
+    document.querySelectorAll("#entryMode button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.entry === s.entry)));
+    $("bracket").classList.toggle("real-entry", realMode);
+    const n = state.results.size;
+    const progress = n ? `${n} of 33 matches are real results${s.openRound <= 5 ? ` · round ${s.openRound} in progress` : " · stage complete"}.` : "No real results yet.";
+    $("resultsNote").textContent = [progress, realMode ? `Click a team in round ${Math.min(s.openRound, 5)} or earlier to mark the real winner.` : "", s.notice].filter(Boolean).join(" ");
+    $("clearReal").hidden = !n;
     document.querySelectorAll(".scen-score").forEach((el) => { el.textContent = scenarioScore(state.cards[+el.dataset.card]); });
   }
 
@@ -454,8 +496,15 @@
     b.addEventListener("click", (e) => {
       const btn = e.target.closest("button[data-key]"); if (!btn) return;
       const { key, team } = btn.dataset, f = state.single.forced;
-      if (f.get(key) === +team) f.delete(key); else f.set(key, +team);
-      renderScenario();
+      if (state.single.entry === "real") {
+        if (+btn.dataset.round > state.single.openRound) return;
+        setRealResult(key, +team);
+      } else {
+        if (state.results.has(key)) return;
+        if (f.get(key) === +team) f.delete(key); else f.set(key, +team);
+        state.single.notice = "";
+        renderScenario();
+      }
       [...b.querySelectorAll("button")].find((x) => x.dataset.key === key && x.dataset.team === team)?.focus();
     });
     new ResizeObserver(drawFlow).observe($("board"));
@@ -464,13 +513,21 @@
     $("clearPins").addEventListener("click", () => { state.single.forced.clear(); renderScenario(); });
     $("modeRandom").addEventListener("click", () => { if (state.single.mode !== "random") roll(); });
     $("modeChalk").addEventListener("click", () => { state.single.mode = "chalk"; renderScenario(); });
+    $("entryMode").addEventListener("click", (e) => {
+      const btn = e.target.closest("button[data-entry]"); if (!btn) return;
+      state.single.entry = btn.dataset.entry; state.single.notice = ""; renderScenario();
+    });
+    $("clearReal").addEventListener("click", () => {
+      if (!confirm(`Remove all ${state.results.size} real results for this stage?`)) return;
+      state.results.clear(); state.single.notice = ""; save(); renderScenario(); renderPickem(); requestMany(0);
+    });
   }
 
   // ------------------------------------------------------------ many scenarios
 
   /** Everything a simulation run depends on. The VRS weight is not part of it: runs always cover every SWEEP weight. */
   const sweepKey = () => JSON.stringify([state.event.id, state.settings.vrsScale, state.settings.hltvScaleMode,
-    state.settings.hltvScaleManual, state.adjusts, state.many.count, state.many.seed]);
+    state.settings.hltvScaleManual, state.adjusts, state.many.count, state.many.seed, [...state.results].sort()]);
 
   function requestMany(delay) {
     const key = sweepKey();
@@ -501,6 +558,7 @@
     const token = ++m.token;
     const { count, seed } = m, key = m.pendingKey;
     const probs = SWEEP.map((w) => S.buildModel(state.teams, { ...state.settings, vrsWeight: w }, state.adjusts).prob);
+    const play = { fixed: new Map(state.results), series: seriesRule() };
     const runs = SWEEP.map(() => new Uint8Array(count * N));
     const total = count * SWEEP.length;
     const started = performance.now();
@@ -513,7 +571,7 @@
       const rng = S.mulberry32(seed); // same random numbers at every weight, so differences come from the model alone
       for (let done = 0; done < count;) {
         const c = Math.min(CHUNK, count - done);
-        S.simulateBatch(probs[k], c, rng, runs[k], done);
+        S.simulateBatch(probs[k], c, rng, runs[k], done, play);
         done += c; progress += c;
         $("progress").style.width = (100 * progress / total) + "%";
         await new Promise((r) => setTimeout(r));

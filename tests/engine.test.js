@@ -294,3 +294,39 @@ test("fixed results take precedence over what-if pins", () => {
   assert.equal(match.winner, 8);
   assert.equal(match.fixed, true);
 });
+
+test("settleFixed keeps settled results and clears ones whose pairing changed", () => {
+  const base = engine.runScenario(m.prob, { seed: 11, mode: "random" });
+  const r1 = base.trace.filter((t) => t.round === 1), r2 = base.trace.filter((t) => t.round === 2);
+  const fixed = new Map([...r1, ...r2].map((t) => [t.key, t.winner]));
+
+  let res = engine.settleFixed(m.prob, fixed);
+  assert.equal(res.kept.size, 16);
+  assert.equal(res.removed, 0);
+  assert.equal(res.openRound, 3);
+
+  // Round-2 results without a complete round 1 cannot be settled.
+  const partial = new Map(fixed);
+  partial.delete(r1[0].key);
+  res = engine.settleFixed(m.prob, partial);
+  assert.equal(res.kept.size, 7);
+  assert.equal(res.removed, 8);
+  assert.equal(res.openRound, 1);
+
+  // Flipping a round-1 result changes round-2 pairings: results on matches that no longer exist are cleared.
+  const flipped = new Map(fixed);
+  const m0 = r1[0];
+  flipped.set(m0.key, m0.winner === m0.a ? m0.b : m0.a);
+  res = engine.settleFixed(m.prob, flipped);
+  const trace = [];
+  engine.playSwiss(m.prob, () => 0, { trace, fixed: res.kept });
+  const r2keys = new Set(trace.filter((t) => t.round === 2).map((t) => t.key));
+  for (const key of res.kept.keys()) if (key.startsWith("2:")) assert.ok(r2keys.has(key));
+  assert.equal(res.removed, 16 - res.kept.size);
+  assert.ok(res.removed > 0, "some round-2 results no longer match a pairing");
+
+  const done = engine.runScenario(m.prob, { seed: 4, mode: "random" });
+  res = engine.settleFixed(m.prob, new Map(done.trace.map((t) => [t.key, t.winner])));
+  assert.equal(res.kept.size, 33);
+  assert.equal(res.openRound, 6);
+});

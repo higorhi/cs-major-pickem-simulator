@@ -164,6 +164,25 @@
     return { wins, losses, finish };
   }
 
+  /**
+   * Keeps only the real results whose pairing is settled. Pairings of a round are only known once every earlier
+   * round is fully decided, so results in later rounds, or on matches that are no longer paired, are dropped.
+   * @returns { kept: Map, removed: number, openRound } where openRound is the first round not fully decided
+   *          (6 when the stage is complete). Matches of rounds <= openRound have known pairings.
+   */
+  function settleFixed(prob, fixed, series = "deciders-bo3") {
+    const trace = [];
+    playSwiss(prob, (round, a, b, chance) => (chance >= 0.5 ? 0 : 1), { trace, fixed, series });
+    const kept = new Map();
+    let openRound = 1;
+    for (let round = 1; round <= 5 && round === openRound; round++) {
+      const matches = trace.filter((t) => t.round === round);
+      for (const t of matches) if (fixed.has(t.key)) kept.set(t.key, fixed.get(t.key));
+      if (matches.every((t) => fixed.has(t.key))) openRound = round + 1;
+    }
+    return { kept, removed: fixed.size - kept.size, openRound };
+  }
+
   // ---------------------------------------------------------- many brackets
 
   /**
@@ -200,5 +219,5 @@
     return { trace, ...result };
   }
 
-  return { FINISHES, QUALIFY_CODES, PRIORITY, SERIES_RULES, mulberry32, hashUnit, seriesProb, matchKey, pairHighLow, pairGroup, playSwiss, simulateBatch, tally, runScenario };
+  return { FINISHES, QUALIFY_CODES, PRIORITY, SERIES_RULES, mulberry32, hashUnit, seriesProb, matchKey, pairHighLow, pairGroup, playSwiss, settleFixed, simulateBatch, tally, runScenario };
 });

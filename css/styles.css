@@ -462,3 +462,13 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 2px 0; width: 100
 .advanced[open] { display: grid; gap: 10px; }
 .advanced[open] summary { color: var(--text); }
 .advanced > .note { margin: 0; font-size: .74rem; }
+
+/* ---------------------------------------------------------------- real results */
+.results-bar { margin: -6px 0 14px; }
+.realmark { display: inline-grid; place-items: center; width: 15px; height: 15px; border-radius: 50%; background: var(--good); color: #06281a; font-size: .62rem; font-weight: 900; margin-left: 3px; }
+.match.is-real { box-shadow: inset 3px 0 0 var(--good); border-radius: 6px; }
+.match button.real { border-color: var(--good); box-shadow: 0 0 0 1.5px var(--good); background: color-mix(in srgb, var(--good) 30%, var(--panel-2)); color: var(--text); }
+.match button.real-lost { opacity: .45; filter: grayscale(.6); }
+.real-entry .match button { cursor: crosshair; }
+.real-entry .match button.unsettled { cursor: not-allowed; opacity: .35; }
+.real-entry .match button:not(.unsettled):hover { border-color: var(--good); }
