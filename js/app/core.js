@@ -36,6 +36,9 @@
     matrixFmt: "bo1",
     matchup: { a: 0, b: 1 },
     dataWarnings: [],
+    eventAdjusts: {},     // manual Elo per team key for the whole event
+    overrides: {},        // per-stage manual Elo overrides by team key
+    shippedResults: new Map(),
   };
 
   // ------------------------------------------------------------ shared helpers
@@ -62,80 +65,144 @@
 
   // ------------------------------------------------------------ persistence
 
-  const storageKey = () => `major-sim:${state.event.id}:${state.stage.id}`;
-  // Keys written by the single-stage version; read (never deleted) when the new key is empty.
+  // Keys written by the single-stage version; read (never deleted) during migration.
   const LEGACY_KEYS = { "singapore-2026:stage-2": "major-sim:singapore-2026-stage2" };
+  function storageBackend() {
+    try { localStorage.setItem("major-sim:probe", "1"); localStorage.removeItem("major-sim:probe"); return localStorage; } catch { return null; }
+  }
+  const store = S.createStore(storageBackend(), LEGACY_KEYS);
+
+  /** Real results the user entered (shipped ones live in the event file). */
+  const ownResults = () => new Map([...state.results].filter(([key]) => !state.shippedResults.has(key)));
+
   function save() {
-    try {
-      localStorage.setItem(storageKey(), JSON.stringify({
-        settings: state.settings, adjusts: state.adjusts, cards: state.cards.map((c) => ({ name: c.name, slots: c.slots })),
-        target: state.target, count: state.many.count, seed: state.many.seed, results: [...state.results],
-      }));
-    } catch { /* storage unavailable (e.g. private mode): ignore */ }
-  }
-  function loadSaved() {
-    try {
-      const legacy = LEGACY_KEYS[`${state.event.id}:${state.stage.id}`];
-      return JSON.parse(localStorage.getItem(storageKey()) || (legacy && localStorage.getItem(legacy)) || "null");
-    } catch { return null; }
+    if (!state.stage || !state.stage.teams) return;
+    const keys = state.stage.keys;
+    store.writeShared({ settings: state.settings, count: state.many.count, seed: state.many.seed });
+    store.writeEvent(state.event.id, { adjusts: state.eventAdjusts });
+    store.writeStage(state.event.id, state.stage.id, {
+      cards: S.cardsToKeys(state.cards, keys), target: state.target, view: state.many.view,
+      results: S.resultsToKeys(ownResults(), keys), overrides: state.overrides,
+    });
   }
 
-  // ------------------------------------------------------------ event loading
+  /** Effective manual adjustment per team in the current stage: stage override, else event-wide value, else event file default. */
+  function computeAdjusts() {
+    state.adjusts = state.teams.map((t) =>
+      t.key in state.overrides ? state.overrides[t.key] : t.key in state.eventAdjusts ? state.eventAdjusts[t.key] : t.adjust || 0);
+  }
 
+  // ------------------------------------------------------------ event and stage loading
+
+  const PAGES = ["scenario", "lab"];
   const defaultCards = (view) => view.cards.map((c) => ({ name: c.name, slots: c.slots.map((s) => [...s]) }));
+  const simulatable = (view) => !!view.teams && view.type === "swiss";
 
-  /** First Swiss stage with teams that is not finished, else the last Swiss stage with teams. */
-  function defaultStageId(event) {
-    const views = event.stages.map((st) => S.stageView(event, st.id)).filter((v) => v.teams && v.type === "swiss");
-    const open = views.find((v) => S.stageStatus(v, v.results.size) !== "finished");
-    return (open || views[views.length - 1]).id;
+  /** Status of any stage of the current event, counting shipped and saved results. */
+  function stageStatusOf(event, stageId) {
+    const view = S.stageView(event, stageId);
+    if (!view.teams) return "unset";
+    if (state.stage && state.event === event && state.stage.id === stageId && simulatable(view)) return S.stageStatus(view, state.results.size);
+    const saved = store.readStage(event.id, stageId);
+    const entered = S.resultsFromKeys(saved && saved.results, view.keys);
+    return S.stageStatus(view, S.mergeResults(S.checkShippedResults(view).kept, entered).merged.size);
   }
 
-  function loadEvent(id, stageId) {
-    const event = events.find((e) => e.id === id) || events[0];
-    const view = S.stageView(event, stageId || defaultStageId(event));
-    if (!view.teams || view.teams.length !== N) throw new Error("This stage cannot be simulated yet.");
+  /** First live stage, else the first upcoming stage with teams, else the last stage. */
+  function defaultStageId(event) {
+    const statuses = event.stages.map((st) => [st.id, stageStatusOf(event, st.id)]);
+    const pick = statuses.find(([, s]) => s === "live") || statuses.find(([, s]) => s === "upcoming");
+    return (pick || statuses[statuses.length - 1])[0];
+  }
+
+  function loadStage(eventId, stageId) {
+    const event = events.find((e) => e.id === eventId) || events[0];
+    if (!event.stages.some((st) => st.id === stageId)) stageId = defaultStageId(event);
+    const view = S.stageView(event, stageId);
     state.event = event;
     state.stage = view;
+    state.eventAdjusts = { ...((store.readEvent(event.id) || {}).adjusts || {}) };
+    renderStageBar();
+    $("eventLabel").textContent = `${event.name} · ${view.label}`;
+    document.title = `${event.name} ${view.label} · Pick’Em Simulator`;
+    document.body.classList.toggle("stage-unset", !simulatable(view));
+    if (!simulatable(view)) {
+      clearTimeout(state.many.timer);
+      state.many.token++;
+      $("stageEmpty").innerHTML = view.teams
+        ? `<h2>${esc(view.label)}</h2><p class="lede">This stage type is not supported yet.</p>`
+        : `<h2>${esc(view.label)}: teams not set yet</h2><p class="lede">The ${esc(view.label)} field is decided by the previous stage. It appears here once its teams and seeds are added to the event data.</p>`;
+      return;
+    }
+
+    const saved = store.readStage(event.id, stageId) || {};
     state.teams = view.teams;
-    state.settings = { ...S.DEFAULT_SETTINGS };
-    state.adjusts = view.teams.map((t) => t.adjust || 0);
-    state.cards = defaultCards(view);
+    state.overrides = { ...(saved.overrides || {}) };
+    computeAdjusts();
+    const cards = S.cardsFromKeys(saved.cards, view.keys);
+    state.cards = cards.length ? cards : defaultCards(view);
+    state.target = saved.target || 5;
+    state.many.view = saved.view === "avg" || Number.isInteger(saved.view) ? saved.view : "avg";
     state.single = { seed: DEFAULT_SEED, mode: "chalk", entry: "pin", forced: new Map(), result: null, flow: [], ribbons: [], focused: null, openRound: 1, notice: "" };
-    state.results = new Map();
     state.many.data = null;
     state.many.pendingKey = null;
     state.matchup = { a: 0, b: 1 };
 
-    const saved = loadSaved();
-    if (saved) {
-      Object.assign(state.settings, saved.settings || {});
-      if (Array.isArray(saved.adjusts) && saved.adjusts.length === N) state.adjusts = saved.adjusts.map(Number);
-      if (Array.isArray(saved.cards)) {
-        state.cards = saved.cards.filter((c) => Array.isArray(c.slots) && c.slots.map((s) => s.length).join() === "2,6,2");
-        if (!state.cards.length) state.cards = defaultCards(event);
-      }
-      state.target = saved.target || 5;
-      if (Array.isArray(saved.results)) state.results = new Map(saved.results.map(([key, winner]) => [String(key), Number(winner)]));
-      state.many.count = Math.min(MAX_PER_WEIGHT, saved.count || state.many.count);
-      state.many.seed = saved.seed ?? state.many.seed;
-    }
-
     const shipped = S.checkShippedResults(view);
-    for (const [key, winner] of shipped.kept) state.results.set(key, winner);
+    const { merged, replaced } = S.mergeResults(shipped.kept, S.resultsFromKeys(saved.results, view.keys));
+    state.shippedResults = shipped.kept;
+    state.results = merged;
     state.dataWarnings = shipped.warnings;
-    $("eventLabel").textContent = `${event.name} · ${view.label}`;
-    document.title = `${event.name} ${view.label} · Pick’Em Simulator`;
+    if (replaced.length) state.single.notice = `${replaced.length} of your entered ${replaced.length === 1 ? "result was" : "results were"} replaced by official results.`;
+    if (store.newerData) state.dataWarnings = [...state.dataWarnings, "This browser has data saved by a newer version of the simulator. This older version will not overwrite it; open the newer file to keep your latest picks."];
+
     App.renderPickem();
     App.buildRatingsTable();
     App.renderAbout();
     App.syncControls();
+    $("oddsView").value = String(state.many.view);
     recompute(true);
+  }
+
+  function renderStageBar() {
+    const labels = { unset: "Teams TBD", upcoming: "Upcoming", live: "Live", finished: "Finished" };
+    $("stageBar").innerHTML = state.event.stages.map((st) => {
+      const status = stageStatusOf(state.event, st.id);
+      const current = st.id === state.stage.id;
+      return `<button class="stage-btn ${status}" data-stage="${esc(st.id)}" aria-current="${current ? "page" : "false"}">
+        <span class="stage-name">${esc(st.label)}</span><span class="stage-badge">${labels[status]}</span></button>`;
+    }).join("");
+  }
+
+  // ------------------------------------------------------------ routing
+
+  const currentPage = () => document.querySelector('.tab-btn[aria-selected="true"]')?.dataset.tab || "scenario";
+  function writeRoute(page = currentPage()) {
+    history.replaceState(null, "", `#${state.event.id}/${state.stage.id}/${page}`);
+  }
+  /** Parses #event/stage/page (or a legacy #page) and opens that view, correcting unknown parts. */
+  function openRoute() {
+    const parts = location.hash.slice(1).split("/").filter(Boolean);
+    let eventId, stageId, page;
+    if (parts.length === 1 && PAGES.includes(parts[0])) page = parts[0];
+    else [eventId, stageId, page] = parts;
+    const event = events.find((e) => e.id === eventId) || events[0];
+    if (!event.stages.some((st) => st.id === stageId)) stageId = defaultStageId(event);
+    if (!PAGES.includes(page)) page = "scenario";
+    if (state.event !== event || !state.stage || state.stage.id !== stageId) loadStage(event.id, stageId);
+    showPage(page);
+  }
+  function showPage(name) {
+    document.querySelectorAll(".tab-btn").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === name)));
+    document.querySelectorAll("main > .tab").forEach((sec) => (sec.hidden = sec.id !== "tab-" + name));
+    writeRoute(name);
+    if (name === "scenario") requestAnimationFrame(App.drawFlow);
   }
 
   // ------------------------------------------------------------ model
 
   function recompute(immediate = false) {
+    if (!simulatable(state.stage)) return;
     state.model = S.buildModel(state.teams, state.settings, state.adjusts);
     App.updateModelLabels();
     App.updateRatings();
@@ -145,6 +212,7 @@
     App.renderSweep();
     requestMany(immediate ? 0 : 350);
     save();
+    renderStageBar();
   }
 
   // ------------------------------------------------------------ many scenarios
@@ -175,6 +243,7 @@
     $("oddsView").value = String(view);
     App.renderMany();
     App.renderPickem();
+    save();
   }
 
   async function runMany() {
@@ -240,31 +309,34 @@
   // ------------------------------------------------------------ tabs & boot
 
   function bindTabs() {
-    const tabs = [...document.querySelectorAll(".tab-btn")];
-    const show = (name) => {
-      tabs.forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === name)));
-      document.querySelectorAll("main > .tab").forEach((s) => (s.hidden = s.id !== "tab-" + name));
-      history.replaceState(null, "", "#" + name);
-      if (name === "scenario") requestAnimationFrame(App.drawFlow);
-    };
-    tabs.forEach((b) => b.addEventListener("click", () => show(b.dataset.tab)));
-    const initial = location.hash.slice(1);
-    if (tabs.some((b) => b.dataset.tab === initial)) show(initial);
+    document.querySelectorAll(".tab-btn").forEach((b) => b.addEventListener("click", () => showPage(b.dataset.tab)));
+    $("stageBar").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-stage]"); if (!btn || btn.dataset.stage === state.stage.id) return;
+      loadStage(state.event.id, btn.dataset.stage);
+      writeRoute();
+    });
+    window.addEventListener("hashchange", openRoute);
   }
 
   function boot() {
     if (!events.length) { document.body.innerHTML = "<p style='padding:2rem'>No event modules loaded.</p>"; return; }
     try { events.forEach(S.validateEvent); } catch (err) { document.body.innerHTML = `<p style='padding:2rem'>${esc(err.message)}</p>`; return; }
+    events.forEach(store.migrate);
+    const shared = store.readShared() || {};
+    Object.assign(state.settings, shared.settings || {});
+    state.many.count = Math.min(MAX_PER_WEIGHT, shared.count || state.many.count);
+    state.many.seed = shared.seed ?? state.many.seed;
     const select = $("eventSelect");
     if (events.length > 1) {
       select.hidden = false;
       select.innerHTML = events.map((e) => `<option value="${esc(e.id)}">${esc(e.name)}</option>`).join("");
-      select.addEventListener("change", () => loadEvent(select.value));
+      select.addEventListener("change", () => { loadStage(select.value); writeRoute(); });
     }
     bindTabs(); App.bindModelControls(); App.bindScenarioControls(); App.bindManyControls(); App.bindPickem(); bindViewMode();
-    loadEvent(events[0].id);
+    openRoute();
+    if (events.length > 1) select.value = state.event.id;
   }
 
-  Object.assign(App, { S, N, DEFAULT_SEED, $, esc, pct, signed, events, SWEEP, MAX_PER_WEIGHT, CARD_COLORS, state, scoresHTML, teamChip, teamLogo, storageKey, LEGACY_KEYS, save, loadSaved, defaultCards, defaultStageId, loadEvent, recompute, sweepKey, requestMany, viewData, weightLabel, viewLabel, setView, runMany, applyViewMode, bindViewMode, bindTabs, boot });
+  Object.assign(App, { S, N, DEFAULT_SEED, $, esc, pct, signed, events, SWEEP, MAX_PER_WEIGHT, CARD_COLORS, state, scoresHTML, teamChip, teamLogo, store, save, computeAdjusts, ownResults, defaultCards, defaultStageId, stageStatusOf, loadStage, renderStageBar, writeRoute, openRoute, showPage, simulatable, recompute, sweepKey, requestMany, viewData, weightLabel, viewLabel, setView, runMany, applyViewMode, bindViewMode, bindTabs, boot });
   document.addEventListener("DOMContentLoaded", boot);
 })();

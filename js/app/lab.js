@@ -3,7 +3,7 @@
   "use strict";
 
   const App = window.App;
-  const { S, N, $, esc, pct, signed, SWEEP, MAX_PER_WEIGHT, state, teamChip, teamLogo, save, recompute, requestMany, viewData, viewLabel } = App;
+  const { S, N, $, esc, pct, signed, SWEEP, MAX_PER_WEIGHT, state, teamChip, teamLogo, save, computeAdjusts, recompute, requestMany, viewData, viewLabel } = App;
   function syncControls() {
     const s = state.settings;
     $("weight").value = $("scenarioWeight").value = Math.round(s.vrsWeight * 100);
@@ -64,14 +64,16 @@
     });
     $("resetModel").addEventListener("click", () => {
       state.settings = { ...S.DEFAULT_SETTINGS };
-      state.adjusts = state.teams.map((t) => t.adjust || 0);
+      state.eventAdjusts = {};
+      state.overrides = {};
+      computeAdjusts();
       state.teams.forEach((_, i) => { $("adj" + i).value = state.adjusts[i]; });
       syncControls(); recompute();
     });
     $("ratingsTable").addEventListener("change", (e) => {
       if (!e.target.classList.contains("adj")) return;
       const i = +e.target.dataset.team, v = +e.target.value;
-      if (Number.isFinite(v) && v >= -600 && v <= 600) { state.adjusts[i] = v; recompute(); } else e.target.value = state.adjusts[i];
+      if (Number.isFinite(v) && v >= -600 && v <= 600) { state.eventAdjusts[state.teams[i].key] = v; computeAdjusts(); recompute(); } else e.target.value = state.adjusts[i];
     });
     $("matrixFormat").addEventListener("click", (e) => {
       const b = e.target.closest("button"); if (!b) return;

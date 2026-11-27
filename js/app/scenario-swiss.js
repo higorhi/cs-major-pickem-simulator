@@ -27,6 +27,11 @@
   }
 
   function setRealResult(key, team) {
+    if (state.shippedResults.has(key)) {
+      state.single.notice = "That result comes with the event data and cannot be changed here.";
+      renderScenario();
+      return;
+    }
     if (state.results.get(key) === team) state.results.delete(key); else state.results.set(key, team);
     state.single.forced.delete(key);
     const removed = settleResults();

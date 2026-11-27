@@ -484,3 +484,18 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 2px 0; width: 100
 .bigstat.real.reached span { color: var(--good); font-weight: 700; }
 .data-warnings { margin: -6px 0 14px; padding: 8px 12px; border: 1px solid color-mix(in srgb, var(--warn) 50%, var(--line)); border-radius: 8px; background: color-mix(in srgb, var(--warn) 10%, var(--panel)); color: var(--warn); font-size: .8rem; display: grid; gap: 4px; }
 .data-warnings[hidden] { display: none; }
+
+/* ---------------------------------------------------------------- stage switcher */
+.stagebar { display: flex; gap: 6px; max-width: 1640px; margin: 0 auto; padding: 12px 24px 0; overflow-x: auto; }
+.stage-btn { display: grid; gap: 2px; justify-items: start; min-width: 132px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--muted); cursor: pointer; text-align: left; font: inherit; }
+.stage-btn:hover { border-color: var(--line-2); color: var(--text); }
+.stage-btn[aria-current="page"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--panel)); color: var(--text); }
+.stage-name { font-weight: 700; font-size: .9rem; }
+.stage-badge { font-size: .66rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--dim); }
+.stage-btn.live .stage-badge { color: var(--good); }
+.stage-btn.live .stage-badge::before { content: "● "; }
+.stage-btn.finished .stage-badge { color: var(--muted); }
+.stage-btn.upcoming .stage-badge { color: var(--accent-2); }
+.stage-empty { display: none; }
+body.stage-unset .stage-empty { display: block; }
+body.stage-unset #pickemPanel, body.stage-unset main > .tab, body.stage-unset .tabs { display: none !important; }

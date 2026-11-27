@@ -21,8 +21,10 @@
     <button class="tab-btn" role="tab" data-tab="lab" aria-selected="false">Simulations &amp; Model</button>
   </nav>
 </header>
+<nav class="stagebar" id="stageBar" aria-label="Stages"></nav>
 
 <main>
+  <section class="panel stage-empty" id="stageEmpty"></section>
 
   <!-- ===================================================== PICK'EM (always visible) -->
   <section class="panel" id="pickemPanel" aria-label="Pick’Em cards">
@@ -272,6 +274,7 @@
 <script src="js/model.js"></script>
 <script src="js/picks.js"></script>
 <script src="js/events.js"></script>
+<script src="js/storage.js"></script>
 <!-- Event modules: add new ones here (see README.md) -->
 <script src="events/singapore-2026.js"></script>
 <script src="js/app/core.js"></script>
