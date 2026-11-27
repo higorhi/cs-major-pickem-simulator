@@ -49,6 +49,24 @@
     return dist;
   }
 
+  /**
+   * Status of one pick given the team's real record so far: "correct", "wrong" or "open".
+   * slot 0 = 3–0, slot 1 = advance with 3–1 / 3–2, slot 2 = 0–3.
+   */
+  function pickStatus(slot, wins, losses) {
+    if (slot === 0) return losses > 0 ? "wrong" : wins === 3 ? "correct" : "open";
+    if (slot === 2) return wins > 0 ? "wrong" : losses === 3 ? "correct" : "open";
+    if (losses === 3 || (wins === 3 && losses === 0)) return "wrong";
+    return wins === 3 ? "correct" : "open";
+  }
+
+  /** Counts of correct / wrong / open picks on a card, from real records (arrays indexed by team). */
+  function cardProgress(slots, wins, losses) {
+    const out = { correct: 0, wrong: 0, open: 0 };
+    slots.forEach((teams, slot) => teams.forEach((t) => { if (t >= 0) out[pickStatus(slot, wins[t], losses[t])]++; }));
+    return out;
+  }
+
   /** Correct picks in every simulated bracket (one byte per bracket). */
   function bracketHits(codes, n, total, picks) {
     const out = new Uint8Array(total);
@@ -210,7 +228,7 @@
 
   return {
     SLOT_SIZES, SLOT_LABELS, SLOT_HIT, TOTAL_PICKS,
-    flattenCard, isCardValid, hitsFor, hitDistribution, bracketHits, pairedLead, cardStats,
+    flattenCard, isCardValid, pickStatus, cardProgress, hitsFor, hitDistribution, bracketHits, pairedLead, cardStats,
     slotProbabilities, bestExpectedCard, optimizeCard,
   };
 });

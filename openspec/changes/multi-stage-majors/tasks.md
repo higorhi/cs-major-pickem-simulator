@@ -7,8 +7,8 @@
 - [x] 1.3 Add the Scenario toolbar toggle “What-if pins” / “Enter real results”, distinct styling and legend for real results, pins and simulated matches; verify in the browser that a real result restyles the match and pins remain hypothetical
 - [x] 1.4 Persist app-entered results (under the current storage key) and apply cascade invalidation with a notice when an earlier result changes; verify with tests for invalidation counts and a reload check in the browser
 - [x] 1.5 Feed fixed results into all simulations (sweep, odds view, insights, sensitivity, Scenario) with automatic re-run; verify in the browser that entering a result changes finish odds and that eliminated teams show 100% at their record
-- [ ] 1.6 Show decided picks on Swiss cards (correct / wrong / open, “already N right”, target reached); verify with node tests for pick-status derivation and in the browser on a card with a decided 0–3 pick
-- [ ] 1.7 Bundle and copy to `~/Downloads/pickem-simulator.html`; verify the bundled file opened from disk can enter a result and re-run
+- [x] 1.6 Show decided picks on Swiss cards (correct / wrong / open, “already N right”, target reached); verify with node tests for pick-status derivation and in the browser on a card with a decided 0–3 pick
+- [x] 1.7 Bundle and copy to `~/Downloads/pickem-simulator.html`; verify the bundled file opened from disk can enter a result and re-run
 
 ## 2. Event and stage data model
 

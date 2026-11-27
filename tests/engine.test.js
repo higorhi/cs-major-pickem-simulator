@@ -330,3 +330,22 @@ test("settleFixed keeps settled results and clears ones whose pairing changed", 
   assert.equal(res.kept.size, 33);
   assert.equal(res.openRound, 6);
 });
+
+test("pickStatus decides picks from real records", () => {
+  const ps = picks.pickStatus;
+  // 3–0 slot
+  assert.equal(ps(0, 0, 0), "open"); assert.equal(ps(0, 2, 0), "open"); assert.equal(ps(0, 3, 0), "correct"); assert.equal(ps(0, 2, 1), "wrong");
+  // advance slot
+  assert.equal(ps(1, 2, 0), "open"); assert.equal(ps(1, 3, 0), "wrong"); assert.equal(ps(1, 3, 1), "correct"); assert.equal(ps(1, 3, 2), "correct");
+  assert.equal(ps(1, 2, 2), "open"); assert.equal(ps(1, 1, 3), "wrong"); assert.equal(ps(1, 0, 1), "open");
+  // 0–3 slot
+  assert.equal(ps(2, 0, 2), "open"); assert.equal(ps(2, 0, 3), "correct"); assert.equal(ps(2, 1, 0), "wrong");
+  // every final record agrees with SLOT_HIT
+  const finals = [[3, 0], [3, 1], [3, 2], [2, 3], [1, 3], [0, 3]];
+  finals.forEach(([w, l], code) => [0, 1, 2].forEach((slot) =>
+    assert.equal(ps(slot, w, l), picks.SLOT_HIT[slot][code] ? "correct" : "wrong")));
+  const wins = new Array(16).fill(0), losses = new Array(16).fill(0);
+  wins[0] = 3; losses[5] = 1; wins[9] = 1;
+  const prog = picks.cardProgress([[0, 5], [1, 2, 3, 4, 6, 7], [8, 9]], wins, losses);
+  assert.deepEqual(prog, { correct: 1, wrong: 2, open: 7 });
+});

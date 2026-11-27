@@ -193,12 +193,14 @@ table.data { border-collapse: collapse; width: 100%; font-size: .85rem; }
 .pcard { background: var(--bg-2); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; display: grid; gap: 10px; align-content: start; }
 .pcard header { display: flex; align-items: center; gap: 8px 20px; flex-wrap: wrap; }
 .pcard h3 { font-size: .95rem; white-space: nowrap; }
-.cstats { display: flex; align-items: center; gap: 6px 20px; flex: 1 1 auto; flex-wrap: wrap; min-width: 0; }
+.cstats { display: flex; align-items: center; gap: 6px 18px; flex: 1 1 auto; flex-wrap: wrap; min-width: 0; }
 .pcard header .toolbar { margin-left: auto; align-items: center; }
 .bigstat b { display: block; font-size: 1.45rem; line-height: 1.1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .bigstat span { font-size: .72rem; color: var(--muted); }
 .bigstat.scen b { color: var(--accent-2); }
 .minihist { width: 150px; }
+.cstats:has(.bigstat.real) .minihist { width: 116px; }
+.cstats:has(.bigstat.real) .bigstat span { font-size: .68rem; }
 .hist { display: grid; grid-template-columns: repeat(11, 1fr); gap: 3px; align-items: end; height: 38px; }
 .hist div { display: grid; align-items: end; height: 100%; position: relative; }
 .hist i { display: block; background: var(--line-2); border-radius: 3px 3px 0 0; min-height: 1px; }
@@ -472,3 +474,11 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 2px 0; width: 100
 .real-entry .match button { cursor: crosshair; }
 .real-entry .match button.unsettled { cursor: not-allowed; opacity: .35; }
 .real-entry .match button:not(.unsettled):hover { border-color: var(--good); }
+.pickmark { position: absolute; top: 4px; left: 4px; width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center; font-size: .62rem; font-weight: 900; }
+.pickmark.correct { background: var(--good); color: #06281a; }
+.pickmark.wrong { background: var(--bad); color: #2b0a10; }
+.tile.pick-wrong { opacity: .55; filter: grayscale(.5); }
+.tile.pick-correct { box-shadow: 0 0 0 2px var(--good); }
+.bigstat.real b { color: var(--good); }
+.bigstat.real b small { color: var(--muted); font-size: .8rem; font-weight: 600; }
+.bigstat.real.reached span { color: var(--good); font-weight: 700; }

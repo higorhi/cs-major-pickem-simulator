@@ -317,6 +317,16 @@
     return removed;
   }
 
+  /** Real W-L per team from the settled real results. */
+  function realRecords() {
+    const wins = new Array(N).fill(0), losses = new Array(N).fill(0);
+    for (const [key, winner] of state.results) {
+      const [, a, b] = key.split(":").map(Number);
+      wins[winner]++; losses[winner === a ? b : a]++;
+    }
+    return { wins, losses };
+  }
+
   function setRealResult(key, team) {
     if (state.results.get(key) === team) state.results.delete(key); else state.results.set(key, team);
     state.single.forced.delete(key);
@@ -751,6 +761,7 @@
 
     // Cards
     const total = state.cards.length;
+    const rec = state.results.size ? realRecords() : null;
     $("addCard").disabled = total >= 4;
     $("cards").classList.toggle("has-sel", !!selected);
     $("cards").innerHTML = state.cards.map((card, c) => {
@@ -760,9 +771,12 @@
         <div class="slotrow">${card.slots[slot].map((team, pos) => {
           const key = `${c}:${slot}:${pos}`;
           const isSel = selected && sourceKey(selected) === key;
+          const status = team >= 0 && rec ? S.pickStatus(slot, rec.wins[team], rec.losses[team]) : "open";
+          const mark = status === "open" ? "" : `<span class="pickmark ${status}" title="${status === "correct" ? "Already correct" : "Already wrong"} from real results">${status === "correct" ? "✓" : "✗"}</span>`;
           const inner = team >= 0
             ? tileHTML(team, { prob: P ? P[team][slot] : null, v: P ? Math.min(1, P[team][slot] / (slot === 0 ? 0.5 : 1)) : 0,
-              zc: zcolor[slot], attrs: `data-card="${c}" data-slot="${slot}" data-pos="${pos}"`, removable: true, cls: isSel ? "selected" : "" })
+              zc: zcolor[slot], attrs: `data-card="${c}" data-slot="${slot}" data-pos="${pos}"`, removable: true,
+              cls: [isSel ? "selected" : "", status !== "open" ? "pick-" + status : ""].join(" "), chips: mark })
             : `<span class="slot-empty" aria-hidden="true">+</span>`;
           return `<div class="slot ${team >= 0 ? "filled" : ""}" data-card="${c}" data-slot="${slot}" data-pos="${pos}"
             ${team < 0 ? `tabindex="0" role="button" aria-label="${esc(card.name)}, ${label}, empty slot ${pos + 1}"` : ""}>${inner}</div>`;
@@ -806,7 +820,13 @@
   function cardStatsHTML(c) {
     const card = state.cards[c], data = viewData(), all = state.many.data;
     const placed = card.slots.flat().filter((t) => t >= 0).length;
-    const scen = `<div class="bigstat scen"><b class="num scen-score" data-card="${c}">${scenarioScore(card)}</b><span>this scenario</span></div>`;
+    let scen = `<div class="bigstat scen"><b class="num scen-score" data-card="${c}">${scenarioScore(card)}</b><span>this scenario</span></div>`;
+    if (state.results.size) {
+      const { wins, losses } = realRecords();
+      const prog = S.cardProgress(card.slots, wins, losses);
+      const reached = prog.correct >= state.target;
+      scen = `<div class="bigstat real ${reached ? "reached" : ""}"><b class="num">${prog.correct}<small>/${placed}</small></b><span>${reached ? "target reached" : `already right · ${prog.wrong} wrong`}</span></div>` + scen;
+    }
     if (!S.isCardValid(card.slots)) {
       let extra = "";
       if (data && placed) {
