@@ -641,7 +641,7 @@ details.advanced[open] > summary::before { transform: rotate(90deg); }
 .tl-track::before, .tl-track::after { content: ""; position: absolute; top: 10px; height: 4px; border-radius: 4px; left: calc(50% / var(--count)); }
 .tl-track::before { right: calc(50% / var(--count)); background: rgba(255,255,255,.09); }
 .tl-track::after { width: calc((100% - 100% / var(--count)) * var(--played)); background: linear-gradient(90deg, var(--orange), var(--good));
-  box-shadow: 0 0 12px rgba(63, 211, 154, .35); transition: width var(--t-slow) var(--ease-out-log); }
+  box-shadow: 0 0 12px rgba(63, 211, 154, .35); }
 .tl-pt { position: relative; z-index: 1; display: grid; justify-items: center; gap: 6px; padding: 0; border: 0; background: none; color: var(--dim); font-size: .78rem; cursor: pointer; }
 .tl-pt i { width: 16px; height: 16px; margin-top: 4px; border-radius: 50%; background: #1b2232; border: 2px solid rgba(255,255,255,.22);
   transition: transform var(--t-mid) var(--ease-out-log), box-shadow var(--t-mid) var(--ease-out-log), background var(--t-mid) var(--ease-out-log); }
@@ -706,3 +706,26 @@ details.rs-past .rs-round { padding: 0 10px 10px; }
 .whatif-k { font-size: .72rem; text-transform: uppercase; letter-spacing: .08em; color: var(--dim); font-weight: 700; }
 .whatif-card { display: inline-flex; align-items: center; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--line); background: rgba(255,255,255,.05); font-size: .82rem; gap: 2px; }
 .whatif-card b { margin-left: 6px; }
+
+/* ---------------------------------------------------------------- trend sparkline */
+.trend { display: grid; gap: 1px; }
+.spark polyline { fill: none; stroke-width: 2.4; stroke-linejoin: round; stroke-linecap: round; }
+.spark circle { stroke: rgba(8, 11, 18, .9); stroke-width: 1.5; transition: r var(--t-mid) var(--ease-out-log); }
+.spark circle.cur { stroke: #fff; stroke-width: 1.5; filter: drop-shadow(0 0 4px rgba(255,255,255,.5)); }
+.spark circle.pending { fill: rgba(255,255,255,.18); animation: pulse 1.2s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .35; } }
+.spark-k { font-size: .66rem; color: var(--dim); }
+
+/* Numbers from the previous run fade while a new run is computing, so stale values never read as current. */
+.countup, .cstats .bigstat b, #finishTable, .sweep-body, .sens-grid, .insights, #poolTiles .tprob { transition: opacity var(--t-mid) var(--ease-out-log), filter var(--t-mid) var(--ease-out-log); }
+body.simulating .countup, body.simulating .cstats .bigstat b, body.simulating #finishTable, body.simulating .sweep-body,
+body.simulating .sens-grid, body.simulating .insights, body.simulating #poolTiles .tprob { opacity: .38; filter: blur(.4px); }
+.tl-halo { position: absolute; top: 0; left: calc((100% / var(--count)) * (var(--at) + .5)); width: 34px; height: 24px; margin-left: -17px; border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(91,155,255,.55), rgba(91,155,255,0)); pointer-events: none; z-index: 0; transition: left var(--t-slow) var(--ease-out-log); }
+@property --played { syntax: "<number>"; inherits: true; initial-value: 0; }
+.tl-track { transition: --played var(--t-slow) var(--ease-out-log); }
+/* Mode changes: the pool slides in when editing starts. */
+#pickemPanel.mode-edit .pool, #pickemPanel.mode-build .pool { animation: page-in var(--t-slow) var(--ease-out-log); }
+.tab.entering .pcard, .tab.entering .panel { animation: page-in var(--t-slow) var(--ease-out-log) both; }
+.tab.entering .pcard:nth-child(2), .tab.entering .panel:nth-child(2) { animation-delay: 50ms; }
+.tab.entering .pcard:nth-child(3), .tab.entering .panel:nth-child(3) { animation-delay: 100ms; }

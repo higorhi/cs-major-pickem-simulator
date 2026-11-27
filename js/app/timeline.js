@@ -23,6 +23,7 @@
 
   /** Point currently viewed: the replay round, or the latest complete round. */
   const viewingPoint = () => (state.replay == null ? completeRounds() : state.replay);
+  const motion = { played: null, halo: null, stage: null, signature: null };
 
   function renderTimeline() {
     const box = $("timeline");
@@ -34,11 +35,16 @@
     const finished = played >= total;
     const points = [...Array(last + 1).keys()];
     const fraction = done / last;
+    // Skip identical redraws so an animation in flight is not replaced.
+    const signature = JSON.stringify([state.event.id, state.stage.id, done, view, played, state.replay]);
+    if (signature === motion.signature && box.firstElementChild) return;
+    motion.signature = signature;
     const button = finished
       ? `<button class="btn" data-results-open title="See or correct the results">Review results</button>`
       : `<button class="btn primary" data-results-open>+ Enter ${esc(roundName(done + 1))} results</button>`;
     box.innerHTML = `
-      <div class="tl-track" style="--played:${fraction.toFixed(3)}; --count:${points.length}">
+      <div class="tl-track" style="--played:${(motion.stage === state.stage.id && motion.played != null ? motion.played : fraction).toFixed(3)}; --count:${points.length}">
+        <span class="tl-halo" style="--at:${motion.stage === state.stage.id && motion.halo != null ? motion.halo : view}"></span>
         ${points.map((r) => {
           const reached = r <= done;
           const cls = [r === 0 ? "lock" : "", reached ? "reached" : "", r === view ? "current" : ""].join(" ");
@@ -51,6 +57,10 @@
       <p class="tl-summary">Viewing <b>${pointLabel(view).replace(/^./, (c) => c.toLowerCase())}</b> · ${played ? `${played} of ${total} matches played` : "nothing played yet"}${
         view < last && !(view === done && finished) ? (view === 0 ? " · everything is simulated" : " · later rounds are simulated") : ""}${
         state.replay != null && view < done ? ` · <button class="linkbtn" data-point="${done}">back to latest</button>` : ""}</p>`;
+    // Glide the progress fill and the viewing halo from where they were (the track is re-rendered each time).
+    const track = box.querySelector(".tl-track"), halo = box.querySelector(".tl-halo");
+    requestAnimationFrame(() => { track.style.setProperty("--played", fraction.toFixed(3)); halo.style.setProperty("--at", view); });
+    Object.assign(motion, { played: fraction, halo: view, stage: state.stage.id });
   }
 
   function setViewingPoint(r) {

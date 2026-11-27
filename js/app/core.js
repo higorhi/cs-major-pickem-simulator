@@ -305,6 +305,7 @@
     const key = sweepKey();
     if (key === state.many.pendingKey) return;
     state.many.pendingKey = key;
+    document.body.classList.add("simulating"); // numbers on screen are from the previous run until this one lands
     clearTimeout(state.many.timer);
     state.many.timer = setTimeout(runMany, delay);
   }
@@ -380,6 +381,7 @@
     if (!data) return; // superseded by a newer run
     m.data = { ...data, key };
     m.running = false;
+    document.body.classList.remove("simulating");
     $("run").disabled = false;
     $("status").textContent = `${SWEEP.length} VRS weights × ${m.count.toLocaleString("en-US")} brackets in ${Math.round(performance.now() - started)} ms`;
     setTimeout(() => ($("progress").style.width = "0"), 400);

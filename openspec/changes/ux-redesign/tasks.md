@@ -5,7 +5,7 @@
 - [x] 1.1 Add the glass theme (tokens, blurred fixed backdrop with orange/blue glow, glass panels, `@supports` fallback) and the CS2 logo header; verify with a Playwright screenshot against the prototype and a contrast check of body text on panels (WCAG AA)
 - [x] 1.2 Embed `assets/brand/*` in the bundle like team logos; verify the bundled file shows logo and background with the network disabled
 - [x] 1.3 Add a “liquid glass” refraction layer to the header, stage zone and page tabs (SVG displacement filter through `backdrop-filter`, Chrome only) with plain glass elsewhere; verify in Chrome that the effect shows and that Safari/Firefox-style fallback (feature detection off) still renders plain glass
-- [ ] 1.4 Add a motion system: logarithmic (fast-in, slow-out) easing tokens, height animations for expand / collapse (builder, ranking verdict, drawer, details), page-change and timeline transitions, number count-up on headline chances, and `prefers-reduced-motion` support; verify with a Playwright check that animations finish and are skipped under reduced motion
+- [x] 1.4 Add a motion system: logarithmic (fast-in, slow-out) easing tokens, height animations for expand / collapse (builder, ranking verdict, drawer, details), page-change and timeline transitions, number count-up on headline chances, and `prefers-reduced-motion` support; verify with a Playwright check that animations finish and are skipped under reduced motion
 
 ## 2. Layout and pages
 
@@ -31,8 +31,8 @@
 
 ## 6. Chance over time
 
-- [ ] 6.1 Add the trend scheduler (one run per reached point at 20k per weight, queued after the viewing run, cancelled on result or settings changes, cached by settings and results prefix); verify with tests for cache keys and cancellation
-- [ ] 6.2 Draw each card’s trend line with pending points, the viewing point highlighted and hover values; verify on Stage 1 that the trend has six points and matches the headline chance at each viewing point
+- [x] 6.1 Add the trend scheduler (one run per reached point at 20k per weight, queued after the viewing run, cancelled on result or settings changes, cached by settings and results prefix); verify with tests for cache keys and cancellation
+- [x] 6.2 Draw each card’s trend line with pending points, the viewing point highlighted and hover values; verify on Stage 1 that the trend has six points and matches the headline chance at each viewing point
 
 ## 7. Integration
 

@@ -195,3 +195,19 @@ test("picks lock at the first result or once the start day has passed; card mode
   assert.equal(events.cardMode(true, 3, false), "tracking");
   assert.equal(events.cardMode(true, 3, true), "edit");
 });
+
+test("trend planning: only points whose settings or fixed results changed are recomputed", () => {
+  const results = new Map([["1:0:8", 0], ["1:1:9", 1], ["2:0:1", 0]]);
+  assert.deepEqual([...events.resultsUpTo(results, 1).keys()], ["1:0:8", "1:1:9"]);
+  assert.equal(events.resultsUpTo(results, 0).size, 0);
+  const k = (r) => events.trendPointKey("S", results, r);
+  assert.notEqual(k(0), k(1));
+  assert.deepEqual(events.planTrend(new Map(), "S", results, 2), [0, 1, 2]);
+  const cached = new Map([[0, k(0)], [1, k(1)], [2, k(2)]]);
+  assert.deepEqual(events.planTrend(cached, "S", results, 2), []);
+  // A new round-2 result only invalidates points 2+.
+  const more = new Map(results); more.set("2:2:3", 3);
+  assert.deepEqual(events.planTrend(cached, "S", more, 3), [2, 3]);
+  // Changing a setting invalidates everything.
+  assert.deepEqual(events.planTrend(cached, "S2", results, 2), [0, 1, 2]);
+});

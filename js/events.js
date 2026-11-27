@@ -101,6 +101,22 @@
   /** Card mode: "build" before the lock or at the Picks lock point, "edit" when editing after the lock, "tracking" otherwise. */
   const cardMode = (locked, viewingPoint, editing) => (!locked || viewingPoint === 0 ? "build" : editing ? "edit" : "tracking");
 
+  /** Real results of rounds 1..round only (Map matchKey -> winner). */
+  const resultsUpTo = (results, round) => new Map([...results].filter(([key]) => Number(key.split(":")[0]) <= round));
+
+  /** Cache key of a trend point: settings plus exactly the real results it fixes. */
+  const trendPointKey = (settingsKey, results, round) => settingsKey + "|" + JSON.stringify([...resultsUpTo(results, round)].sort());
+
+  /**
+   * Which trend points still need a simulation: points 0..lastRound whose cached key differs from the wanted key.
+   * `cached` maps point -> key of the data it holds.
+   */
+  function planTrend(cached, settingsKey, results, lastRound) {
+    const todo = [];
+    for (let r = 0; r <= lastRound; r++) if (cached.get(r) !== trendPointKey(settingsKey, results, r)) todo.push(r);
+    return todo;
+  }
+
   /** "unset" (teams not known), "upcoming", "live" or "finished", from the number of real results. */
   function stageStatus(view, resultCount) {
     if (!view.teams) return "unset";
@@ -129,5 +145,5 @@
   // The playoff engine loads after this module in the browser; resolve it when needed.
   const bracketEngine = () => (typeof module === "object" && module.exports ? require("./playoffs.js") : engine);
 
-  return { STAGE_SIZE, STAGE_MATCHES, validateEvent, stageView, effectiveAdjusts, isLocked, cardMode, stageStatus, checkShippedResults };
+  return { STAGE_SIZE, STAGE_MATCHES, validateEvent, stageView, effectiveAdjusts, isLocked, cardMode, resultsUpTo, trendPointKey, planTrend, stageStatus, checkShippedResults };
 });
