@@ -37,8 +37,8 @@
 
 ## 6. Stage 1: data, replay and model check
 
-- [ ] 6.1 Enter Singapore Stage 1 teams, seeds, logos, all 33 results (from Liquipedia’s Stage 1 page, cross-checked with HLTV, with attribution) and pre-stage ratings (VRS Nov 2, HLTV Nov 23) with source URLs; verify the loader accepts it and the stage shows Finished
-- [ ] 6.2 Add a test that replays Stage 1’s real results through the pairing engine and asserts every one of the 33 real pairings matches; fix any rule discrepancy it reveals
+- [x] 6.1 Enter Singapore Stage 1 teams, seeds, logos, all 33 results (from Liquipedia’s Stage 1 page, cross-checked with HLTV, with attribution) and pre-stage ratings (VRS Nov 2, HLTV Nov 23) with source URLs; verify the loader accepts it and the stage shows Finished
+- [x] 6.2 Add a test that replays Stage 1’s real results through the pairing engine and asserts every one of the 33 real pairings matches; fix any rule discrepancy it reveals
 - [ ] 6.3 Add the replay control (before round 1 … latest) filtering fixed results by round; verify in the browser that “after round 2” fixes only rounds 1–2 and “latest” restores all
 - [ ] 6.4 Implement model-check metrics (per-weight log loss, Brier, favourite-win rate; probability of each team’s actual finish; card hindsight on current cards) and the panel with sample-size warning and snapshot-date guard; verify metrics with node tests on a hand-computed two-match example and the panel in the browser for Stage 1
 

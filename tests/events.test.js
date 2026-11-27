@@ -132,3 +132,26 @@ test("manual adjustments: event-wide values reach every stage, overrides stay in
   assert.equal(a1[3], 25, "event file default when nothing is set");
   assert.equal(events.effectiveAdjusts(s1, { t3: 0 }, {})[3], 0, "an explicit 0 replaces the file default");
 });
+
+test("Singapore Stage 1: every real pairing matches our pairing rules, round by round", () => {
+  global.self = global;
+  self.MajorEvents = [];
+  delete require.cache[require.resolve("../events/singapore-2026.js")];
+  require("../events/singapore-2026.js");
+  const view = events.stageView(events.validateEvent(self.MajorEvents[0]), "stage-1");
+  assert.equal(view.results.size, 33);
+  // Play the stage with every real result fixed; the engine pairs each round from the real results so far.
+  const trace = [];
+  const flat = view.teams.map(() => view.teams.map(() => 0.5));
+  const res = engine.playSwiss(flat, () => 0.5, { trace, fixed: view.results, series: view.series });
+  for (let round = 1; round <= 5; round++) {
+    const engineKeys = trace.filter((t) => t.round === round).map((t) => t.key).sort();
+    const realKeys = [...view.results.keys()].filter((k) => k.startsWith(round + ":")).sort();
+    assert.deepEqual(engineKeys, realKeys, `round ${round} pairings`);
+  }
+  assert.ok(trace.every((t) => t.fixed), "every simulated match is a real result");
+  const finish = Object.fromEntries(view.teams.map((t, i) => [t.name, engine.FINISHES[res.finish[i]]]));
+  assert.equal(finish.NIP, "3–0"); assert.equal(finish.FlyQuest, "3–0");
+  assert.equal(finish.Liquid, "3–1"); assert.equal(finish.PARIVISION, "3–1"); assert.equal(finish["Eternal Fire"], "3–1");
+  assert.equal(finish["BC.Game"], "0–3"); assert.equal(finish.DENDELE, "0–3");
+});
