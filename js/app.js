@@ -21,6 +21,8 @@
     many: { count: 20000, seed: DEFAULT_SEED, token: 0, running: false, data: null, sort: { key: "qual", dir: -1 }, timer: 0 },
     cards: [],
     target: 5,
+    poolMetric: 1,
+    logosOnly: false,
     matrixFmt: "bo1",
     matchup: { a: 0, b: 1 },
   };
@@ -29,7 +31,7 @@
 
   function teamChip(i) {
     const t = state.teams[i];
-    return `<span class="team"><img class="logo" src="${esc(t.logo)}" alt="" decoding="async" referrerpolicy="no-referrer">` +
+    return `<span class="team" title="${esc(t.name)}"><img class="logo" src="${esc(t.logo)}" alt="" decoding="async" referrerpolicy="no-referrer">` +
       `<span class="mono">${esc(t.name.slice(0, 2).toUpperCase())}</span><span class="name">${esc(t.name)}</span></span>`;
   }
   const teamLogo = (i) => {
@@ -97,7 +99,7 @@
 
     $("eventLabel").textContent = `${event.name} · ${event.stage}`;
     document.title = `${event.name} ${event.stage} · Pick’Em Simulator`;
-    buildCards();
+    renderPickem();
     buildRatingsTable();
     buildMatchupSelects();
     renderAbout();
@@ -481,45 +483,104 @@
     });
   }
 
-  // ------------------------------------------------------------ Pick'Em cards
+  // ------------------------------------------------------------ Pick'Em builder (drag & drop)
 
-  function buildCards() {
-    $("cards").innerHTML = state.cards.map((card, c) => `<article class="pcard" data-card="${c}">
-      <header><h3>${esc(card.name)}</h3>
-        <div class="toolbar"><button class="btn small" data-act="best" title="Maximise the average number of correct picks">Best expected</button>
-        <button class="btn small" data-act="opt" title="Search for the card with the highest chance of reaching the target">Maximize chance</button></div></header>
-      ${S.SLOT_SIZES.map((size, slot) => `<div class="slotgroup"><h4>${S.SLOT_LABELS[slot]} <em>${size} ${size === 1 ? "pick" : "picks"}</em></h4>
-        <div class="picks">${Array.from({ length: size }, (_, pos) => `<div class="pick" data-slot="${slot}" data-pos="${pos}">
-          <span class="team logoholder"></span>
-          <select data-card="${c}" data-slot="${slot}" data-pos="${pos}" aria-label="${esc(card.name)}, ${S.SLOT_LABELS[slot]}, pick ${pos + 1}">
-            <option value="-1">Choose…</option>${state.teams.map((t, i) => `<option value="${i}">${esc(t.name)}</option>`).join("")}</select>
-          <span class="p"></span></div>`).join("")}</div></div>`).join("")}
-      <div class="cardstats" id="cardStats${c}"></div></article>`).join("");
-    state.cards.forEach((_, c) => updateCard(c));
+  const ZONES = [
+    { slot: 0, label: "3–0", cls: "z0" },
+    { slot: 2, label: "0–3", cls: "z2" },
+    { slot: 1, label: "Advance · 3–1 or 3–2", cls: "z1" },
+  ];
+  const drag = { src: null, tile: null, startX: 0, startY: 0, pointerId: null, active: false, ghost: null, over: null, justDragged: false };
+  let selected = null;      // click-to-place source, same shape as drag.src
+  let focusKey = null;      // restores keyboard focus after a re-render
+
+  const slotProbs = () => {
+    const d = state.many.data;
+    return d ? S.slotProbabilities(d.counts, d.count) : null;
+  };
+
+  function tileHTML(team, { prob = null, v = 0, zc = "", attrs = "", chips = "", removable = false, cls = "", focusable = true } = {}) {
+    const name = state.teams[team].name;
+    return `<div class="tile ${cls}" ${focusable ? 'tabindex="0" role="button"' : ""} data-team="${team}" ${attrs} style="--v:${v.toFixed(2)};${zc}"
+      aria-label="${esc(name)}${prob !== null ? ", " + pct(prob, 0) : ""}" title="${esc(name)}${prob !== null ? " · " + pct(prob, 1) : ""}">
+      <span class="tlogo">${teamLogo(team)}</span><span class="tname">${esc(name)}</span>
+      <span class="tprob num">${prob !== null ? pct(prob, 0) : "&nbsp;"}</span>${chips}
+      ${removable ? `<button class="remove" aria-label="Remove ${esc(name)} from the card" title="Remove">×</button>` : ""}</div>`;
   }
 
-  function updateAllCards() { state.cards.forEach((_, c) => updateCard(c)); renderScenario(); }
+  const sourceKey = (src) => (src ? (src.type === "pool" ? `pool:${src.team}` : `${src.card}:${src.slot}:${src.pos}`) : "");
 
-  function updateCard(c) {
-    const card = state.cards[c], root = document.querySelector(`.pcard[data-card="${c}"]`);
-    if (!root) return;
-    const data = state.many.data;
-    const P = data ? S.slotProbabilities(data.counts, data.count) : null;
-    const chosen = card.slots.flat().filter((t) => t >= 0);
-    root.querySelectorAll(".pick").forEach((pickEl) => {
-      const slot = +pickEl.dataset.slot, pos = +pickEl.dataset.pos, team = card.slots[slot][pos];
-      pickEl.querySelector("select").value = team;
-      pickEl.querySelector(".logoholder").innerHTML = team >= 0 ? teamLogo(team) : "";
-      pickEl.querySelector(".p").textContent = team >= 0 && P ? pct(P[team][slot], 0) : "";
-      pickEl.classList.toggle("dup", team >= 0 && chosen.filter((t) => t === team).length > 1);
-    });
-    const box = $("cardStats" + c);
-    if (!S.isCardValid(card.slots)) { box.innerHTML = `<p class="warn">Pick 10 different teams to score this card.</p>`; return; }
-    if (!data) { box.innerHTML = `<p class="muted">Waiting for the simulation…</p>`; return; }
+  function renderPickem() {
+    if (drag.active) return;
+    const P = slotProbs();
+    const metric = state.poolMetric;
+    const zcolor = ["--zc:var(--good)", "--zc:var(--accent)", "--zc:var(--bad)"];
+
+    // Pool
+    document.querySelectorAll("#poolMetric button").forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.metric === metric)));
+    const order = state.teams.map((_, i) => i);
+    if (P) order.sort((a, b) => P[b][metric] - P[a][metric] || a - b);
+    const metricMax = P ? Math.max(...P.map((p) => p[metric])) || 1 : 1;
+    $("poolTiles").innerHTML = order.map((i) => {
+      const chips = state.cards.map((c) => c.slots.flat().includes(i) ? `<i class="chip-card" title="On ${esc(c.name)}">${esc(c.name.slice(-1))}</i>` : "").join("");
+      const isSel = selected?.type === "pool" && selected.team === i;
+      return tileHTML(i, { prob: P ? P[i][metric] : null, v: P ? P[i][metric] / metricMax : 0, zc: zcolor[metric],
+        chips: chips ? `<span class="chips">${chips}</span>` : "", cls: isSel ? "selected" : "" });
+    }).join("");
+    $("pool").classList.toggle("has-sel", !!selected);
+    $("poolHint").textContent = P ? `Tile shows each team’s chance of ${S.SLOT_LABELS[metric]}. Sorted high to low.` : "Waiting for the simulation…";
+
+    // Cards
+    const total = state.cards.length;
+    $("addCard").disabled = total >= 4;
+    $("cards").classList.toggle("has-sel", !!selected);
+    $("cards").innerHTML = state.cards.map((card, c) => {
+      const placed = card.slots.flat().filter((t) => t >= 0).length;
+      const zones = ZONES.map(({ slot, label, cls }) => `<div class="zone ${cls} ${slot === 1 ? "wide" : ""}" data-card="${c}" data-slot="${slot}">
+        <h4>${label} <em>${card.slots[slot].filter((t) => t >= 0).length}/${S.SLOT_SIZES[slot]}</em></h4>
+        <div class="slotrow">${card.slots[slot].map((team, pos) => {
+          const key = `${c}:${slot}:${pos}`;
+          const isSel = selected && sourceKey(selected) === key;
+          const inner = team >= 0
+            ? tileHTML(team, { prob: P ? P[team][slot] : null, v: P ? Math.min(1, P[team][slot] / (slot === 0 ? 0.5 : 1)) : 0,
+              zc: zcolor[slot], attrs: `data-card="${c}" data-slot="${slot}" data-pos="${pos}"`, removable: true, cls: isSel ? "selected" : "" })
+            : `<span class="slot-empty" aria-hidden="true">+</span>`;
+          return `<div class="slot ${team >= 0 ? "filled" : ""}" data-card="${c}" data-slot="${slot}" data-pos="${pos}"
+            ${team < 0 ? `tabindex="0" role="button" aria-label="${esc(card.name)}, ${label}, empty slot ${pos + 1}"` : ""}>${inner}</div>`;
+        }).join("")}</div></div>`).join("");
+      return `<article class="pcard" data-card="${c}">
+        <header><h3>${esc(card.name)} <small class="muted num">${placed}/10</small></h3>
+          <div class="toolbar"><button class="btn small" data-act="best" title="Fill with the card that maximises the average number of correct picks">Best expected</button>
+          <button class="btn small" data-act="opt" title="Search for the card with the highest chance of reaching your target">Maximize chance</button>
+          <button class="btn small" data-act="clear">Clear</button>
+          ${total > 1 ? `<button class="btn small" data-act="delete" aria-label="Delete ${esc(card.name)}">Delete</button>` : ""}</div></header>
+        <div class="zones">${zones}</div>
+        <div class="cardstats">${cardStatsHTML(c)}</div></article>`;
+    }).join("");
+
+    if (focusKey) {
+      const el = document.querySelector(`#tab-pickem [data-card="${focusKey.split(":")[0]}"][data-slot="${focusKey.split(":")[1]}"][data-pos="${focusKey.split(":")[2]}"][tabindex]`)
+        || document.querySelector(`#tab-pickem .slot[data-card="${focusKey.split(":")[0]}"][data-slot="${focusKey.split(":")[1]}"][data-pos="${focusKey.split(":")[2]}"]`);
+      el?.focus();
+      focusKey = null;
+    }
+  }
+
+  function cardStatsHTML(c) {
+    const card = state.cards[c], data = state.many.data;
+    const placed = card.slots.flat().filter((t) => t >= 0).length;
+    if (!S.isCardValid(card.slots)) {
+      const hint = `<p class="warn">${placed}/10 placed. Drop ${10 - placed} more ${10 - placed === 1 ? "team" : "teams"} to see this card’s odds.</p>`;
+      if (!data || !placed) return hint;
+      const P = slotProbs();
+      const sofar = card.slots.reduce((sum, teams, slot) => sum + teams.reduce((s, t) => s + (t >= 0 ? P[t][slot] : 0), 0), 0);
+      return hint + `<p class="muted">Expected correct so far: <b class="num">${sofar.toFixed(2)}</b></p>`;
+    }
+    if (!data) return `<p class="muted">Waiting for the simulation…</p>`;
     const dist = S.hitDistribution(data.codes, N, data.count, S.flattenCard(card.slots));
     const { pAtLeast, expected } = S.cardStats(dist, data.count, state.target);
     const shares = dist.map((d) => d / data.count), max = Math.max(...shares);
-    box.innerHTML = `<div class="bigstats">
+    return `<div class="bigstats">
         <div class="bigstat"><b>${pct(pAtLeast)}</b><span>chance of ${state.target}+ correct</span></div>
         <div class="bigstat"><b>${expected.toFixed(2)}</b><span>expected correct picks</span></div></div>
       <div><div class="hist" role="img" aria-label="Distribution of correct picks">${shares.map((sh, k) =>
@@ -527,37 +588,207 @@
         <div class="histlabels">${shares.map((_, k) => `<span>${k}</span>`).join("")}</div></div>`;
   }
 
-  function bindCardControls() {
-    $("cards").addEventListener("change", (e) => {
-      const sel = e.target.closest("select[data-card]"); if (!sel) return;
-      const c = +sel.dataset.card;
-      state.cards[c].slots[+sel.dataset.slot][+sel.dataset.pos] = +sel.value;
-      updateCard(c); renderScenario(); save();
+  function updateAllCards() { renderPickem(); renderScenario(); }
+
+  /** Applies a drop. Returns true when the cards changed. */
+  function applyDrop(src, target) {
+    if (!src || !target) return false;
+    if (target.type === "pool") {
+      if (src.type !== "slot") return false;
+      state.cards[src.card].slots[src.slot][src.pos] = -1;
+      return true;
+    }
+    const slots = state.cards[target.card].slots;
+    let { slot, pos } = target;
+    if (target.type === "zone") {
+      pos = slots[slot].indexOf(-1);
+      if (pos < 0) return false;                       // zone is full: drop on a specific team to replace it
+    }
+    const team = src.team, occupant = slots[slot][pos];
+    if (src.type === "slot" && src.card === target.card) {   // move / swap inside one card
+      slots[src.slot][src.pos] = occupant;
+      slots[slot][pos] = team;
+      return true;
+    }
+    // From the pool or another card (copy). If the team is already on this card, it moves here.
+    slots.forEach((arr, s) => arr.forEach((t, p) => { if (t === team) arr[p] = occupant; }));
+    slots[slot][pos] = team;
+    return true;
+  }
+
+  function commit(changed) {
+    if (!changed) return;
+    save(); renderPickem(); renderScenario();
+  }
+
+  function targetFromElement(el) {
+    const slotEl = el?.closest?.(".slot");
+    if (slotEl) return { type: "slot", card: +slotEl.dataset.card, slot: +slotEl.dataset.slot, pos: +slotEl.dataset.pos, el: slotEl };
+    const zoneEl = el?.closest?.(".zone");
+    if (zoneEl) return { type: "zone", card: +zoneEl.dataset.card, slot: +zoneEl.dataset.slot, el: zoneEl };
+    const poolEl = el?.closest?.("#pool");
+    if (poolEl) return { type: "pool", el: poolEl };
+    return null;
+  }
+
+  function sourceFromTile(tile) {
+    const team = +tile.dataset.team;
+    return tile.dataset.card === undefined ? { type: "pool", team }
+      : { type: "slot", team, card: +tile.dataset.card, slot: +tile.dataset.slot, pos: +tile.dataset.pos };
+  }
+
+  function endDrag() {
+    drag.ghost?.remove();
+    drag.tile?.classList.remove("dragging");
+    drag.over?.classList.remove("over");
+    document.body.classList.remove("is-dragging");
+    Object.assign(drag, { src: null, tile: null, active: false, ghost: null, over: null, pointerId: null });
+  }
+
+  function bindPickem() {
+    const root = $("tab-pickem");
+
+    root.addEventListener("pointerdown", (e) => {
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      const tile = e.target.closest(".tile");
+      if (!tile || e.target.closest(".remove")) return;
+      Object.assign(drag, { src: sourceFromTile(tile), tile, startX: e.clientX, startY: e.clientY, pointerId: e.pointerId, active: false });
     });
-    $("cards").addEventListener("click", async (e) => {
-      const btn = e.target.closest("button[data-act]"); if (!btn) return;
-      const data = state.many.data;
-      if (!data) { $("status").textContent = "Run a simulation first."; return; }
-      const c = +btn.closest(".pcard").dataset.card, card = state.cards[c];
-      const best = S.bestExpectedCard(S.slotProbabilities(data.counts, data.count));
-      if (btn.dataset.act === "best") card.slots = best;
-      else {
-        const label = btn.textContent;
-        btn.disabled = true; btn.textContent = "Optimizing…";
-        await new Promise((r) => setTimeout(r, 30));
-        const starts = [best];
-        if (S.isCardValid(card.slots)) starts.push(card.slots.map((s) => [...s]));
-        const score = (slots) => S.cardStats(S.hitDistribution(data.codes, N, data.count, S.flattenCard(slots)), data.count, state.target).pAtLeast;
-        const candidates = starts.map((st) => S.optimizeCard(data.codes, N, data.count, st, state.target));
-        card.slots = candidates.sort((x, y) => score(y) - score(x))[0];
-        btn.disabled = false; btn.textContent = label;
+
+    document.addEventListener("pointermove", (e) => {
+      if (!drag.src || e.pointerId !== drag.pointerId) return;
+      if (!drag.active) {
+        if (Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) < 6) return;
+        drag.active = true;
+        selected = null;
+        drag.tile.classList.add("dragging");
+        drag.ghost = drag.tile.cloneNode(true);
+        drag.ghost.classList.add("ghost");
+        drag.ghost.removeAttribute("tabindex");
+        document.body.appendChild(drag.ghost);
+        document.body.classList.add("is-dragging");
       }
-      updateCard(c); renderScenario(); save();
+      e.preventDefault();
+      drag.ghost.style.left = e.clientX + "px";
+      drag.ghost.style.top = e.clientY + "px";
+      if (e.clientY < 70) window.scrollBy(0, -14); else if (e.clientY > innerHeight - 70) window.scrollBy(0, 14);
+      const target = targetFromElement(document.elementFromPoint(e.clientX, e.clientY));
+      const el = target?.el ?? null;
+      if (el !== drag.over) { drag.over?.classList.remove("over"); el?.classList.add("over"); drag.over = el; }
+    });
+
+    const finish = (e) => {
+      if (!drag.src || e.pointerId !== drag.pointerId) return;
+      if (drag.active) {
+        const target = e.type === "pointerup" ? targetFromElement(document.elementFromPoint(e.clientX, e.clientY)) : null;
+        const src = drag.src;
+        endDrag();
+        drag.justDragged = true;
+        setTimeout(() => (drag.justDragged = false), 60);
+        commit(applyDrop(src, target));
+      } else {
+        drag.src = null; drag.tile = null;
+      }
+    };
+    document.addEventListener("pointerup", finish);
+    document.addEventListener("pointercancel", finish);
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") { if (drag.active) endDrag(); if (selected) { selected = null; renderPickem(); } }
+    });
+
+    // Click-to-place (also what keyboard activation uses)
+    root.addEventListener("click", async (e) => {
+      if (drag.justDragged) return;
+      const keyboard = e.detail === 0;
+      const removeBtn = e.target.closest(".remove");
+      if (removeBtn) {
+        const t = removeBtn.closest(".tile");
+        state.cards[+t.dataset.card].slots[+t.dataset.slot][+t.dataset.pos] = -1;
+        selected = null; commit(true); return;
+      }
+      const act = e.target.closest("button[data-act]");
+      if (act) { await runCardAction(act); return; }
+
+      const tile = e.target.closest(".tile");
+      const target = targetFromElement(e.target);
+      if (!selected) {
+        if (tile) { selected = sourceFromTile(tile); renderPickem(); }
+        return;
+      }
+      const src = selected;
+      if (!target) { selected = null; renderPickem(); return; }
+      if (target.type === "pool" && src.type === "pool") {   // switch / toggle selection in the pool
+        selected = tile && tile.dataset.team !== String(src.team) ? sourceFromTile(tile) : null;
+        renderPickem(); return;
+      }
+      selected = null;
+      if (keyboard && target.type === "slot") focusKey = `${target.card}:${target.slot}:${target.pos}`;
+      if (!applyDrop(src, target)) renderPickem(); else commit(true);
+    });
+
+    root.addEventListener("keydown", (e) => {
+      if ((e.key === "Enter" || e.key === " ") && e.target.matches(".tile, .slot")) { e.preventDefault(); e.target.click(); }
+    });
+
+    $("poolMetric").addEventListener("click", (e) => {
+      const b = e.target.closest("button"); if (!b) return;
+      state.poolMetric = +b.dataset.metric; renderPickem();
     });
     $("target").addEventListener("change", (e) => {
       state.target = Math.max(1, Math.min(10, Math.round(+e.target.value) || 5)); e.target.value = state.target;
-      state.cards.forEach((_, c) => updateCard(c)); save();
+      renderPickem(); save();
     });
+    $("addCard").addEventListener("click", () => {
+      if (state.cards.length >= 4) return;
+      const used = new Set(state.cards.map((c) => c.name));
+      const letter = "ABCD".split("").find((l) => !used.has("Card " + l));
+      state.cards.push({ name: "Card " + letter, slots: [[-1, -1], new Array(6).fill(-1), [-1, -1]] });
+      $("addCard").disabled = state.cards.length >= 4;
+      commit(true);
+    });
+  }
+
+  async function runCardAction(btn) {
+    const c = +btn.closest(".pcard").dataset.card, card = state.cards[c], data = state.many.data;
+    const act = btn.dataset.act;
+    selected = null;
+    if (act === "clear") { card.slots = [[-1, -1], new Array(6).fill(-1), [-1, -1]]; commit(true); return; }
+    if (act === "delete") {
+      state.cards.splice(c, 1);
+      $("addCard").disabled = false;
+      commit(true); return;
+    }
+    if (!data) { $("status").textContent = "Run a simulation first."; return; }
+    const best = S.bestExpectedCard(S.slotProbabilities(data.counts, data.count));
+    if (act === "best") card.slots = best;
+    else {
+      const label = btn.textContent;
+      btn.disabled = true; btn.textContent = "Optimizing…";
+      await new Promise((r) => setTimeout(r, 30));
+      const starts = [best];
+      if (S.isCardValid(card.slots)) starts.push(card.slots.map((s) => [...s]));
+      const score = (slots) => S.cardStats(S.hitDistribution(data.codes, N, data.count, S.flattenCard(slots)), data.count, state.target).pAtLeast;
+      card.slots = starts.map((st) => S.optimizeCard(data.codes, N, data.count, st, state.target)).sort((x, y) => score(y) - score(x))[0];
+    }
+    commit(true);
+  }
+
+  // ------------------------------------------------------------ view mode (logos only)
+
+  function applyViewMode() {
+    document.body.classList.toggle("logos-only", state.logosOnly);
+    document.querySelectorAll("#viewMode button").forEach((b) => b.setAttribute("aria-pressed", String((b.dataset.mode === "logos") === state.logosOnly)));
+    requestAnimationFrame(drawFlow);
+  }
+  function bindViewMode() {
+    try { state.logosOnly = localStorage.getItem("major-sim:logosOnly") === "1"; } catch { /* ignore */ }
+    $("viewMode").addEventListener("click", (e) => {
+      const b = e.target.closest("button"); if (!b) return;
+      state.logosOnly = b.dataset.mode === "logos";
+      try { localStorage.setItem("major-sim:logosOnly", state.logosOnly ? "1" : "0"); } catch { /* ignore */ }
+      applyViewMode();
+    });
+    applyViewMode();
   }
 
   // ------------------------------------------------------------ tabs & boot
@@ -583,7 +814,7 @@
       select.innerHTML = events.map((e) => `<option value="${esc(e.id)}">${esc(e.name)} · ${esc(e.stage)}</option>`).join("");
       select.addEventListener("change", () => loadEvent(select.value));
     }
-    bindTabs(); bindModelControls(); bindScenarioControls(); bindManyControls(); bindCardControls();
+    bindTabs(); bindModelControls(); bindScenarioControls(); bindManyControls(); bindPickem(); bindViewMode();
     loadEvent(events[0].id);
   }
 

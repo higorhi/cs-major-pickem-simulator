@@ -3,7 +3,9 @@
 Swiss-stage simulator for CS2 Majors (16-team Swiss, Bo1 / Bo3 elimination matches).
 
 - **Scenario**: one interactive bracket. Pin results and the rest re-pairs.
-- **Simulations**: thousands of brackets, finish odds per team (3–0 … 0–3), Pick’Em card scoring and optimisation.
+- **Simulations**: thousands of brackets and finish odds per team (3–0 … 0–3).
+- **Pick’Em**: drag-and-drop card builder (click-to-place and keyboard also work), live odds, best-card optimisation.
+- **Logos only** toggle (header): hides team names everywhere for a denser layout.
 - **Model**: VRS / HLTV blend, manual adjustments, matchup check, head-to-head matrix.
 
 ## Run
