@@ -71,14 +71,14 @@
       <header>
         <h3><i class="swatch-dot" style="background:${CARD_COLORS[c % CARD_COLORS.length]}"></i>${esc(card.name)}${placed < 7 ? ` <small class="muted num">${placed}/7</small>` : ""}</h3>
         <div class="cstats">${stats}</div>
-        <div class="toolbar"><div class="maxctl" role="group" aria-label="Fill ${esc(card.name)} automatically">
+        <div class="toolbar">${valid ? "" : `<div class="maxctl" role="group" aria-label="Fill ${esc(card.name)} automatically">
             <button class="btn small" data-act="max" title="Replace this card with the best bracket for the goal on the right">Maximize</button>${goalSelect}
             <span class="tip" tabindex="0"><span class="tipicon" aria-hidden="true">?</span><span class="tipbox" role="tooltip">
               <b>All three goals</b> finds the bracket most likely to complete Valve’s three playoff challenges at once: 2+ correct quarterfinals, 1+ correct semifinal and the champion.
               <b>The champion pick</b> picks the most likely champion first, then the best bracket around it.
               <b>Number of right picks</b> maximizes the average number of correct picks out of 7.
               <span class="muted">All 128 possible brackets are checked on start-of-stage simulations (no playoff results, like in the game), using the “Odds from” setting.</span></span></span>
-          </div>
+          </div>`}
           <button class="iconbtn" data-act="clear" title="Clear all picks on ${esc(card.name)}" aria-label="Clear ${esc(card.name)}">${App.ICON_ERASER}</button>
           ${total > 1 ? `<button class="iconbtn danger" data-act="delete" title="Delete ${esc(card.name)}" aria-label="Delete ${esc(card.name)}">${App.ICON_TRASH}</button>` : ""}</div>
       </header>
@@ -146,7 +146,7 @@
   function bindPlayoffCards() {
     try { state.maxGoalPlayoff = localStorage.getItem("major-sim:maxGoalPlayoff") || "all"; } catch { state.maxGoalPlayoff = "all"; }
     $("cards").addEventListener("click", (e) => {
-      const tile = e.target.closest(".potile"); if (!tile) return;
+      const tile = e.target.closest(".potile"); if (!tile || $("pickemPanel").classList.contains("mode-tracking")) return;
       const card = state.cards[+tile.dataset.card], slot = +tile.dataset.slot, team = +tile.dataset.team;
       card.picks = S.setPlayoffPick(card.picks, slot, card.picks[slot] === team ? -1 : team);
       save(); renderPlayoffCards();

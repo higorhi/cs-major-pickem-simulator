@@ -42,6 +42,8 @@
     replay: null,         // null = latest; otherwise the last round whose real results are shown
     editing: {},          // stage id -> true while editing picks after the lock
     countLast: {},        // card index -> last headline value, for count-up animations
+    activeCard: null,     // card being edited (pool dims its teams)
+    editOpenedUnlocked: {}, // stage id -> builder was open before the stage locked
   };
 
   // ------------------------------------------------------------ shared helpers
@@ -130,7 +132,7 @@
     state.eventAdjusts = { ...((store.readEvent(event.id) || {}).adjusts || {}) };
     renderStageBar();
     $("eventLabel").textContent = `${event.name} · ${view.label}`;
-    document.title = `${event.name} ${view.label} · Pick’Em Simulator`;
+    document.title = `USCG Pick’Em Simulator · ${event.name} ${view.label}`;
     document.body.classList.toggle("stage-unset", !simulatable(view));
     document.body.classList.toggle("stage-playoffs", view.type === "playoffs");
     const po = view.type === "playoffs";
@@ -167,6 +169,7 @@
     state.many.pendingKey = null;
     state.matchup = { a: 0, b: 1 };
     state.replay = null;
+    state.activeCard = null;
 
     const shipped = S.checkShippedResults(view);
     const { merged, replaced } = S.mergeResults(shipped.kept, S.resultsFromKeys(saved.results, view.keys));
@@ -424,7 +427,17 @@
 
   const todayISO = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
   const stageLocked = () => S.isLocked(state.stage, state.results.size, todayISO());
-  const cardModeNow = () => S.cardMode(stageLocked(), App.viewingPoint(), !!state.editing[state.stage.id]);
+  const cardComplete = (c) => (c.picks ? S.isPlayoffCardValid(c.picks) : S.isCardValid(c.slots));
+  /** Editing state of the current stage; on first view it follows editsByDefault. */
+  function isEditing() {
+    const id = state.stage.id, locked = stageLocked();
+    if (!(id in state.editing)) state.editing[id] = S.editsByDefault(locked, state.cards.some((c) => !cardComplete(c)));
+    // When the first result locks a stage, an open builder closes into the tracking view.
+    if (locked && state.editOpenedUnlocked[id]) { state.editing[id] = false; state.editOpenedUnlocked[id] = false; }
+    if (state.editing[id] && !locked) state.editOpenedUnlocked[id] = true;
+    return state.editing[id];
+  }
+  const cardModeNow = () => S.cardMode(stageLocked(), App.viewingPoint(), isEditing());
 
   /** Start-of-stage simulations (no real results): the Picks lock point's run, used by Maximize at every viewing point. */
   const lockData = () => getRun(new Map());
@@ -493,6 +506,6 @@
     if (events.length > 1) select.value = state.event.id;
   }
 
-  Object.assign(App, { simulateSweep, getRun, cachedRun, lockData, lockViewData, stageLocked, cardModeNow, todayISO, reducedMotion, animateHeight, durationFor, countTo, S, N, DEFAULT_SEED, $, esc, pct, signed, events, SWEEP, MAX_PER_WEIGHT, CARD_COLORS, state, scoresHTML, teamChip, teamLogo, store, save, computeAdjusts, ownResults, activeResults, defaultCards, defaultStageId, stageStatusOf, loadStage, renderStageBar, writeRoute, openRoute, showPage, simulatable, recompute, sweepKey, requestMany, viewData, weightLabel, viewLabel, setView, runMany, applyViewMode, bindViewMode, bindTabs, boot });
+  Object.assign(App, { cardComplete, isEditing, simulateSweep, getRun, cachedRun, lockData, lockViewData, stageLocked, cardModeNow, todayISO, reducedMotion, animateHeight, durationFor, countTo, S, N, DEFAULT_SEED, $, esc, pct, signed, events, SWEEP, MAX_PER_WEIGHT, CARD_COLORS, state, scoresHTML, teamChip, teamLogo, store, save, computeAdjusts, ownResults, activeResults, defaultCards, defaultStageId, stageStatusOf, loadStage, renderStageBar, writeRoute, openRoute, showPage, simulatable, recompute, sweepKey, requestMany, viewData, weightLabel, viewLabel, setView, runMany, applyViewMode, bindViewMode, bindTabs, boot });
   document.addEventListener("DOMContentLoaded", boot);
 })();

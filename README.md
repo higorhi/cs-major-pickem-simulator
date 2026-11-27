@@ -1,6 +1,6 @@
 # CS2 Major Pick’Em Simulator
 
-Pick’Em simulator for CS2 Majors: every stage of a Major (three 16-team Swiss stages and the 8-team playoffs), built around how a player uses Pick’Em.
+**USCG Pick’Em Simulator**, made for Us Cara Gaming. A Pick’Em simulator for CS2 Majors: every stage of a Major (three 16-team Swiss stages and the 8-team playoffs), built around how a player uses Pick’Em.
 
 - **Stage, then moment, then page.** Pick a stage at the top; its **timeline** (Picks lock → after each round → Final) shows how far the real stage has gone and which moment you are viewing. Every page follows the viewing point, so “how was my card after round 4?” is one click.
 - **My picks**: build cards before the stage locks (drag and drop, or Maximize, which always uses the odds at picks lock, as in the game). After the lock, cards become tickets: the chance of reaching your target at the viewing point, a trend line from picks lock to now, and each pick marked right, wrong or still open. Playoff cards are 7-pick brackets scored on Valve’s three goals. “Does my card depend on which ranking you trust?” compares cards across 0–100% VRS.
@@ -113,3 +113,4 @@ The loader validates the file and reports the stage and team at fault. A minimal
 - `assets/logos/`: team logos from Liquipedia (CC-BY-SA 3.0), fetched with `npm run logos`.
 - `assets/brand/cs2-logo.svg`: Counter-Strike 2 wordmark (Wikimedia Commons, public domain).
 - `assets/brand/background.jpg`: generated backdrop.
+- `assets/fonts/audiowide.woff2`: Audiowide by Astigmatic (SIL Open Font License), used for the USCG wordmark.

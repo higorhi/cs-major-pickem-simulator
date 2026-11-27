@@ -190,10 +190,14 @@ test("picks lock at the first result or once the start day has passed; card mode
   assert.equal(events.isLocked(view, 0, "2026-11-28"), false, "the start day itself is still open until a result exists");
   assert.equal(events.isLocked(view, 0, "2026-11-29"), true);
   assert.equal(events.isLocked(view, 1, "2026-11-20"), true);
-  assert.equal(events.cardMode(false, 0, false), "build");
-  assert.equal(events.cardMode(true, 0, false), "build", "Picks lock point is always build mode");
-  assert.equal(events.cardMode(true, 3, false), "tracking");
+  assert.equal(events.cardMode(false, 0, true), "build");
+  assert.equal(events.cardMode(true, 0, true), "build", "editing at Picks lock needs no locked note");
   assert.equal(events.cardMode(true, 3, true), "edit");
+  assert.equal(events.cardMode(false, 0, false), "tracking", "a full card can be collapsed before the lock too");
+  assert.equal(events.cardMode(true, 3, false), "tracking");
+  assert.equal(events.editsByDefault(false, true), true);
+  assert.equal(events.editsByDefault(false, false), false, "complete cards open as tickets");
+  assert.equal(events.editsByDefault(true, true), false, "locked stages open as tickets");
 });
 
 test("trend planning: only points whose settings or fixed results changed are recomputed", () => {

@@ -98,8 +98,14 @@
   /** Picks lock once a stage has any real result or its first day has passed (today as YYYY-MM-DD, local). */
   const isLocked = (view, resultCount, today) => resultCount > 0 || (!!view.startDate && today > view.startDate);
 
-  /** Card mode: "build" before the lock or at the Picks lock point, "edit" when editing after the lock, "tracking" otherwise. */
-  const cardMode = (locked, viewingPoint, editing) => (!locked || viewingPoint === 0 ? "build" : editing ? "edit" : "tracking");
+  /**
+   * Card mode. While editing: "build" before the lock or at the Picks lock point, "edit" (with the locked note) after it.
+   * Not editing: "tracking", the compact ticket view.
+   */
+  const cardMode = (locked, viewingPoint, editing) => (!editing ? "tracking" : locked && viewingPoint > 0 ? "edit" : "build");
+
+  /** Whether a stage opens in the builder: only when it is not locked yet and a card still has empty picks. */
+  const editsByDefault = (locked, anyIncomplete) => !locked && anyIncomplete;
 
   /** Real results of rounds 1..round only (Map matchKey -> winner). */
   const resultsUpTo = (results, round) => new Map([...results].filter(([key]) => Number(key.split(":")[0]) <= round));
@@ -145,5 +151,5 @@
   // The playoff engine loads after this module in the browser; resolve it when needed.
   const bracketEngine = () => (typeof module === "object" && module.exports ? require("./playoffs.js") : engine);
 
-  return { STAGE_SIZE, STAGE_MATCHES, validateEvent, stageView, effectiveAdjusts, isLocked, cardMode, resultsUpTo, trendPointKey, planTrend, stageStatus, checkShippedResults };
+  return { STAGE_SIZE, STAGE_MATCHES, validateEvent, stageView, effectiveAdjusts, isLocked, cardMode, editsByDefault, resultsUpTo, trendPointKey, planTrend, stageStatus, checkShippedResults };
 });

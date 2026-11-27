@@ -60,10 +60,11 @@
     const locked = App.stageLocked();
     const date = state.stage.startDate ? new Date(state.stage.startDate + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "the stage start";
     $("pickemHelp").hidden = mode !== "build" || locked;
-    $("editPicks").hidden = mode === "build";
-    $("editPicks").textContent = mode === "edit" ? "Done editing" : "Edit picks";
-    $("lockNote").hidden = !locked;
-    $("lockNote").innerHTML = mode === "tracking" ? `<span class="lock-badge">Locked ${esc(date)}</span> Tracking your picks as results come in.`
+    $("editPicks").hidden = false;
+    $("editPicks").textContent = mode === "tracking" ? "Edit picks" : "Done editing";
+    $("lockNote").hidden = !locked && mode !== "tracking";
+    $("lockNote").innerHTML = !locked ? `<span class="lock-badge open">Open</span> Picks lock when the stage starts (${esc(date)}).`
+      : mode === "tracking" ? `<span class="lock-badge">Locked ${esc(date)}</span> Tracking your picks as results come in.`
       : mode === "edit" ? `<span class="lock-badge">Locked ${esc(date)}</span> In the game these picks are locked; editing here is for exploring.`
       : `<span class="lock-badge">Picks lock</span> Odds before any result of this stage, as when picks were made.`;
     return mode;
@@ -79,6 +80,14 @@
     });
   }
 
+  /** The card being worked on: the last one touched, else the first with empty picks. */
+  function activeCard() {
+    if (state.activeCard != null && state.cards[state.activeCard]) return state.activeCard;
+    const i = state.cards.findIndex((c) => !App.cardComplete(c));
+    return i < 0 ? 0 : i;
+  }
+  const setActiveCard = (c) => { if (Number.isInteger(c) && state.cards[c]) state.activeCard = c; };
+
   function renderPickem() {
     if (drag.active) return;
     renderMode();
@@ -92,12 +101,17 @@
     const order = state.teams.map((_, i) => i);
     if (P) order.sort((a, b) => P[b][metric] - P[a][metric] || a - b);
     const metricMax = P ? Math.max(...P.map((p) => p[metric])) || 1 : 1;
+    const active = activeCard();
+    const onActive = new Set(state.cards[active] ? state.cards[active].slots.flat() : []);
     $("poolTiles").innerHTML = order.map((i) => {
       const chips = state.cards.map((c) => c.slots.flat().includes(i) ? `<i class="chip-card" title="On ${esc(c.name)}">${esc(c.name.slice(-1))}</i>` : "").join("");
       const isSel = selected?.type === "pool" && selected.team === i;
+      const placed = onActive.has(i);
       return tileHTML(i, { prob: P ? P[i][metric] : null, v: P ? P[i][metric] / metricMax : 0, zc: zcolor[metric],
-        chips: chips ? `<span class="chips">${chips}</span>` : "", cls: isSel ? "selected" : "" });
+        chips: (chips ? `<span class="chips">${chips}</span>` : "") + (placed ? `<span class="placed-mark" title="Already on ${esc(state.cards[active].name)}">✓</span>` : ""),
+        cls: [isSel ? "selected" : "", placed ? "placed" : ""].join(" ") });
     }).join("");
+    $("poolActive").textContent = state.cards[active] ? `Dimmed teams are already on ${state.cards[active].name}.` : "";
     $("pool").classList.toggle("has-sel", !!selected);
     $("poolHint").textContent = P ? `Tile shows each team’s chance of ${S.SLOT_LABELS[metric]}. Sorted high to low.` : "Waiting for the simulation…";
 
@@ -123,11 +137,11 @@
           return `<div class="slot ${team >= 0 ? "filled" : ""}" data-card="${c}" data-slot="${slot}" data-pos="${pos}"
             ${team < 0 ? `tabindex="0" role="button" aria-label="${esc(card.name)}, ${label}, empty slot ${pos + 1}"` : ""}>${inner}</div>`;
         }).join("")}</div></div>`).join("");
-      return `<article class="pcard" data-card="${c}">
+      return `<article class="pcard ${c === activeCard() && total > 1 ? "active" : ""}" data-card="${c}">
         <header>
           <h3><i class="swatch-dot" style="background:${CARD_COLORS[c % CARD_COLORS.length]}"></i>${esc(card.name)}${placed < 10 ? ` <small class="muted num">${placed}/10</small>` : ""}</h3>
           <div class="cstats">${cardStatsHTML(c)}</div>
-          <div class="toolbar">${maximizeHTML(card)}
+          <div class="toolbar">${S.isCardValid(card.slots) ? "" : maximizeHTML(card)}
           <button class="iconbtn" data-act="clear" title="Clear all picks on ${esc(card.name)}" aria-label="Clear ${esc(card.name)}">${ICON_ERASER}</button>
           ${total > 1 ? `<button class="iconbtn danger" data-act="delete" title="Delete ${esc(card.name)}" aria-label="Delete ${esc(card.name)}">${ICON_TRASH}</button>` : ""}</div>
         </header>
@@ -393,6 +407,7 @@
         endDrag();
         drag.justDragged = true;
         setTimeout(() => (drag.justDragged = false), 60);
+        if (target && target.card != null) setActiveCard(target.card);
         commit(applyDrop(src, target));
       } else {
         drag.src = null; drag.tile = null;
@@ -431,6 +446,7 @@
       }
       selected = null;
       if (keyboard && target.type === "slot") focusKey = `${target.card}:${target.slot}:${target.pos}`;
+      if (target.card != null) setActiveCard(target.card);
       if (!applyDrop(src, target)) renderPickem(); else commit(true);
     });
 
@@ -442,6 +458,13 @@
     });
     try { state.maxGoal = localStorage.getItem("major-sim:maxGoal") === "exp" ? "exp" : "p"; } catch { /* ignore */ }
 
+    root.addEventListener("pointerdown", (e) => {
+      const card = e.target.closest(".pcard");
+      if (card && !root.classList.contains("mode-tracking") && +card.dataset.card !== activeCard()) {
+        setActiveCard(+card.dataset.card);
+        if (!e.target.closest(".tile, button, select")) renderPickem();
+      }
+    }, true);
     root.addEventListener("keydown", (e) => {
       if ((e.key === "Enter" || e.key === " ") && e.target.matches(".tile, .slot")) { e.preventDefault(); e.target.click(); }
     });
@@ -466,7 +489,7 @@
       renderPickem(); save();
     });
     $("editPicks").addEventListener("click", () => {
-      state.editing[state.stage.id] = !state.editing[state.stage.id];
+      state.editing[state.stage.id] = !App.isEditing();
       renderPickem();
     });
     $("addCard").addEventListener("click", () => {
@@ -481,6 +504,7 @@
   }
 
   async function runCardAction(btn) {
+    setActiveCard(+btn.closest(".pcard").dataset.card);
     if (state.stage.type === "playoffs") { App.playoffCardAction(btn); return; }
     const c = +btn.closest(".pcard").dataset.card, card = state.cards[c];
     const act = btn.dataset.act;
@@ -509,5 +533,5 @@
     commit(true);
   }
 
-  Object.assign(App, { renderMode, animateHeadlines, ZONES, drag, slotProbs, tileHTML, ICON_ERASER, ICON_TRASH, maximizeHTML, sourceKey, renderPickem, memo, slotsKey, scenarioScore, cardStatsHTML, sweepStats, sweepSummary, renderSweep, updateAllCards, applyDrop, commit, targetFromElement, sourceFromTile, endDrag, bindPickem, runCardAction });
+  Object.assign(App, { activeCard, setActiveCard, renderMode, animateHeadlines, ZONES, drag, slotProbs, tileHTML, ICON_ERASER, ICON_TRASH, maximizeHTML, sourceKey, renderPickem, memo, slotsKey, scenarioScore, cardStatsHTML, sweepStats, sweepSummary, renderSweep, updateAllCards, applyDrop, commit, targetFromElement, sourceFromTile, endDrag, bindPickem, runCardAction });
 })();

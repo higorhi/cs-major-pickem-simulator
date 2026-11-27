@@ -10,8 +10,16 @@ Makes Pick’Em cards behave like the game: built before a stage locks with only
 A stage’s picks SHALL count as locked once the stage has any real result or its start date has passed. Before the lock, viewing is always at “Picks lock”.
 
 #### Scenario: Upcoming stage
-- **WHEN** a stage has no results and has not started
-- **THEN** its cards are in build mode with the drag-and-drop builder and team pool
+- **WHEN** a stage has no results, has not started and a card has empty picks
+- **THEN** its cards open in build mode with the drag-and-drop builder and team pool
+
+#### Scenario: Collapsing complete cards before the lock
+- **WHEN** all cards are complete on an open stage
+- **THEN** the stage opens in the compact ticket view, and “Edit picks” / “Done editing” toggles the builder at any time
+
+#### Scenario: First result closes the builder
+- **WHEN** the builder is open and the first real result of the stage is recorded
+- **THEN** the cards switch to the tracking view
 
 #### Scenario: Locked stage
 - **WHEN** a stage has real results
@@ -23,6 +31,17 @@ In build mode, and whenever the viewing point is “Picks lock”, the team pool
 #### Scenario: Building on a finished stage
 - **WHEN** the user views a finished stage at “Picks lock”
 - **THEN** the pool shows pre-stage chances (no 100% / 0% certainties) and Maximize picks the best card from pre-stage odds
+
+### Requirement: Builder helps finish a card
+In the builder, pool teams already on the card being edited (the last card touched) SHALL be dimmed with a check, and Maximize SHALL only be offered on cards that still have empty picks.
+
+#### Scenario: Placing a team
+- **WHEN** the user drops NAVI on Card A
+- **THEN** NAVI’s pool tile dims with a check while Card A is the active card
+
+#### Scenario: Full card
+- **WHEN** a card has all its picks
+- **THEN** its Maximize button and goal picker are not shown
 
 ### Requirement: Maximize never uses results
 Maximize SHALL always choose cards from start-of-stage simulations, at any viewing point, and say so (“uses the odds at picks lock”).

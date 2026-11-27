@@ -35,6 +35,14 @@
 - [x] 6.2 Draw each card’s trend line with pending points, the viewing point highlighted and hover values; verify on Stage 1 that the trend has six points and matches the headline chance at each viewing point
 - [x] 6.3 Share one cached run per timeline point between the headline, trend, pool, Odds and Maximize (no re-simulation on revisits, no trend wobble); verified in the browser: after the trend fills, clicking R1, R2, R4, Lock and Final is instant, the trend line is unchanged and each headline equals its trend dot
 
-## 7. Integration
+## 7. Feedback round (after first use)
+
+- [x] 7.0a Pool dims teams already on the active card (with a check); verified by dropping NAVI on Card A in the browser
+- [x] 7.0b Maximize only on cards with empty picks; verified that full cards show no Maximize and a cleared card shows it again
+- [x] 7.0c “Edit picks” / “Done editing” always available; complete cards open as tickets; the first result closes an open builder; verified in the browser and with unit tests for the mode rules
+- [x] 7.0d Model lab rearranged into two balanced columns (settings + ratings | adjustments + explainer) with head-to-head full width; verified column heights within ~200 px
+- [x] 7.0e USCG synthwave wordmark centred in the header (embedded Audiowide, OFL), page title and favicon; verified the font loads offline in the bundle
+
+## 8. Integration
 
 - [x] 7.1 Playwright journey tests: (a) build and maximize picks before a stage, (b) enter a round of results and read the updated card, (c) on a finished stage, see the card’s chance after round 4 in one click; record clicks and scroll needed; run `npm test`, bundle, open the bundle offline, update the README and screenshots

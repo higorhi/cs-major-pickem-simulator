@@ -66,6 +66,13 @@ Explanations SHALL appear as “?” tips next to the thing they explain, with a
 - **WHEN** the user hovers or focuses a “?” tip
 - **THEN** the explanation appears and disappears when they leave
 
+### Requirement: Group branding
+The header SHALL show the group’s “USCG” wordmark (Us Cara Gaming) with “Pick’Em Simulator”, centred, in an embedded retro-futuristic typeface with a synthwave chrome-and-neon treatment; the page title SHALL read “USCG Pick’Em Simulator”.
+
+#### Scenario: Header
+- **WHEN** the app opens on a wide screen
+- **THEN** the USCG wordmark sits in the centre of the header, between the event on the left and the controls on the right
+
 ### Requirement: Visual theme
 The app SHALL use the CS2 logo in the header, a heavily blurred and darkened background image with an orange and blue glow, and translucent “glass” panels (background blur, light edge) that keep text contrast at WCAG AA. Browsers without background-blur support SHALL get solid dark panels. All theme assets SHALL be embedded in the single-file bundle.
 
