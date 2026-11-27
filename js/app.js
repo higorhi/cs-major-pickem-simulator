@@ -130,7 +130,7 @@
 
   function syncControls() {
     const s = state.settings;
-    $("weight").value = Math.round(s.vrsWeight * 100);
+    $("weight").value = $("scenarioWeight").value = Math.round(s.vrsWeight * 100);
     $("vrsScale").value = s.vrsScale;
     $("hltvManual").value = s.hltvScaleManual;
     $("gValue").textContent = S.GLICKO_G.toFixed(3);
@@ -143,6 +143,7 @@
   function updateModelLabels() {
     const s = state.settings, w = Math.round(s.vrsWeight * 100);
     $("weightReadout").textContent = `${w}% VRS · ${100 - w}% HLTV`;
+    $("scenarioWeightReadout").textContent = w === 0 ? "HLTV only" : w === 100 ? "VRS only" : `${w}% VRS`;
     document.querySelectorAll("#weightPresets button").forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.w === w)));
     document.querySelectorAll("#hltvMode button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === s.hltvScaleMode)));
     $("hltvManual").disabled = s.hltvScaleMode !== "manual";
@@ -150,12 +151,14 @@
     const auto = S.calibrateHltvScale(state.teams, s);
     const r = S.vrsHltvCorrelation(state.teams);
     $("hltvNote").textContent = s.hltvScaleMode === "auto"
-      ? `Calibrated to ${auto.toFixed(2)} by regressing VRS on ln(HLTV points) across the 16 teams (correlation r = ${r.toFixed(2)}).`
-      : `Manual value in use. Auto-calibration would give ${auto.toFixed(2)}.`;
+      ? `Auto = ${auto.toFixed(2)}, fitted so HLTV matches VRS across the field (VRS–HLTV correlation r = ${r.toFixed(2)}).`
+      : `Manual value. Auto would give ${auto.toFixed(2)} (VRS–HLTV correlation r = ${r.toFixed(2)}).`;
   }
 
   function bindModelControls() {
-    $("weight").addEventListener("input", (e) => { state.settings.vrsWeight = +e.target.value / 100; updateModelLabels(); recompute(); });
+    ["weight", "scenarioWeight"].forEach((id) => $(id).addEventListener("input", (e) => {
+      state.settings.vrsWeight = +e.target.value / 100; syncControls(); recompute();
+    }));
     $("weightPresets").addEventListener("click", (e) => {
       const b = e.target.closest("button"); if (!b) return;
       state.settings.vrsWeight = +b.dataset.w / 100; syncControls(); recompute();
@@ -189,6 +192,20 @@
       document.querySelectorAll("#matrixFormat button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
       renderMatrix();
     });
+    const pop = $("biasPop"), box = $("biasBox"), popBtn = pop.querySelector("button");
+    const setPop = (open) => { box.hidden = !open; popBtn.setAttribute("aria-expanded", String(open)); };
+    popBtn.addEventListener("click", () => setPop(box.hidden));
+    document.addEventListener("click", (e) => { if (!box.hidden && !pop.contains(e.target) && !e.target.closest("[data-open-bias]")) setPop(false); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !box.hidden) { setPop(false); popBtn.focus(); } });
+    document.addEventListener("click", (e) => {
+      if (e.target.closest("[data-open-bias]")) {
+        if (state.builderHidden) { state.builderHidden = false; applyBuilderState(); }
+        $("sweep").scrollIntoView({ behavior: "smooth", block: "start" });
+        setPop(true);
+      }
+      const sc = e.target.closest("[data-scroll]");
+      if (sc) $(sc.dataset.scroll).scrollIntoView({ behavior: "smooth", block: "start" });
+    });
     $("tab-lab").addEventListener("click", (e) => {
       const btn = e.target.closest(".logobtn"); if (!btn) return;
       const t = +btn.dataset.team, mu = state.matchup;
@@ -202,11 +219,10 @@
   function buildRatingsTable() {
     $("ratingsTable").innerHTML = `<thead><tr><th>#</th><th>Team</th><th>VRS</th><th>HLTV</th>
       <th title="VRS signal in Elo points vs field average">VRS signal</th><th title="HLTV signal in Elo points vs field average">HLTV signal</th>
-      <th title="Elo points added on top of the blend">Manual</th><th title="Blended rating used for win probabilities">Rating</th></tr></thead><tbody>` +
+      <th title="Elo points added on top of either ranking, at every weight">Manual</th></tr></thead><tbody>` +
       state.teams.map((t, i) => `<tr><td class="seed num">${i + 1}</td><td>${teamChip(i)}</td><td class="num">${t.vrs}</td><td class="num">${t.hltv}</td>
         <td class="num" id="rv${i}"></td><td class="num" id="rh${i}"></td>
-        <td><input class="adj num" id="adj${i}" data-team="${i}" type="number" min="-600" max="600" step="1" value="${state.adjusts[i]}" aria-label="Manual Elo adjustment for ${esc(t.name)}"></td>
-        <td class="num"><b id="rb${i}"></b></td></tr>`).join("") + "</tbody>";
+        <td><input class="adj num" id="adj${i}" data-team="${i}" type="number" min="-600" max="600" step="1" value="${state.adjusts[i]}" aria-label="Manual Elo adjustment for ${esc(t.name)}"></td></tr>`).join("") + "</tbody>";
   }
 
   function updateRatings() {
@@ -214,7 +230,6 @@
     state.teams.forEach((_, i) => {
       $("rv" + i).textContent = signed(S.natsToElo(m.vrsNats[i]));
       $("rh" + i).textContent = signed(S.natsToElo(m.hltvNats[i]));
-      $("rb" + i).textContent = signed(S.natsToElo(m.strength[i]));
       $("adj" + i).value = state.adjusts[i];
     });
   }

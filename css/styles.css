@@ -208,7 +208,7 @@ table.data { border-collapse: collapse; width: 100%; font-size: .85rem; }
 .warn { color: var(--warn); font-size: .82rem; }
 
 /* ---------------------------------------------------------------- model */
-.lab-top { display: grid; grid-template-columns: minmax(300px, 360px) 1fr; gap: 18px; align-items: start; }
+.lab-top { display: grid; grid-template-columns: minmax(320px, 400px) 1fr; gap: 18px; align-items: stretch; }
 @media (max-width: 1050px) { .lab-top { grid-template-columns: 1fr; } }
 .controls { display: grid; gap: 16px; }
 .slider-row { display: grid; gap: 6px; }
@@ -372,9 +372,7 @@ b.bad { color: var(--bad); }
 .bias-hint span { max-width: 48%; }
 .bias-hint span:last-child { text-align: right; }
 .bias-hint b { color: var(--text); }
-.biases { border: 1px solid var(--line); border-radius: 8px; background: var(--bg-2); padding: 8px 12px; font-size: .8rem; color: var(--muted); line-height: 1.45; }
-.biases summary { cursor: pointer; color: var(--text); font-weight: 600; }
-.biases[open] summary { margin-bottom: 6px; }
+.biases { font-size: .8rem; color: var(--muted); line-height: 1.45; }
 .biases h4 { margin: 10px 0 4px; font-size: .72rem; text-transform: uppercase; letter-spacing: .09em; color: var(--accent-2); }
 .biases p { margin: 0 0 6px; }
 .biases ul { margin: 0 0 6px; padding-left: 18px; display: grid; gap: 4px; }
@@ -416,3 +414,39 @@ b.bad { color: var(--bad); }
 .srow .gap { text-align: right; font-size: .74rem; font-weight: 700; }
 .srow .gap .v { color: var(--accent-2); }
 .srow .gap .h { color: var(--warn); }
+
+/* ---------------------------------------------------------------- bias popover, head-to-head section */
+.sweep-title { display: flex; align-items: center; gap: 8px; margin-bottom: 3px; }
+.sweep-title h3 { margin: 0; }
+.pop { position: relative; display: inline-grid; }
+.pop > button.tipicon { background: none; padding: 0; cursor: pointer; }
+.pop > button[aria-expanded="true"] { border-color: var(--accent); color: var(--text); }
+.popbox { position: absolute; top: calc(100% + 8px); left: -10px; z-index: 50; width: min(560px, 80vw); max-height: min(70vh, 640px); overflow: auto;
+  padding: 12px 16px; border: 1px solid var(--line-2); border-radius: 10px; background: var(--bg); box-shadow: 0 14px 40px rgba(0,0,0,.5); text-transform: none; letter-spacing: 0; font-weight: 400; }
+.popbox[hidden] { display: none; }
+.poptitle { display: block; color: var(--text); font-size: .9rem; margin-bottom: 2px; }
+.linkbtn { background: none; border: 0; padding: 0; color: var(--accent-2); font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.h2h-slider .linkbtn { justify-self: start; font-size: .78rem; margin-top: 4px; }
+hr.sep { border: 0; border-top: 1px solid var(--line); margin: 2px 0; width: 100%; }
+.h2h { display: grid; gap: 12px; }
+.h2h-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px 32px; flex-wrap: wrap; margin-bottom: 6px; }
+.h2h-head .titles { flex: 1 1 360px; }
+.h2h-slider { flex: 0 1 440px; display: grid; gap: 8px; }
+.subhead { font-size: 1rem; margin: 8px 0 0; }
+.subhead-row { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; margin-top: 14px; border-top: 1px solid var(--line); padding-top: 14px; }
+.subhead-row .subhead { margin: 0; }
+.inline-field { flex-direction: row; align-items: center; gap: 8px; display: inline-flex; }
+.inline-field input[type=range] { width: 130px; }
+.readout-sm { font-size: .8rem; color: var(--text); min-width: 7ch; }
+.controls { gap: 12px; }
+.runline { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; min-height: 18px; }
+.runline .progress { flex: 0 0 120px; }
+.scales { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.scales .field input[type=number] { width: 9ch; }
+.scale-row { display: flex; gap: 6px; align-items: center; }
+.scales .note { font-size: .72rem; line-height: 1.4; }
+#sweep { scroll-margin-top: 80px; }
+.lab-right { display: grid; grid-template-rows: auto 1fr; gap: 18px; min-width: 0; }
+.sens { display: grid; grid-template-rows: auto 1fr; }
+.sens-grid { align-content: space-evenly; }
+.controls { align-content: start; }
