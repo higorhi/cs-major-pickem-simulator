@@ -185,7 +185,7 @@
         </div>
         </details>
         <div class="toolbar">
-          <button class="btn small" data-scroll="ratingsPanel">Manual Elo adjustments ↓</button>
+          <button class="btn small" data-scroll="adjustPanel">Team adjustments ↓</button>
           <button class="btn small" id="resetModel">Reset settings and adjustments</button>
         </div>
       </div>
@@ -212,12 +212,21 @@
       <div class="table-wrap"><table class="data" id="finishTable"></table></div>
     </div>
 
-    <div class="panel" id="ratingsPanel">
-      <div class="panel-head"><div class="titles">
-        <h2>Team ratings and manual adjustments</h2>
-        <p class="lede">Each ranking’s signal in Elo-equivalent points relative to the field average. “Manual” is added on top at every weight (e.g. roster news or form) and re-runs the simulations.</p>
-      </div></div>
-      <div class="table-wrap"><table class="data" id="ratingsTable"></table></div>
+    <div class="ratings-row">
+      <div class="panel" id="ratingsPanel">
+        <div class="panel-head"><div class="titles">
+          <h2>Team ratings</h2>
+          <p class="lede">Each ranking’s signal in Elo-equivalent points relative to the field average, from this stage’s rating snapshot.</p>
+        </div></div>
+        <div class="table-wrap"><table class="data" id="ratingsTable"></table></div>
+      </div>
+      <div class="panel" id="adjustPanel">
+        <div class="panel-head"><div class="titles">
+          <h2>Team adjustments</h2>
+          <p class="lede">Elo points added on top of both rankings (roster news, form). <b>Event-wide</b> applies in every stage; <b>this stage</b> overrides it here only. Changes re-run the simulations.</p>
+        </div></div>
+        <div class="table-wrap"><table class="data" id="adjustTable"></table></div>
+      </div>
     </div>
 
     <div class="panel h2h">

@@ -33,7 +33,7 @@
 
 ## 5. Team adjustments section
 
-- [ ] 5.1 Move manual adjustments out of the ratings table into a Team adjustments section showing event-wide values, current-stage overrides and a clear-override control; apply event-wide values plus overrides in every simulation; verify with a test that an event-wide value reaches another stage and an override stays local, and in the browser that the section updates the simulations
+- [x] 5.1 Move manual adjustments out of the ratings table into a Team adjustments section showing event-wide values, current-stage overrides and a clear-override control; apply event-wide values plus overrides in every simulation; verify with a test that an event-wide value reaches another stage and an override stays local, and in the browser that the section updates the simulations
 
 ## 6. Stage 1: data, replay and model check
 

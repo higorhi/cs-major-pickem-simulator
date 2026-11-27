@@ -499,3 +499,14 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 2px 0; width: 100
 .stage-empty { display: none; }
 body.stage-unset .stage-empty { display: block; }
 body.stage-unset #pickemPanel, body.stage-unset main > .tab, body.stage-unset .tabs { display: none !important; }
+
+/* ---------------------------------------------------------------- ratings and adjustments */
+.ratings-row { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+@media (max-width: 1150px) { .ratings-row { grid-template-columns: 1fr; } }
+#adjustTable input.adj { width: 8ch; }
+#adjustTable .override-cell { white-space: nowrap; }
+#adjustTable .clear-override { width: 22px; height: 22px; margin-left: 4px; vertical-align: middle; font-size: .9rem; }
+#adjustTable tr.has-override td:nth-child(2) input { opacity: .45; text-decoration: line-through; }
+#adjustTable tr.has-override .override-cell input { border-color: var(--accent); }
+#adjustTable th:first-child, #adjustTable td:first-child { text-align: left; }
+#adjustTable td:first-child .team { justify-content: flex-start; }

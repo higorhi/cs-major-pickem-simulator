@@ -81,6 +81,13 @@
     return { ...base, teams, keys, results, cards };
   }
 
+  /**
+   * Manual Elo adjustment in effect per team of a stage: the stage override if any, else the event-wide value set by
+   * the user, else the event file's default for that team.
+   */
+  const effectiveAdjusts = (teams, eventAdjusts, overrides) => teams.map((t) =>
+    t.key in overrides ? overrides[t.key] : t.key in eventAdjusts ? eventAdjusts[t.key] : t.adjust || 0);
+
   /** "unset" (teams not known), "upcoming", "live" or "finished", from the number of real results. */
   function stageStatus(view, resultCount) {
     if (!view.teams) return "unset";
@@ -105,5 +112,5 @@
     return { kept, warnings };
   }
 
-  return { STAGE_SIZE, STAGE_MATCHES, validateEvent, stageView, stageStatus, checkShippedResults };
+  return { STAGE_SIZE, STAGE_MATCHES, validateEvent, stageView, effectiveAdjusts, stageStatus, checkShippedResults };
 });

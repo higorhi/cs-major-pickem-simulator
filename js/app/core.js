@@ -88,8 +88,7 @@
 
   /** Effective manual adjustment per team in the current stage: stage override, else event-wide value, else event file default. */
   function computeAdjusts() {
-    state.adjusts = state.teams.map((t) =>
-      t.key in state.overrides ? state.overrides[t.key] : t.key in state.eventAdjusts ? state.eventAdjusts[t.key] : t.adjust || 0);
+    state.adjusts = S.effectiveAdjusts(state.teams, state.eventAdjusts, state.overrides);
   }
 
   // ------------------------------------------------------------ event and stage loading

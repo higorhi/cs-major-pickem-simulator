@@ -67,13 +67,20 @@
       state.eventAdjusts = {};
       state.overrides = {};
       computeAdjusts();
-      state.teams.forEach((_, i) => { $("adj" + i).value = state.adjusts[i]; });
+      renderAdjustTable();
       syncControls(); recompute();
     });
-    $("ratingsTable").addEventListener("change", (e) => {
+    $("adjustTable").addEventListener("change", (e) => {
       if (!e.target.classList.contains("adj")) return;
-      const i = +e.target.dataset.team, v = +e.target.value;
-      if (Number.isFinite(v) && v >= -600 && v <= 600) { state.eventAdjusts[state.teams[i].key] = v; computeAdjusts(); recompute(); } else e.target.value = state.adjusts[i];
+      const key = state.teams[+e.target.dataset.team].key, raw = e.target.value.trim(), v = Number(raw);
+      if (e.target.dataset.scope === "stage" && raw === "") delete state.overrides[key];
+      else if (raw !== "" && Number.isFinite(v) && v >= -600 && v <= 600) (e.target.dataset.scope === "stage" ? state.overrides : state.eventAdjusts)[key] = v;
+      computeAdjusts(); renderAdjustTable(); recompute();
+    });
+    $("adjustTable").addEventListener("click", (e) => {
+      const btn = e.target.closest(".clear-override"); if (!btn) return;
+      delete state.overrides[state.teams[+btn.dataset.team].key];
+      computeAdjusts(); renderAdjustTable(); recompute();
     });
     $("matrixFormat").addEventListener("click", (e) => {
       const b = e.target.closest("button"); if (!b) return;
@@ -107,11 +114,25 @@
 
   function buildRatingsTable() {
     $("ratingsTable").innerHTML = `<thead><tr><th>#</th><th>Team</th><th>VRS</th><th>HLTV</th>
-      <th title="VRS signal in Elo points vs field average">VRS signal</th><th title="HLTV signal in Elo points vs field average">HLTV signal</th>
-      <th title="Elo points added on top of either ranking, at every weight">Manual</th></tr></thead><tbody>` +
+      <th title="VRS signal in Elo points vs field average">VRS signal</th><th title="HLTV signal in Elo points vs field average">HLTV signal</th></tr></thead><tbody>` +
       state.teams.map((t, i) => `<tr><td class="seed num">${i + 1}</td><td>${teamChip(i)}</td><td class="num">${t.vrs}</td><td class="num">${t.hltv}</td>
-        <td class="num" id="rv${i}"></td><td class="num" id="rh${i}"></td>
-        <td><input class="adj num" id="adj${i}" data-team="${i}" type="number" min="-600" max="600" step="1" value="${state.adjusts[i]}" aria-label="Manual Elo adjustment for ${esc(t.name)}"></td></tr>`).join("") + "</tbody>";
+        <td class="num" id="rv${i}"></td><td class="num" id="rh${i}"></td></tr>`).join("") + "</tbody>";
+    renderAdjustTable();
+  }
+
+  function renderAdjustTable() {
+    const label = esc(state.stage.label);
+    $("adjustTable").innerHTML = `<thead><tr><th>Team</th><th title="Applies in every stage of the event">Event-wide</th>
+      <th title="Overrides the event-wide value in ${label} only">${label} only</th><th>In effect</th></tr></thead><tbody>` +
+      state.teams.map((t, i) => {
+        const eventWide = t.key in state.eventAdjusts ? state.eventAdjusts[t.key] : t.adjust || 0;
+        const hasOverride = t.key in state.overrides;
+        return `<tr class="${hasOverride ? "has-override" : ""}"><td>${teamChip(i)}</td>
+          <td><input class="adj num" data-scope="event" data-team="${i}" type="number" min="-600" max="600" step="1" value="${eventWide}" aria-label="Event-wide adjustment for ${esc(t.name)}"></td>
+          <td class="override-cell"><input class="adj num" data-scope="stage" data-team="${i}" type="number" min="-600" max="600" step="1" value="${hasOverride ? state.overrides[t.key] : ""}" placeholder="—" aria-label="${label} override for ${esc(t.name)}">
+            ${hasOverride ? `<button class="iconbtn clear-override" data-team="${i}" title="Clear the ${label} override" aria-label="Clear the ${label} override for ${esc(t.name)}">×</button>` : ""}</td>
+          <td class="num"><b>${signed(state.adjusts[i])}</b></td></tr>`;
+      }).join("") + "</tbody>";
   }
 
   function updateRatings() {
@@ -119,7 +140,6 @@
     state.teams.forEach((_, i) => {
       $("rv" + i).textContent = signed(S.natsToElo(m.vrsNats[i]));
       $("rh" + i).textContent = signed(S.natsToElo(m.hltvNats[i]));
-      $("adj" + i).value = state.adjusts[i];
     });
   }
 
@@ -265,5 +285,5 @@
     });
   }
 
-  Object.assign(App, { syncControls, updateModelLabels, bindModelControls, buildRatingsTable, updateRatings, renderMatchup, renderMatrix, renderAbout, teamRows, renderMany, renderSensitivity, bindManyControls });
+  Object.assign(App, { syncControls, updateModelLabels, bindModelControls, buildRatingsTable, renderAdjustTable, updateRatings, renderMatchup, renderMatrix, renderAbout, teamRows, renderMany, renderSensitivity, bindManyControls });
 })();

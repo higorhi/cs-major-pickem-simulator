@@ -117,3 +117,18 @@ test("the README example event passes the loader", () => {
   assert.equal(events.checkShippedResults(view).warnings.length, 0);
   assert.equal(events.stageStatus(view, view.results.size), "live");
 });
+
+test("manual adjustments: event-wide values reach every stage, overrides stay in their stage", () => {
+  const event = makeEvent();
+  const s1 = events.stageView(event, "stage-1").teams, po = events.stageView(event, "playoffs").teams;
+  const eventAdjusts = { t0: -30, t5: 40 };
+  const s1Overrides = { t0: 15 };
+  const a1 = events.effectiveAdjusts(s1, eventAdjusts, s1Overrides);
+  const ap = events.effectiveAdjusts(po, eventAdjusts, {});
+  assert.equal(a1[0], 15, "stage override wins");
+  assert.equal(ap[0], -30, "override does not leak into another stage");
+  assert.equal(a1[5], 40);
+  assert.equal(ap[5], 40, "event-wide value applies in every stage");
+  assert.equal(a1[3], 25, "event file default when nothing is set");
+  assert.equal(events.effectiveAdjusts(s1, { t3: 0 }, {})[3], 0, "an explicit 0 replaces the file default");
+});
