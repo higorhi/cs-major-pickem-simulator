@@ -226,3 +226,71 @@ test("bracketHits agrees with hitDistribution and pairedLead is exact on the sam
   const eLead = picks.pairedLead(hA, hB);
   assert.ok(Math.abs(eLead.diff - (hA.reduce((s, h) => s + h, 0) - hB.reduce((s, h) => s + h, 0)) / count) < 1e-12);
 });
+
+// ------------------------------------------------------------------ series rules and real results
+
+test("seriesProb matches the closed forms for Bo1, Bo3 and Bo5", () => {
+  for (const p of [0.1, 0.35, 0.5, 0.6, 0.9]) {
+    const q = 1 - p;
+    assert.ok(Math.abs(engine.seriesProb(p, 1) - p) < 1e-12);
+    assert.ok(Math.abs(engine.seriesProb(p, 3) - p * p * (3 - 2 * p)) < 1e-12);
+    assert.ok(Math.abs(engine.seriesProb(p, 5) - p ** 3 * (1 + 3 * q + 6 * q * q)) < 1e-12);
+    assert.ok(Math.abs(engine.seriesProb(p) - engine.seriesProb(p, 3)) < 1e-12);
+  }
+  assert.ok(Math.abs(engine.seriesProb(0.6, 5) - 0.68256) < 1e-9);
+});
+
+test("series rule: deciders-bo3 vs all-bo3", () => {
+  const rng = engine.mulberry32(5);
+  const draw = () => rng();
+  const deciders = [], allBo3 = [];
+  engine.playSwiss(m.prob, draw, { trace: deciders });
+  engine.playSwiss(m.prob, draw, { trace: allBo3, series: "all-bo3" });
+  for (const t of deciders) {
+    const [w, l] = t.record.split("–").map(Number);
+    assert.equal(t.bo, w === 2 || l === 2 ? 3 : 1);
+  }
+  assert.ok(allBo3.every((t) => t.bo === 3));
+  assert.ok(allBo3.filter((t) => t.round === 1).every((t) => Math.abs(t.chance - engine.seriesProb(m.prob[t.a][t.b], 3)) < 1e-12));
+  assert.throws(() => engine.playSwiss(m.prob, draw, { series: "bo7-everything" }), /Unknown series rule/);
+});
+
+test("fixed results are kept in every simulated bracket and stay valid Swiss brackets", () => {
+  // Real results = the first three rounds of one sampled bracket.
+  const base = engine.runScenario(m.prob, { seed: 77, mode: "random" });
+  const fixed = new Map(base.trace.filter((t) => t.round <= 3).map((t) => [t.key, t.winner]));
+  assert.equal(fixed.size, 24);
+  const zeroThree = [...Array(N).keys()].filter((t) => base.trace.filter((x) => x.round <= 3 && (x.a === t || x.b === t)).every((x) => x.winner !== t));
+  assert.equal(zeroThree.length, 2);
+
+  const rng = engine.mulberry32(3);
+  const draw = () => rng();
+  for (let s = 0; s < 300; s++) {
+    const trace = [];
+    const r = engine.playSwiss(m.prob, draw, { trace, fixed });
+    for (const [key, winner] of fixed) {
+      const match = trace.find((t) => t.key === key);
+      assert.ok(match, "fixed match " + key + " was paired");
+      assert.equal(match.winner, winner);
+      assert.equal(match.fixed, true);
+    }
+    assert.deepEqual([1, 2, 3, 4, 5].map((rd) => trace.filter((t) => t.round === rd).length), [8, 8, 8, 6, 3]);
+    const finishCounts = [0, 0, 0, 0, 0, 0];
+    r.finish.forEach((c) => finishCounts[c]++);
+    assert.deepEqual(finishCounts, [2, 3, 3, 3, 3, 2]);
+    for (const t of zeroThree) assert.equal(r.finish[t], 5);
+  }
+
+  const count = 2000, codes = new Uint8Array(count * N);
+  engine.simulateBatch(m.prob, count, engine.mulberry32(9), codes, 0, { fixed });
+  const counts = engine.tally(codes, N, count);
+  for (const t of zeroThree) assert.equal(counts[t][5], count);
+});
+
+test("fixed results take precedence over what-if pins", () => {
+  const key = engine.matchKey(1, 0, 8);
+  const scen = engine.runScenario(m.prob, { mode: "chalk", fixed: new Map([[key, 8]]), forced: new Map([[key, 0]]) });
+  const match = scen.trace.find((t) => t.key === key);
+  assert.equal(match.winner, 8);
+  assert.equal(match.fixed, true);
+});

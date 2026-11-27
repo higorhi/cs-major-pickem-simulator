@@ -2,8 +2,8 @@
 
 ## 1. Real results on the current app (Stage 2 live)
 
-- [ ] 1.1 Replace the hard-coded Bo3 rule with a series rule (`deciders-bo3`, `all-bo3`) and a generic best-of-N probability; verify with tests that an all-Bo3 rule plays Bo3 in round 1 and that `seriesProb(p, 5)` matches the closed form
-- [ ] 1.2 Add `fixed` results to `playSwiss` / `simulateBatch` (applied before pins); verify with tests that fixed results appear in every simulated bracket, that a team with three fixed losses is always eliminated at its record, and that round sizes and finish counts stay valid
+- [x] 1.1 Replace the hard-coded Bo3 rule with a series rule (`deciders-bo3`, `all-bo3`) and a generic best-of-N probability; verify with tests that an all-Bo3 rule plays Bo3 in round 1 and that `seriesProb(p, 5)` matches the closed form
+- [x] 1.2 Add `fixed` results to `playSwiss` / `simulateBatch` (applied before pins); verify with tests that fixed results appear in every simulated bracket, that a team with three fixed losses is always eliminated at its record, and that round sizes and finish counts stay valid
 - [ ] 1.3 Add the Scenario toolbar toggle “What-if pins” / “Enter real results”, distinct styling and legend for real results, pins and simulated matches; verify in the browser that a real result restyles the match and pins remain hypothetical
 - [ ] 1.4 Persist app-entered results (under the current storage key) and apply cascade invalidation with a notice when an earlier result changes; verify with tests for invalidation counts and a reload check in the browser
 - [ ] 1.5 Feed fixed results into all simulations (sweep, odds view, insights, sensitivity, Scenario) with automatic re-run; verify in the browser that entering a result changes finish odds and that eliminated teams show 100% at their record

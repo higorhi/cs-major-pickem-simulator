@@ -4,7 +4,8 @@
  *
  * Rules implemented (Valve Major supplemental rulebook):
  *  - 3 wins advance, 3 losses eliminate. Teams only meet opponents on the same W-L record.
- *  - Elimination / advancement matches are best-of-3, everything else is best-of-1.
+ *  - Series length follows the stage's rule (SERIES_RULES): by default elimination / advancement matches
+ *    are best-of-3 and everything else best-of-1; some stages play every match best-of-3.
  *  - Round 1: seed i vs seed i+8.
  *  - Ordering inside a record group: Buchholz (sum of opponents' wins minus losses), then initial seed.
  *  - Rounds 2-3: the highest seed plays the lowest seed available that is not a rematch.
@@ -85,21 +86,45 @@
     return best.map(([a, b]) => [group[a], group[b]]);
   }
 
-  /** Bo1 win probability -> Bo3 series win probability, assuming independent maps with the same chance. */
-  const seriesProb = (p) => p * p * (3 - 2 * p);
+  /** Map win probability -> best-of-n series win probability, assuming independent maps with the same chance. */
+  function seriesProb(p, n = 3) {
+    if (n <= 1) return p;
+    const need = (n + 1) / 2, q = 1 - p;
+    let total = 0, ways = 1; // ways = C(need - 1 + k, k)
+    for (let k = 0; k < need; k++) {
+      total += ways * Math.pow(p, need) * Math.pow(q, k);
+      ways = (ways * (need + k)) / (k + 1);
+    }
+    return total;
+  }
+
+  /** Series length for a match between teams on record wins-losses, per stage rule. */
+  const SERIES_RULES = {
+    "deciders-bo3": (wins, losses) => (wins === 2 || losses === 2 ? 3 : 1),
+    "all-bo3": () => 3,
+  };
 
   // --------------------------------------------------------------- one bracket
+
+  /** Identifies a match by round and the two team indices (order-independent). */
+  const matchKey = (round, a, b) => round + ":" + Math.min(a, b) + ":" + Math.max(a, b);
 
   /**
    * Plays one full Swiss stage.
    * @param prob   prob[a][b] = chance a beats b in a single map / Bo1.
    * @param draw   draw(round, a, b, chance) -> number in [0,1); a wins when draw < chance.
-   * @param opts   { trace: [] to receive every match, forced: Map(key -> winner) }
+   * @param opts   { trace: [] to receive every match,
+   *                 fixed: Map(key -> winner) real results, applied first,
+   *                 forced: Map(key -> winner) what-if pins,
+   *                 series: key of SERIES_RULES (default "deciders-bo3") }
+   *               key = "round:lowIndex:highIndex" (see matchKey).
    * @returns      { wins, losses, finish } with finish codes from FINISHES.
    */
   function playSwiss(prob, draw, opts = {}) {
     const n = prob.length;
-    const { trace = null, forced = null } = opts;
+    const { trace = null, forced = null, fixed = null, series = "deciders-bo3" } = opts;
+    const bestOf = SERIES_RULES[series];
+    if (!bestOf) throw new Error("Unknown series rule: " + series);
     const wins = new Int8Array(n);
     const losses = new Int8Array(n);
     const opponents = Array.from({ length: n }, () => []);
@@ -119,12 +144,14 @@
         }
       }
       for (const [a, b] of pairs) {
-        const bo3 = wins[a] === 2 || losses[a] === 2;
-        const chance = bo3 ? seriesProb(prob[a][b]) : prob[a][b];
-        const key = round + ":" + Math.min(a, b) + ":" + Math.max(a, b);
+        const bo = bestOf(wins[a], losses[a]);
+        const chance = seriesProb(prob[a][b], bo);
+        const key = matchKey(round, a, b);
         let winner = draw(round, a, b, chance) < chance ? a : b;
-        if (forced && forced.has(key)) winner = forced.get(key);
-        if (trace) trace.push({ round, key, a, b, winner, chance, bo3, record: wins[a] + "–" + losses[a] });
+        const isFixed = !!fixed && fixed.has(key);
+        if (isFixed) winner = fixed.get(key);
+        else if (forced && forced.has(key)) winner = forced.get(key);
+        if (trace) trace.push({ round, key, a, b, winner, chance, bo, bo3: bo > 1, fixed: isFixed, record: wins[a] + "–" + losses[a] });
         const loser = winner === a ? b : a;
         wins[winner]++;
         losses[loser]++;
@@ -139,12 +166,16 @@
 
   // ---------------------------------------------------------- many brackets
 
-  /** Simulates `count` brackets, writing finish codes to `codes` (n bytes per bracket) starting at bracket `offset`. */
-  function simulateBatch(prob, count, rng, codes, offset) {
+  /**
+   * Simulates `count` brackets, writing finish codes to `codes` (n bytes per bracket) starting at bracket `offset`.
+   * opts: { fixed, series } as in playSwiss.
+   */
+  function simulateBatch(prob, count, rng, codes, offset, opts = {}) {
     const n = prob.length;
     const draw = () => rng();
+    const play = { fixed: opts.fixed || null, series: opts.series || "deciders-bo3" };
     for (let s = 0; s < count; s++) {
-      const { finish } = playSwiss(prob, draw);
+      const { finish } = playSwiss(prob, draw, play);
       codes.set(finish, (offset + s) * n);
     }
   }
@@ -160,14 +191,14 @@
   }
 
   /** One deterministic scenario (used by the bracket view). mode: "random" | "chalk". */
-  function runScenario(prob, { seed = 1, forced = null, mode = "random" } = {}) {
+  function runScenario(prob, { seed = 1, forced = null, fixed = null, series = "deciders-bo3", mode = "random" } = {}) {
     const trace = [];
     const draw = mode === "chalk"
       ? (round, a, b, chance) => (chance >= 0.5 ? 0 : 1)
       : (round, a, b) => hashUnit(seed, round, a, b);
-    const result = playSwiss(prob, draw, { trace, forced });
+    const result = playSwiss(prob, draw, { trace, forced, fixed, series });
     return { trace, ...result };
   }
 
-  return { FINISHES, QUALIFY_CODES, PRIORITY, mulberry32, hashUnit, seriesProb, pairHighLow, pairGroup, playSwiss, simulateBatch, tally, runScenario };
+  return { FINISHES, QUALIFY_CODES, PRIORITY, SERIES_RULES, mulberry32, hashUnit, seriesProb, matchKey, pairHighLow, pairGroup, playSwiss, simulateBatch, tally, runScenario };
 });
