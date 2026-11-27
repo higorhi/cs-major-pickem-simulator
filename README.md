@@ -93,6 +93,9 @@ The loader validates the file and reports the stage and team at fault. A minimal
 | `js/model.js` | VRS / HLTV → win probabilities |
 | `js/picks.js` | Pick’Em scoring and card optimisation |
 | `js/events.js` | Event validation and stage conversion |
-| `js/app.js` | UI |
+| `js/app/core.js` | UI core: state, persistence, event loading, simulation runs, tabs |
+| `js/app/pickem.js` | Pick’Em panel and cards-across-weights chart |
+| `js/app/scenario-swiss.js` | Swiss bracket view and real-results entry |
+| `js/app/lab.js` | Simulations & Model page |
 | `events/*.js` | Per-event data |
 | `tests/` | Rules, model and Monte Carlo sanity tests |

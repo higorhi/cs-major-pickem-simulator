@@ -20,7 +20,7 @@
 
 ## 3. Split the UI into modules
 
-- [ ] 3.1 Split `js/app.js` into `js/app/core.js`, `pickem.js`, `scenario-swiss.js`, `lab.js` on a shared `window.App` namespace with no behavior change; verify `npm test`, a Playwright smoke check of both pages (no console errors; drag-and-drop, Maximize and real-results entry still work) and `npm run bundle` producing a working single file
+- [x] 3.1 Split `js/app.js` into `js/app/core.js`, `pickem.js`, `scenario-swiss.js`, `lab.js` on a shared `window.App` namespace with no behavior change; verify `npm test`, a Playwright smoke check of both pages (no console errors; drag-and-drop, Maximize and real-results entry still work) and `npm run bundle` producing a working single file
 
 ## 4. Stage navigation and per-stage state
 
