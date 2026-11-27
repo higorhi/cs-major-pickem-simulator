@@ -203,19 +203,23 @@
         <div class="titles">
           <div class="eyebrow">Head-to-head</div>
           <h2>One model, team vs team</h2>
-          <p class="lede">The matchup check and the matrix use a single VRS/HLTV blend, set here. The Scenario page uses the same weight.</p>
+          <p class="lede">The matchup check and the matrix use one VRS/HLTV blend, set here (the Scenario page shares it).</p>
         </div>
-        <div class="slider-row h2h-slider">
-          <div class="labels"><span>HLTV</span><span class="readout num" id="weightReadout"></span><span>VRS</span></div>
-          <input type="range" id="weight" min="0" max="100" step="5" aria-label="Weight on VRS">
-          <div class="seg" role="group" aria-label="Weight presets" id="weightPresets">
-            <button data-w="0">HLTV only</button><button data-w="25">25%</button><button data-w="50">50 / 50</button><button data-w="75">75%</button><button data-w="100">VRS only</button>
+        <div class="h2h-slider">
+          <div class="slider-row sl-main">
+            <div class="labels"><span>HLTV</span><span class="readout num" id="weightReadout"></span><span>VRS</span></div>
+            <input type="range" id="weight" min="0" max="100" step="5" aria-label="Weight on VRS">
+            <div class="bias-hint">
+              <span><b>HLTV</b> reacts fastest to the last 2–3 months and big LAN placements</span>
+              <span><b>VRS</b> weighs every match over 6 months, anchored by prize money</span>
+            </div>
           </div>
-          <div class="bias-hint">
-            <span><b>HLTV</b> reacts fastest to the last 2–3 months and big LAN placements</span>
-            <span><b>VRS</b> weighs every match over 6 months, anchored by prize money</span>
+          <div class="sl-side">
+            <div class="seg" role="group" aria-label="Weight presets" id="weightPresets">
+              <button data-w="0">HLTV only</button><button data-w="25">25%</button><button data-w="50">50 / 50</button><button data-w="75">75%</button><button data-w="100">VRS only</button>
+            </div>
+            <button class="linkbtn" data-open-bias>How the two rankings differ ›</button>
           </div>
-          <button class="linkbtn" data-open-bias>How the two rankings differ ›</button>
         </div>
       </div>
 
