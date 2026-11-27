@@ -27,8 +27,9 @@
 - [ ] 4.1 Add the stage switcher with status badges under the header and the event dropdown (hidden with one event); verify in the browser that switching stages swaps Pick’Em teams, bracket, results and simulations
 - [ ] 4.2 Implement hash routing `#<event>/<stage>/<page>` with defaults (first live, else first upcoming with teams, else last) and correction of unknown values; map legacy `#scenario` / `#lab`; verify with a Playwright test opening each URL form
 - [ ] 4.3 Split storage into shared settings, per-event adjustments and per-stage state (cards, target, odds view, app results, overrides) with a copy-only migration from the legacy Stage 2 key, including results entered in group 1; verify with a test that seeds the legacy key and checks cards and results appear on Stage 2 and adjustments become event-wide
-- [ ] 4.4 Merge shipped and app-entered results per stage (shipped win, conflicts reported); verify with a merge-precedence test
-- [ ] 4.5 Show each stage’s rating snapshot dates in About and hide simulations for stages whose teams are not set; verify in the browser on the Stage 3 placeholder
+- [ ] 4.4 Add a format version to every stored object, an ordered migration list, and the “newer data, don’t overwrite” guard with notice; verify with tests that v1 data upgrades to the current version and that a build refuses to overwrite data with a higher version
+- [ ] 4.5 Merge shipped and app-entered results per stage (shipped win, conflicts reported); verify with a merge-precedence test
+- [ ] 4.6 Show each stage’s rating snapshot dates in About and hide simulations for stages whose teams are not set; verify in the browser on the Stage 3 placeholder
 
 ## 5. Team adjustments section
 

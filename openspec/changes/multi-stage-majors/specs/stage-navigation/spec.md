@@ -60,6 +60,17 @@ Pick’Em cards, target, odds view, app-entered results and adjustment overrides
 - **WHEN** the user moves the Upsets slider on Stage 2 and switches to Stage 3
 - **THEN** Stage 3 uses the same upsets level
 
+### Requirement: Versioned saved data
+All saved data SHALL record the format version that wrote it. A newer build SHALL migrate older saved data forward to its own format on first load and SHALL NOT discard data it can migrate. Data written by a newer build than the one running SHALL be left untouched, with a notice suggesting the newer file.
+
+#### Scenario: Opening an updated build
+- **WHEN** a user who saved cards with an older build opens a newer build
+- **THEN** their cards, results and adjustments appear, and the saved data now records the newer format version
+
+#### Scenario: Opening an older build after a newer one
+- **WHEN** a user opens an older build after a newer build has saved data
+- **THEN** the older build does not overwrite the newer data and shows a notice that a newer version was used
+
 ### Requirement: Saved state migration
 State saved by the previous single-stage version, including real results entered before the restructure, SHALL be carried over to the matching stage of the new event format. Manual adjustments saved for Stage 2 become event-wide values.
 
