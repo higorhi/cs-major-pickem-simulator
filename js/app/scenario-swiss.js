@@ -138,13 +138,13 @@
     $("reroll").textContent = s.mode === "random" ? "Roll another draw" : "Roll a sampled draw";
     document.querySelectorAll("#entryMode button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.entry === s.entry)));
     bracketEl.classList.toggle("real-entry", realMode);
-    const n = state.results.size;
-    const progress = n ? `${n} of ${state.stage.totalMatches} matches are real results${s.openRound <= lastRound ? ` · ${roundName(s.openRound)} in progress` : " · stage complete"}.` : "No real results yet.";
-    $("resultsNote").textContent = [progress, realMode ? `Click a team in ${roundName(Math.min(s.openRound, lastRound))} or earlier to mark the real winner.` : "", s.notice].filter(Boolean).join(" ");
+    $("resultsNote").textContent = [realMode ? `Click a team in ${roundName(Math.min(s.openRound, lastRound))} or earlier to record the real winner.` : "", s.notice].filter(Boolean).join(" ");
     $("dataWarnings").hidden = !state.dataWarnings.length;
     $("dataWarnings").innerHTML = state.dataWarnings.map((w) => `<div>⚠ ${esc(w)}</div>`).join("");
     $("clearReal").hidden = !App.ownResults().size;
     bracketEl.classList.toggle("replaying", state.replay != null);
+    App.renderTimeline();
+    if (App.resultsDrawerOpen()) App.renderResultsDrawer();
   }
 
   /** One wide arrow between two record groups; its width grows with the number of teams that make the move. */

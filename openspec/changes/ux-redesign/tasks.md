@@ -16,12 +16,12 @@
 
 ## 3. Stage timeline
 
-- [ ] 3.1 Build the timeline component (points per stage type, reached points from real results, viewing point = replay state, unreached points disabled with explanation, matches-played summary); remove the Replay buttons from the bracket toolbar; verify on Stage 1 (finished) that clicking After R4 updates My picks, Bracket and Odds, and on a live stage that future points are disabled
+- [x] 3.1 Build the timeline component (points per stage type, reached points from real results, viewing point = replay state, unreached points disabled with explanation, matches-played summary); remove the Replay buttons from the bracket toolbar; verify on Stage 1 (finished) that clicking After R4 updates My picks, Bracket and Odds, and on a live stage that future points are disabled
 
 ## 4. Results entry
 
-- [ ] 4.1 Add the results drawer (`js/app/results.js`): open-round match list with series length, winner buttons, earlier rounds collapsible for corrections, shipped results read-only, cascade notice; verify by recording a full round in the browser and seeing the timeline advance and the button change to the next round
-- [ ] 4.2 Keep the bracket’s “record real results” shortcut on the Bracket page in sync with the drawer and timeline; verify both directions in the browser
+- [x] 4.1 Add the results drawer (`js/app/results.js`): open-round match list with series length, winner buttons, earlier rounds collapsible for corrections, shipped results read-only, cascade notice; verify by recording a full round in the browser and seeing the timeline advance and the button change to the next round
+- [x] 4.2 Keep the bracket’s “record real results” shortcut on the Bracket page in sync with the drawer and timeline; verify both directions in the browser
 
 ## 5. Picks lock, build and tracking
 

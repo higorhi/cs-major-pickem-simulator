@@ -141,6 +141,7 @@
     $("sensTitle").textContent = po ? "Whose title odds depend on the ranking you trust?" : "Whose fate depends on the ranking you trust?";
     $("sensMetric").textContent = `${po ? "chance to win the title" : "chance to qualify"}, biggest gaps first`;
     if (!simulatable(view)) {
+      App.renderTimeline();
       clearTimeout(state.many.timer);
       state.many.token++;
       $("stageEmpty").innerHTML = view.teams
@@ -173,6 +174,7 @@
     if (replaced.length) state.single.notice = `${replaced.length} of your entered ${replaced.length === 1 ? "result was" : "results were"} replaced by official results.`;
     if (store.newerData) state.dataWarnings = [...state.dataWarnings, "This browser has data saved by a newer version of the simulator. This older version will not overwrite it; open the newer file to keep your latest picks."];
 
+    App.renderTimeline();
     App.renderPickem();
     App.buildRatingsTable();
     App.renderAbout();
@@ -422,7 +424,7 @@
       select.addEventListener("change", () => { loadStage(select.value); writeRoute(); });
     }
     bindDetailsMotion();
-    bindTabs(); App.bindModelControls(); App.bindScenarioControls(); App.bindPlayoffScenario(); App.bindManyControls(); App.bindPickem(); App.bindPlayoffCards(); bindViewMode();
+    bindTabs(); App.bindTimeline(); App.bindResults(); App.bindModelControls(); App.bindScenarioControls(); App.bindPlayoffScenario(); App.bindManyControls(); App.bindPickem(); App.bindPlayoffCards(); bindViewMode();
     openRoute();
     if (events.length > 1) select.value = state.event.id;
   }
