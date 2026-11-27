@@ -48,12 +48,12 @@
 
   function teamChip(i) {
     const t = state.teams[i];
-    return `<span class="team" title="${esc(t.name)} · VRS ${t.vrs} · HLTV ${t.hltv}"><img class="logo" src="${esc(t.logo)}" alt="" decoding="async" referrerpolicy="no-referrer">` +
+    return `<span class="team" title="${esc(t.name)} · VRS ${t.vrs} · HLTV ${t.hltv}"><img class="logo" src="${esc(t.logo)}" alt="" decoding="async" draggable="false" referrerpolicy="no-referrer">` +
       `<span class="mono">${esc(t.name.slice(0, 2).toUpperCase())}</span><span class="name">${esc(t.name)}</span></span>`;
   }
   const teamLogo = (i) => {
     const t = state.teams[i];
-    return `<img class="logo" src="${esc(t.logo)}" alt="" decoding="async" referrerpolicy="no-referrer"><span class="mono">${esc(t.name.slice(0, 2).toUpperCase())}</span>`;
+    return `<img class="logo" src="${esc(t.logo)}" alt="" decoding="async" draggable="false" referrerpolicy="no-referrer"><span class="mono">${esc(t.name.slice(0, 2).toUpperCase())}</span>`;
   };
   // Logos come from the HLTV CDN; fall back to initials when offline.
   document.addEventListener("error", (e) => {
