@@ -241,7 +241,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
 
 /* ---------------------------------------------------------------- Pick'Em builder */
 :root { --tile: 80px; }
-.logos-only { --tile: 60px; }
+.logos-only { --tile: 68px; }
 .pickem-grid { display: grid; grid-template-columns: minmax(280px, 360px) 1fr; gap: 18px; align-items: start; }
 @media (max-width: 1000px) { .pickem-grid { grid-template-columns: 1fr; } }
 .pool { position: sticky; top: 76px; display: grid; gap: 10px; transition: border-color .15s, background .15s; }
@@ -300,9 +300,27 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
 .logos-only .team .name { display: none; }
 .logos-only .tile .tname { display: none; }
 .logos-only .team { gap: 0; }
+.logos-only .team .logo, .logos-only .team .mono { width: 26px; height: 26px; }
+.logos-only .match .team .logo, .logos-only .match .team .mono, .logos-only .endpoint .team .logo, .logos-only .endpoint .team .mono { width: 22px; height: 22px; }
+.logos-only .tile { padding: 6px 4px 5px; justify-content: space-between; gap: 0; }
+.logos-only .tile .tlogo { height: 40px; flex: 1; }
+.logos-only .tile .tlogo .logo, .logos-only .tile .tlogo .mono { width: 40px; height: 40px; }
+.logos-only .tile .tlogo .mono { font-size: 1rem; }
+.logos-only .tile .tprob { font-size: 1rem; }
+.logos-only .tile .chips { top: 3px; left: 3px; }
+.logos-only .match .odds, .logos-only .odds { font-size: .8rem; }
+.logos-only .insight li, .logos-only .data td { font-size: .9rem; }
 .logos-only .board { min-width: 920px; }
 .logos-only .rounds { gap: 16px; }
 .logos-only .match button { justify-content: space-between; }
 .logos-only .matrix th.rowh { min-width: 0; }
 .logos-only .qualcell { min-width: 120px; }
 .logos-only .insight li { justify-content: space-between; }
+
+/* ---------------------------------------------------------------- comparison and stress test */
+.cmp .good, .stress small.good, b.good { color: var(--good); }
+.cmp .bad, .stress small.bad, b.bad { color: var(--bad); }
+.stress th.grp { text-align: center; border-left: 1px solid var(--line); }
+.stress td:nth-child(4), .stress td:nth-child(6), .stress td:nth-child(8), .stress td:nth-child(10) { border-left: 1px solid var(--line); }
+.stress small { font-size: .72rem; margin-left: 4px; }
+.stress td:nth-child(2), .stress th:nth-child(2) { text-align: left; }

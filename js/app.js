@@ -18,7 +18,7 @@
     adjusts: [],
     model: null,
     single: { seed: DEFAULT_SEED, mode: "random", forced: new Map(), result: null, flow: [], focused: null },
-    many: { count: 20000, seed: DEFAULT_SEED, token: 0, running: false, data: null, sort: { key: "qual", dir: -1 }, timer: 0 },
+    many: { count: 100000, seed: DEFAULT_SEED, token: 0, running: false, data: null, sort: { key: "qual", dir: -1 }, timer: 0 },
     cards: [],
     target: 5,
     poolMetric: 1,
@@ -392,6 +392,7 @@
     const { count, seed } = m;
     const prob = state.model.prob;
     const codes = new Uint8Array(count * N);
+    const round1 = new Uint8Array(count);
     const rng = S.mulberry32(seed);
     const started = performance.now();
     m.running = true;
@@ -400,13 +401,13 @@
     const CHUNK = 5000;
     for (let done = 0; done < count;) {
       const c = Math.min(CHUNK, count - done);
-      S.simulateBatch(prob, c, rng, codes, done);
+      S.simulateBatch(prob, c, rng, codes, done, round1);
       done += c;
       $("progress").style.width = (100 * done / count) + "%";
       await new Promise((r) => setTimeout(r));
       if (token !== m.token) return; // superseded by a newer run
     }
-    m.data = { codes, count, counts: S.tally(codes, N, count) };
+    m.data = { codes, round1, count, counts: S.tally(codes, N, count), cache: new Map() };
     m.running = false;
     $("run").disabled = false;
     $("status").textContent = `${count.toLocaleString("en-US")} brackets in ${Math.round(performance.now() - started)} ms · ` +
@@ -558,6 +559,9 @@
         <div class="cardstats">${cardStatsHTML(c)}</div></article>`;
     }).join("");
 
+    renderCompare();
+    renderStress();
+
     if (focusKey) {
       const el = document.querySelector(`#tab-pickem [data-card="${focusKey.split(":")[0]}"][data-slot="${focusKey.split(":")[1]}"][data-pos="${focusKey.split(":")[2]}"][tabindex]`)
         || document.querySelector(`#tab-pickem .slot[data-card="${focusKey.split(":")[0]}"][data-slot="${focusKey.split(":")[1]}"][data-pos="${focusKey.split(":")[2]}"]`);
@@ -565,6 +569,13 @@
       focusKey = null;
     }
   }
+
+  /** Caches expensive per-simulation computations until the next simulation run replaces `data`. */
+  const memo = (data, key, fn) => {
+    if (!data.cache.has(key)) data.cache.set(key, fn());
+    return data.cache.get(key);
+  };
+  const slotsKey = (slots) => slots.map((s) => s.join(".")).join("/");
 
   function cardStatsHTML(c) {
     const card = state.cards[c], data = state.many.data;
@@ -577,7 +588,7 @@
       return hint + `<p class="muted">Expected correct so far: <b class="num">${sofar.toFixed(2)}</b></p>`;
     }
     if (!data) return `<p class="muted">Waiting for the simulation…</p>`;
-    const dist = S.hitDistribution(data.codes, N, data.count, S.flattenCard(card.slots));
+    const dist = memo(data, "dist:" + slotsKey(card.slots), () => S.hitDistribution(data.codes, N, data.count, S.flattenCard(card.slots)));
     const { pAtLeast, expected } = S.cardStats(dist, data.count, state.target);
     const shares = dist.map((d) => d / data.count), max = Math.max(...shares);
     return `<div class="bigstats">
@@ -586,6 +597,53 @@
       <div><div class="hist" role="img" aria-label="Distribution of correct picks">${shares.map((sh, k) =>
         `<div class="${k >= state.target ? "ok" : ""}" title="${k} correct: ${pct(sh)}"><i style="height:${(100 * sh / max).toFixed(1)}%"></i></div>`).join("")}</div>
         <div class="histlabels">${shares.map((_, k) => `<span>${k}</span>`).join("")}</div></div>`;
+  }
+
+  const pts = (x, d = 1) => (x >= 0 ? "+" : "−") + Math.abs(x * 100).toFixed(d);
+
+  function renderCompare() {
+    const data = state.many.data;
+    const valid = state.cards.map((c, i) => ({ c, i })).filter(({ c }) => S.isCardValid(c.slots));
+    const box = $("compareBody");
+    if (!data || valid.length < 2) {
+      box.innerHTML = `<p class="muted">Fill at least two cards to compare them on the same simulated brackets.</p>`;
+      return;
+    }
+    const rows = [];
+    for (let x = 0; x < valid.length; x++) for (let y = x + 1; y < valid.length; y++) {
+      const A = valid[x].c, B = valid[y].c;
+      const d = memo(data, `cmp:${slotsKey(A.slots)}|${slotsKey(B.slots)}|${state.target}`,
+        () => S.pairedDifference(data.codes, N, data.count, A.slots, B.slots, state.target));
+      const tied = Math.abs(d.diff) < 2 * d.se;
+      const verdict = tied ? `<span class="muted">Statistically tied</span>`
+        : `<b class="${d.diff > 0 ? "good" : "bad"}">${esc((d.diff > 0 ? A : B).name)} is ahead</b>`;
+      rows.push(`<tr><td class="left">${esc(A.name)} vs ${esc(B.name)}</td><td class="num">${pct(d.pA)}</td><td class="num">${pct(d.pB)}</td>
+        <td class="num">${pts(d.diff, 2)} pts <span class="muted">± ${(d.se * 100).toFixed(2)}</span></td><td class="left">${verdict}</td></tr>`);
+    }
+    box.innerHTML = `<div class="table-wrap"><table class="data cmp"><thead><tr><th class="left">Cards</th><th>First card ${state.target}+</th><th>Second card ${state.target}+</th>
+      <th>Difference (paired)</th><th class="left">Verdict</th></tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
+  }
+
+  function renderStress() {
+    const data = state.many.data;
+    const valid = state.cards.filter((c) => S.isCardValid(c.slots));
+    const table = $("stressTable");
+    if (!data || !valid.length) { table.innerHTML = ""; $("stressEmpty").hidden = false; return; }
+    $("stressEmpty").hidden = true;
+    const results = valid.map((c) => memo(data, `r1:${slotsKey(c.slots)}|${state.target}`,
+      () => S.round1Conditional(data.codes, N, data.count, data.round1, c.slots, state.target)));
+    const impact = (t) => Math.max(...results.map((r) => (1 - r.rows[t].pWin) * Math.abs(r.rows[t].whenLose - r.base)));
+    const order = state.teams.map((_, i) => i).sort((a, b) => impact(b) - impact(a));
+    const cell = (cond, base) => `<td class="num">${pct(cond)} <small class="${cond >= base ? "good" : "bad"}">${pts(cond - base)}</small></td>`;
+    const head = `<tr><th rowspan="2" class="left">Team</th><th rowspan="2" class="left">Round 1 vs</th><th rowspan="2">Wins</th>${valid.map((c, k) =>
+      `<th colspan="2" class="grp">${esc(c.name)} <span class="muted">base ${pct(results[k].base)}</span></th>`).join("")}</tr>
+      <tr>${valid.map(() => "<th>If wins</th><th>If loses</th>").join("")}</tr>`;
+    const body = order.map((t) => {
+      const r0 = results[0].rows[t];
+      return `<tr><td class="left">${teamChip(t)}</td><td class="left">${teamChip(r0.opponent)}</td><td class="num">${pct(r0.pWin, 0)}</td>${results.map((res) =>
+        cell(res.rows[t].whenWin, res.base) + cell(res.rows[t].whenLose, res.base)).join("")}</tr>`;
+    }).join("");
+    table.innerHTML = `<thead>${head}</thead><tbody>${body}</tbody>`;
   }
 
   function updateAllCards() { renderPickem(); renderScenario(); }
@@ -765,10 +823,8 @@
       const label = btn.textContent;
       btn.disabled = true; btn.textContent = "Optimizing…";
       await new Promise((r) => setTimeout(r, 30));
-      const starts = [best];
-      if (S.isCardValid(card.slots)) starts.push(card.slots.map((s) => [...s]));
-      const score = (slots) => S.cardStats(S.hitDistribution(data.codes, N, data.count, S.flattenCard(slots)), data.count, state.target).pAtLeast;
-      card.slots = starts.map((st) => S.optimizeCard(data.codes, N, data.count, st, state.target)).sort((x, y) => score(y) - score(x))[0];
+      const extra = S.isCardValid(card.slots) ? [card.slots.map((x) => [...x])] : [];
+      card.slots = S.optimizeCard(data.codes, N, data.count, best, state.target, 200000, extra);
     }
     commit(true);
   }

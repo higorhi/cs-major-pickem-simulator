@@ -93,54 +93,139 @@
   }
 
   /**
-   * Hill-climbs a card to maximise P(correct >= threshold) on the simulated brackets.
-   * Neighbourhood: swap two picks across slots, or replace a pick with an unused team.
-   * Uses at most `maxSims` brackets for speed. Returns slots ([[t,t],[t×6],[t,t]]).
+   * Searches for the card with the highest P(correct >= threshold) on the simulated brackets.
+   *
+   * Every candidate is scored on the SAME brackets, so correlations between teams are fully captured
+   * (e.g. a favourite that stumbles early costs a 3–0 pick but earns an "advance" pick).
+   * Primary objective: P(correct >= threshold). Ties are broken by expected correct picks.
+   * Neighbourhood: replace a pick with an unused team, or swap two picks across slots.
+   * Search: hill-climb from each start card, then a few seeded random perturbations of the best card.
+   * Candidate scoring is incremental (only the changed picks are re-read), so it handles 100k+ brackets.
    */
-  function optimizeCard(codes, n, total, startSlots, threshold, maxSims = 20000) {
+  function optimizeCard(codes, n, total, startSlots, threshold, maxSims = 200000, extraStarts = [], restarts = 8) {
     const sims = Math.min(total, maxSims);
-    const score = (picks) => {
-      const teams = picks.map((p) => p[0]);
-      const tables = picks.map((p) => SLOT_HIT[p[1]]);
-      let ok = 0;
-      for (let s = 0; s < sims; s++) {
-        const base = s * n;
-        let hits = 0;
-        for (let k = 0; k < teams.length; k++) hits += tables[k][codes[base + teams[k]]];
-        if (hits >= threshold) ok++;
+    // H[team][slot][sim] = 1 when that team finishes in that slot's hit set; tot = column sums
+    const H = Array.from({ length: n }, () => SLOT_HIT.map(() => new Uint8Array(sims)));
+    const tot = Array.from({ length: n }, () => [0, 0, 0]);
+    for (let s = 0; s < sims; s++) {
+      const base = s * n;
+      for (let t = 0; t < n; t++) {
+        const code = codes[base + t];
+        for (let k = 0; k < 3; k++) if (SLOT_HIT[k][code]) { H[t][k][s] = 1; tot[t][k]++; }
       }
-      return ok;
+    }
+    const hitsOf = (picks) => {
+      const base = new Uint8Array(sims);
+      for (const [t, k] of picks) { const h = H[t][k]; for (let s = 0; s < sims; s++) base[s] += h[s]; }
+      return base;
     };
-    let picks = flattenCard(startSlots);
-    let best = score(picks);
-    for (let pass = 0; pass < 40; pass++) {
-      let improved = null, improvedScore = best;
-      const used = new Set(picks.map((p) => p[0]));
-      for (let i = 0; i < picks.length; i++) {
-        for (let t = 0; t < n; t++) {          // replace pick i by an unused team
-          if (used.has(t)) continue;
-          const cand = picks.map((p, k) => (k === i ? [t, p[1]] : p));
-          const sc = score(cand);
-          if (sc > improvedScore) { improvedScore = sc; improved = cand; }
+    const countAtLeast = (base) => { let c = 0; for (let s = 0; s < sims; s++) if (base[s] >= threshold) c++; return c; };
+    const expectedOf = (picks) => picks.reduce((sum, [t, k]) => sum + tot[t][k], 0);
+    const better = (c1, e1, c2, e2) => c1 > c2 || (c1 === c2 && e1 > e2);
+
+    function climb(picks) {
+      let base = hitsOf(picks), best = countAtLeast(base), bestExp = expectedOf(picks);
+      for (let pass = 0; pass < 60; pass++) {
+        let move = null, mc = best, me = bestExp;
+        const used = new Set(picks.map((p) => p[0]));
+        for (let i = 0; i < picks.length; i++) {
+          const [a, ka] = picks[i], Ha = H[a][ka];
+          for (let t = 0; t < n; t++) {                       // replace pick i by an unused team
+            if (used.has(t)) continue;
+            const Ht = H[t][ka];
+            let c = 0;
+            for (let s = 0; s < sims; s++) if (base[s] - Ha[s] + Ht[s] >= threshold) c++;
+            const e = bestExp - tot[a][ka] + tot[t][ka];
+            if (better(c, e, mc, me)) { mc = c; me = e; move = { type: "replace", i, t }; }
+          }
+          for (let j = i + 1; j < picks.length; j++) {         // swap two picks that sit in different slots
+            const [b, kb] = picks[j];
+            if (ka === kb) continue;
+            const Hb = H[b][kb], Hab = H[a][kb], Hba = H[b][ka];
+            let c = 0;
+            for (let s = 0; s < sims; s++) if (base[s] - Ha[s] - Hb[s] + Hab[s] + Hba[s] >= threshold) c++;
+            const e = bestExp - tot[a][ka] - tot[b][kb] + tot[a][kb] + tot[b][ka];
+            if (better(c, e, mc, me)) { mc = c; me = e; move = { type: "swap", i, j }; }
+          }
         }
-        for (let j = i + 1; j < picks.length; j++) { // swap teams between two different slots
-          if (picks[i][1] === picks[j][1]) continue;
-          const cand = picks.map((p, k) => (k === i ? [picks[j][0], p[1]] : k === j ? [picks[i][0], p[1]] : p));
-          const sc = score(cand);
-          if (sc > improvedScore) { improvedScore = sc; improved = cand; }
-        }
+        if (!move) break;
+        if (move.type === "replace") picks = picks.map((p, k) => (k === move.i ? [move.t, p[1]] : p));
+        else picks = picks.map((p, k) => (k === move.i ? [picks[move.j][0], p[1]] : k === move.j ? [picks[move.i][0], p[1]] : p));
+        base = hitsOf(picks); best = mc; bestExp = me;
       }
-      if (!improved) break;
-      picks = improved; best = improvedScore;
+      return { picks, count: best, exp: bestExp };
+    }
+
+    let incumbent = null;
+    const consider = (result) => { if (!incumbent || better(result.count, result.exp, incumbent.count, incumbent.exp)) incumbent = result; };
+    [startSlots, ...extraStarts].forEach((st) => consider(climb(flattenCard(st))));
+    // Seeded perturbations: shuffle a few picks of the incumbent, then climb again (escapes local optima).
+    let seed = 12345;
+    const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+    for (let r = 0; r < restarts; r++) {
+      const picks = incumbent.picks.map((p) => [...p]);
+      const used = new Set(picks.map((p) => p[0]));
+      const free = [...Array(n).keys()].filter((t) => !used.has(t));
+      for (let m = 0; m < 3; m++) {
+        const i = Math.floor(rnd() * picks.length);
+        if (rnd() < 0.5 && free.length) { const f = Math.floor(rnd() * free.length); [picks[i][0], free[f]] = [free[f], picks[i][0]]; }
+        else { const j = Math.floor(rnd() * picks.length); const tmp = picks[i][0]; picks[i][0] = picks[j][0]; picks[j][0] = tmp; }
+      }
+      consider(climb(picks));
     }
     const slots = [[], [], []];
-    picks.forEach(([t, slot]) => slots[slot].push(t));
+    incumbent.picks.forEach(([t, k]) => slots[k].push(t));
     return slots;
+  }
+
+  /**
+   * Paired comparison of two cards on the same brackets: difference in P(correct >= threshold)
+   * with its standard error. |diff| < 2·se means the cards are statistically tied.
+   */
+  function pairedDifference(codes, n, total, slotsA, slotsB, threshold) {
+    const fa = flattenCard(slotsA), fb = flattenCard(slotsB);
+    let sum = 0, sumSq = 0, hitA = 0, hitB = 0;
+    for (let s = 0; s < total; s++) {
+      const base = s * n;
+      const a = hitsFor(codes.subarray(base, base + n), fa) >= threshold ? 1 : 0;
+      const b = hitsFor(codes.subarray(base, base + n), fb) >= threshold ? 1 : 0;
+      const d = a - b;
+      sum += d; sumSq += d * d; hitA += a; hitB += b;
+    }
+    const mean = sum / total;
+    const variance = Math.max(0, sumSq / total - mean * mean) * total / Math.max(1, total - 1);
+    return { diff: mean, se: Math.sqrt(variance / total), pA: hitA / total, pB: hitB / total };
+  }
+
+  /**
+   * Stress test: for every team, how does the card's P(correct >= threshold) change when that team
+   * wins or loses its round-1 match? `round1` is the per-bracket bitmask recorded by the engine.
+   * Returns [{ team, opponent, pWin, whenWin, whenLose }] plus the unconditional `base`.
+   */
+  function round1Conditional(codes, n, total, round1, slots, threshold) {
+    const picks = flattenCard(slots), half = n / 2;
+    const winN = new Array(n).fill(0), winHit = new Array(n).fill(0), loseHit = new Array(n).fill(0);
+    let baseHit = 0;
+    for (let s = 0; s < total; s++) {
+      const ok = hitsFor(codes.subarray(s * n, s * n + n), picks) >= threshold ? 1 : 0;
+      baseHit += ok;
+      const mask = round1[s];
+      for (let t = 0; t < n; t++) {
+        const bit = (mask >> (t % half)) & 1;
+        const won = t < half ? bit === 1 : bit === 0;
+        if (won) { winN[t]++; winHit[t] += ok; } else loseHit[t] += ok;
+      }
+    }
+    const rows = Array.from({ length: n }, (_, t) => ({
+      team: t, opponent: t < half ? t + half : t - half, pWin: winN[t] / total,
+      whenWin: winN[t] ? winHit[t] / winN[t] : NaN, whenLose: total - winN[t] ? loseHit[t] / (total - winN[t]) : NaN,
+    }));
+    return { base: baseHit / total, rows };
   }
 
   return {
     SLOT_SIZES, SLOT_LABELS, SLOT_HIT, TOTAL_PICKS,
     flattenCard, isCardValid, hitsFor, hitDistribution, cardStats,
-    slotProbabilities, bestExpectedCard, optimizeCard,
+    slotProbabilities, bestExpectedCard, optimizeCard, pairedDifference, round1Conditional,
   };
 });

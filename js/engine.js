@@ -104,6 +104,7 @@
     const losses = new Int8Array(n);
     const opponents = Array.from({ length: n }, () => []);
     let pairs = Array.from({ length: n / 2 }, (_, i) => [i, i + n / 2]);
+    let round1 = 0; // bit i set when team i (seed i+1) beat team i+8 in round 1
 
     for (let round = 1; round <= 5; round++) {
       if (round > 1) {
@@ -118,13 +119,15 @@
           pairs.push(...pairGroup(group, opponents, round));
         }
       }
-      for (const [a, b] of pairs) {
+      for (let k = 0; k < pairs.length; k++) {
+        const [a, b] = pairs[k];
         const bo3 = wins[a] === 2 || losses[a] === 2;
         const chance = bo3 ? seriesProb(prob[a][b]) : prob[a][b];
         const key = round + ":" + Math.min(a, b) + ":" + Math.max(a, b);
         let winner = draw(round, a, b, chance) < chance ? a : b;
         if (forced && forced.has(key)) winner = forced.get(key);
         if (trace) trace.push({ round, key, a, b, winner, chance, bo3, record: wins[a] + "–" + losses[a] });
+        if (round === 1 && winner === a) round1 |= 1 << k;
         const loser = winner === a ? b : a;
         wins[winner]++;
         losses[loser]++;
@@ -134,18 +137,22 @@
     }
     const finish = new Uint8Array(n);
     for (let i = 0; i < n; i++) finish[i] = wins[i] === 3 ? losses[i] : 5 - wins[i];
-    return { wins, losses, finish };
+    return { wins, losses, finish, round1 };
   }
 
   // ---------------------------------------------------------- many brackets
 
-  /** Simulates `count` brackets, appending finish codes to `codes` (count * n bytes) starting at `offset` brackets. */
-  function simulateBatch(prob, count, rng, codes, offset) {
+  /**
+   * Simulates `count` brackets, writing finish codes to `codes` (n bytes per bracket) starting at bracket `offset`.
+   * Optionally records the round-1 result bitmask of every bracket in `round1Out` (see playSwiss).
+   */
+  function simulateBatch(prob, count, rng, codes, offset, round1Out = null) {
     const n = prob.length;
     const draw = () => rng();
     for (let s = 0; s < count; s++) {
-      const { finish } = playSwiss(prob, draw);
+      const { finish, round1 } = playSwiss(prob, draw);
       codes.set(finish, (offset + s) * n);
+      if (round1Out) round1Out[offset + s] = round1;
     }
   }
 

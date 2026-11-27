@@ -124,6 +124,23 @@
       </aside>
       <div class="cards" id="cards"></div>
     </div>
+
+    <div class="panel">
+      <div class="panel-head"><div class="titles">
+        <h2>Card vs card</h2>
+        <p class="lede">Both cards are scored on exactly the same simulated brackets, so the difference is paired and far more precise than comparing two separate percentages. If the gap is smaller than twice its error, treat the cards as tied.</p>
+      </div></div>
+      <div id="compareBody"></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head"><div class="titles">
+        <h2>Stress test: round-1 results</h2>
+        <p class="lede">How each card’s chance of reaching your target changes when a team wins or loses its first match. This is where a card hedges (or doesn’t): a favorite on a 3–0 slot hurts you when it drops early, while the same team on an advance slot can still score. Sorted by how much a loss matters.</p>
+      </div></div>
+      <p class="muted" id="stressEmpty">Fill a card with 10 teams to see its stress test.</p>
+      <div class="table-wrap"><table class="data stress" id="stressTable"></table></div>
+    </div>
   </section>
 
   <!-- ===================================================== MODEL -->
