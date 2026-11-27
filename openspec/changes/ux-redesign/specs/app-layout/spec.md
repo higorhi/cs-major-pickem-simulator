@@ -20,8 +20,29 @@ Each stage SHALL have the pages My picks (default), Bracket, Odds and Model lab.
 - **WHEN** the user opens a stage without a page in the URL
 - **THEN** My picks is shown
 
-### Requirement: Page contents
-My picks SHALL hold the cards, the team pool (build mode only), Add card, target and the collapsed ranking-dependence verdict with its chart. Bracket SHALL hold the bracket at the viewing point, favorites / sampled draw, what-if pins, the bracket results shortcut and the cards’ what-if scores. Odds SHALL hold finish (or round) odds, insights, the ranking-sensitivity chart and, for finished stages, the model check. Model lab SHALL hold the Upsets level, ranking trust (“Odds from”), bracket count and seed, team adjustments, ratings, head-to-head (slider, matchup check, matrix), raw scales and the ranking-bias explainer.
+### Requirement: My picks page
+My picks SHALL hold the cards, the team pool (build mode only), Add card, the target and the collapsed ranking-dependence verdict with its chart.
+
+#### Scenario: Ranking verdict
+- **WHEN** two complete cards exist
+- **THEN** My picks shows a one-line verdict such as “Card A leads at every VRS weight”, and expanding it shows the chart
+
+### Requirement: Bracket page
+Bracket SHALL hold the bracket at the viewing point, favorites / sampled draw, what-if pins, the bracket shortcut for real results and each card’s what-if score.
+
+#### Scenario: What-if draw
+- **WHEN** the user rolls a sampled draw
+- **THEN** the bracket and each card’s what-if score update on the Bracket page
+
+### Requirement: Odds page
+Odds SHALL hold the finish odds (round odds for the playoffs), the insights, the ranking-sensitivity chart and, for finished stages, the model check.
+
+#### Scenario: Finished stage
+- **WHEN** a finished stage is viewed on Odds
+- **THEN** the model check is shown below the finish odds
+
+### Requirement: Model lab page
+Model lab SHALL hold the Upsets level, ranking trust (“Odds from”), bracket count and seed, team adjustments, ratings, head-to-head (slider, matchup check, matrix), raw scales and the ranking-bias explainer.
 
 #### Scenario: Settings in one place
 - **WHEN** the user wants to change the Upsets level
