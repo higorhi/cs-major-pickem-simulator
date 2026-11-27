@@ -2,6 +2,7 @@
  * Event: PGL Major Singapore 2026 (Stage 1 Nov 24–27, Stage 2 Nov 28–Dec 1, Stage 3 Dec 2–6, Playoffs Dec 10–13).
  * Format: see js/events.js. Teams are referenced by key; each stage lists its seeds best first
  * (Stages 2 and 3: invited teams are seeds 1–8, qualifiers 9–16, per Valve's rulebook).
+ * Each stage's ratings are the latest VRS / HLTV editions published before its first match.
  * adjust = manual Elo tweak for the whole event (roster news, form).
  * Logos: assets/logos/<key>.png, downloaded from Liquipedia (CC-BY-SA 3.0) with scripts/fetch-logos.mjs.
  */
@@ -50,24 +51,24 @@
       id: "stage-1", startDate: "2026-11-24", label: "Stage 1", type: "swiss", series: "deciders-bo3",
       seeds: ["nip", "parivision", "heroic", "faze", "liquid", "eternal-fire", "100-thieves", "9z", "m80", "dendele", "imperial", "wildcard", "bc-game", "flyquest", "chinggis-warriors", "lynn-vision"],
       ratings: {
-        asOf: { vrs: "2026-11-02", hltv: "2026-11-23" },
+        asOf: { vrs: "2026-11-23", hltv: "2026-11-23" },
         values: {
-          "nip": { vrs: 1564, hltv: 77 },
-          "parivision": { vrs: 1560, hltv: 192 },
-          "heroic": { vrs: 1548, hltv: 66 },
-          "faze": { vrs: 1539, hltv: 81 },
-          "liquid": { vrs: 1528, hltv: 115 },
-          "eternal-fire": { vrs: 1513, hltv: 77 },
-          "100-thieves": { vrs: 1511, hltv: 49 },
-          "9z": { vrs: 1490, hltv: 89 },
-          "m80": { vrs: 1489, hltv: 72 },
-          "dendele": { vrs: 1466, hltv: 48 },
-          "imperial": { vrs: 1406, hltv: 21 },
-          "wildcard": { vrs: 1391, hltv: 26 },
-          "bc-game": { vrs: 1337, hltv: 29 },
-          "flyquest": { vrs: 1318, hltv: 15 },
-          "chinggis-warriors": { vrs: 1272, hltv: 15 },
-          "lynn-vision": { vrs: 1267, hltv: 26 },
+          "nip": { vrs: 1474, hltv: 77 },
+          "parivision": { vrs: 1570, hltv: 192 },
+          "heroic": { vrs: 1498, hltv: 66 },
+          "faze": { vrs: 1446, hltv: 81 },
+          "liquid": { vrs: 1527, hltv: 115 },
+          "eternal-fire": { vrs: 1449, hltv: 77 },
+          "100-thieves": { vrs: 1516, hltv: 49 },
+          "9z": { vrs: 1362, hltv: 89 },
+          "m80": { vrs: 1415, hltv: 72 },
+          "dendele": { vrs: 1413, hltv: 48 },
+          "imperial": { vrs: 1353, hltv: 21 },
+          "wildcard": { vrs: 1325, hltv: 26 },
+          "bc-game": { vrs: 1285, hltv: 29 },
+          "flyquest": { vrs: 1294, hltv: 15 },
+          "chinggis-warriors": { vrs: 1221, hltv: 15 },
+          "lynn-vision": { vrs: 1194, hltv: 26 },
         },
       },
       results: [
@@ -106,6 +107,7 @@
         { round: 5, a: "m80", b: "100-thieves", winner: "100-thieves" },
       ],
       sources: [
+        { label: "VRS, Nov 23 2026 (latest before Stage 1)", url: "https://www.hltv.org/valve-ranking/teams/2026/november/23" },
         { label: "VRS, Nov 2 2026 (seeding cut-off)", url: "https://www.hltv.org/valve-ranking/teams/2026/november/2" },
         { label: "HLTV ranking, Nov 23 2026", url: "https://www.hltv.org/ranking/teams/2026/november/23" },
         { label: "Stage 1 results: Liquipedia (CC-BY-SA 3.0)", url: "https://liquipedia.net/counterstrike/PGL/2026/Singapore/Stage_1" },

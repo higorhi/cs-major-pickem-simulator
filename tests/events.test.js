@@ -165,3 +165,21 @@ test("shipped playoff results are checked against the bracket", () => {
   assert.equal(check.warnings.length, 1);
   assert.match(check.warnings[0], /Semifinal: Team 0 vs Team 3 \(won by Team 0\) does not match the bracket/);
 });
+
+test("ratings must be published before the stage starts", () => {
+  const e = withStage({ startDate: "2026-11-24" });
+  events.validateEvent(e); // ratings dated Nov 2 / Nov 23: fine
+  const late = withStage({ startDate: "2026-11-24", ratings: { ...ratings(seeds16), asOf: { vrs: "2026-11-27", hltv: "2026-11-23" } } });
+  assert.throws(() => events.validateEvent(late), /VRS ratings are dated 2026-11-27, not before the stage starts \(2026-11-24\)/);
+  const sameDay = withStage({ startDate: "2026-11-23" });
+  assert.throws(() => events.validateEvent(sameDay), /HLTV ratings are dated 2026-11-23, not before/);
+
+  global.self = global;
+  self.MajorEvents = [];
+  delete require.cache[require.resolve("../events/singapore-2026.js")];
+  require("../events/singapore-2026.js");
+  const sg = events.validateEvent(self.MajorEvents[0]);
+  const s1 = events.stageView(sg, "stage-1"), s2 = events.stageView(sg, "stage-2");
+  assert.deepEqual(s1.ratingsAsOf, { vrs: "2026-11-23", hltv: "2026-11-23" });
+  assert.deepEqual(s2.ratingsAsOf, { vrs: "2026-11-27", hltv: "2026-11-23" });
+});

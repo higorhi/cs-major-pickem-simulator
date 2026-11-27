@@ -9,10 +9,10 @@
 })(typeof self !== "undefined" ? self : this, function (engine) {
   "use strict";
 
-  /** True when both rating snapshots were taken no later than the stage's first day. */
+  /** True when both rating snapshots were published before the stage's first day. */
   const snapshotIsPreStage = (view) =>
     !!view.startDate && !!view.ratingsAsOf.vrs && !!view.ratingsAsOf.hltv &&
-    view.ratingsAsOf.vrs <= view.startDate && view.ratingsAsOf.hltv <= view.startDate;
+    view.ratingsAsOf.vrs < view.startDate && view.ratingsAsOf.hltv < view.startDate;
 
   /** The stage's real matches in play order: [{ round, a, b, winner, bo }]. */
   function realMatches(view) {

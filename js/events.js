@@ -34,6 +34,13 @@
       if (!STAGE_SIZE[stage.type]) fail(`${where} has unknown type "${stage.type}"`);
       if (stage.type === "swiss" && stage.series && !engine.SERIES_RULES[stage.series]) fail(`${where} has unknown series rule "${stage.series}"`);
       if (stage.seeds == null) continue; // teams not set yet
+      const asOf = (stage.ratings && stage.ratings.asOf) || {};
+      if (stage.startDate) {
+        for (const src of ["vrs", "hltv"]) {
+          if (!asOf[src]) fail(`${where} needs a ${src.toUpperCase()} snapshot date`);
+          if (asOf[src] >= stage.startDate) fail(`${where} ${src.toUpperCase()} ratings are dated ${asOf[src]}, not before the stage starts (${stage.startDate})`);
+        }
+      }
       if (!Array.isArray(stage.seeds) || stage.seeds.length !== STAGE_SIZE[stage.type]) {
         fail(`${where} must list ${STAGE_SIZE[stage.type]} teams, found ${Array.isArray(stage.seeds) ? stage.seeds.length : 0}`);
       }

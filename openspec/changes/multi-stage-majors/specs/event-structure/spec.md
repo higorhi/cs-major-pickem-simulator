@@ -25,11 +25,15 @@ A Swiss stage SHALL have exactly 16 teams and a playoff stage exactly 8, with no
 - **THEN** the event fails to load with an error naming the stage and the expected count
 
 ### Requirement: Each stage has its own rating snapshot
-Each stage SHALL carry the VRS points and HLTV points used for its simulations, with the date of each snapshot.
+Each stage SHALL carry the VRS points and HLTV points used for its simulations, with the date of each snapshot. Both snapshots SHALL be the latest editions published before the stage’s first match, so a stage’s simulations and auto-fill never use ratings that include its own results.
 
 #### Scenario: Ratings differ between stages
 - **WHEN** a team appears in Stage 1 and Stage 2 with different snapshots
 - **THEN** each stage’s simulations use that stage’s own VRS and HLTV values
+
+#### Scenario: Ratings dated after the stage starts
+- **WHEN** a stage starting on Nov 24 lists VRS ratings dated Nov 27
+- **THEN** the event fails to load with an error naming the stage, the ranking and both dates
 
 #### Scenario: Snapshot dates are shown
 - **WHEN** the user views a stage’s About section

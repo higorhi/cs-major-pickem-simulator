@@ -32,7 +32,7 @@ test("Singapore Stage 1: pre-stage snapshot, 33 real matches scored at every wei
   const event = events.validateEvent(self.MajorEvents[0]);
   const view = events.stageView(event, "stage-1");
   assert.equal(backtest.snapshotIsPreStage(view), true);
-  assert.equal(backtest.snapshotIsPreStage({ ...view, ratingsAsOf: { vrs: "2026-11-27", hltv: "2026-11-23" } }), false);
+  assert.equal(backtest.snapshotIsPreStage({ ...view, ratingsAsOf: { vrs: "2026-11-24", hltv: "2026-11-23" } }), false);
   const matches = backtest.realMatches(view);
   assert.equal(matches.length, 33);
   assert.deepEqual(matches.map((m) => m.bo).filter((b) => b === 3).length, 13); // 4 in round 3, 6 in round 4, 3 in round 5

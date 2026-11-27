@@ -24,7 +24,7 @@ An event file describes one Major and all its stages. Create `events/<your-event
 - `stages[]`: in play order. Each has an `id`, a `label`, a `startDate` (first match, `YYYY-MM-DD`) and a `type` (`swiss` or `playoffs`).
   - `seeds`: team keys, best seed first (16 for Swiss, 8 for playoffs), or `null` while the teams are not known.
   - `series` (Swiss): `deciders-bo3` (Bo3 only for advancement / elimination matches) or `all-bo3`. `rounds` (playoffs): best-of per round.
-  - `ratings`: snapshot dates and VRS / HLTV points for every seeded team.
+  - `ratings`: snapshot dates and VRS / HLTV points for every seeded team, from the latest editions published before `startDate` (the loader rejects later dates).
   - `results` (optional): real results, each `{ round, a, b, winner }` by team key. Results that do not match the pairing rules are ignored with a warning.
   - `cards` (optional): default Pick’Em cards by team key.
 
