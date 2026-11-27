@@ -17,21 +17,24 @@
     settings: { ...S.DEFAULT_SETTINGS },
     adjusts: [],
     model: null,
-    single: { seed: DEFAULT_SEED, mode: "random", forced: new Map(), result: null, flow: [], focused: null },
+    single: { seed: DEFAULT_SEED, mode: "chalk", forced: new Map(), result: null, flow: [], focused: null },
     many: { count: 100000, seed: DEFAULT_SEED, token: 0, running: false, data: null, sort: { key: "qual", dir: -1 }, timer: 0 },
     cards: [],
     target: 5,
     poolMetric: 1,
     logosOnly: false,
+    hideScores: false,
     matrixFmt: "bo1",
     matchup: { a: 0, b: 1 },
   };
 
   // ------------------------------------------------------------ shared helpers
 
+  const scoresHTML = (i, cls = "scores") => `<span class="${cls}"><span><i>VRS</i><b class="num">${state.teams[i].vrs}</b></span><span><i>HLTV</i><b class="num">${state.teams[i].hltv}</b></span></span>`;
+
   function teamChip(i) {
     const t = state.teams[i];
-    return `<span class="team" title="${esc(t.name)}"><img class="logo" src="${esc(t.logo)}" alt="" decoding="async" referrerpolicy="no-referrer">` +
+    return `<span class="team" title="${esc(t.name)} · VRS ${t.vrs} · HLTV ${t.hltv}"><img class="logo" src="${esc(t.logo)}" alt="" decoding="async" referrerpolicy="no-referrer">` +
       `<span class="mono">${esc(t.name.slice(0, 2).toUpperCase())}</span><span class="name">${esc(t.name)}</span></span>`;
   }
   const teamLogo = (i) => {
@@ -80,7 +83,7 @@
     state.settings = { ...S.DEFAULT_SETTINGS };
     state.adjusts = event.teams.map((t) => t.adjust || 0);
     state.cards = defaultCards(event);
-    state.single = { seed: DEFAULT_SEED, mode: "random", forced: new Map(), result: null, flow: [], focused: null };
+    state.single = { seed: DEFAULT_SEED, mode: "chalk", forced: new Map(), result: null, flow: [], focused: null };
     state.many.data = null;
     state.matchup = { a: 0, b: 1 };
 
@@ -295,7 +298,7 @@
             const pinned = s.forced.get(key) === i;
             return `<button data-key="${key}" data-team="${i}" data-round="${round}" class="${pinned ? "locked" : ""} ${winner === i && own < 0.5 ? "upset" : ""}"
               aria-pressed="${winner === i}" title="Click to ${pinned ? "unpin" : "pin"} a win for ${esc(state.teams[i].name)}">
-              ${teamChip(i)}<span class="odds">${pct(own, 0)}${pinned ? '<span class="lock" aria-label="Pinned result">◇</span>' : ""}</span></button>`;
+              ${teamChip(i)}<span class="odds">${pct(own, 0)}${pinned ? '<span class="lock" aria-label="Pinned result">◇</span>' : ""}</span>${scoresHTML(i)}</button>`;
           }).join("")}</div>`).join("")}</div>`;
       }).join("")}</div></div>`;
     }).join("");
@@ -303,8 +306,8 @@
     const byFinish = S.FINISHES.map(() => []);
     finish.forEach((code, team) => byFinish[code].push(team));
     const results = `<div class="round"><h3>Result</h3><div class="groups">${S.FINISHES.map((label, code) =>
-      `<div class="group ${code < 3 ? "qualified" : "eliminated"}"><h4>${label}<small>${code < 3 ? "QUALIFIED" : "OUT"}</small></h4>${byFinish[code].map((i) =>
-        `<div class="endpoint" tabindex="0" data-team="${i}" data-round="6">${teamChip(i)}<span class="pickbadges">${cardBadgesFor(i, finish)}</span></div>`).join("")}</div>`).join("")}</div></div>`;
+      `<div class="group ${code < 3 ? "qualified" : "eliminated"}"><h4>${label}<small>${code < 3 ? "QUALIFIED" : "OUT"}</small></h4><div class="eps">${byFinish[code].map((i) =>
+        `<div class="endpoint" tabindex="0" data-team="${i}" data-round="6">${teamChip(i)}${scoresHTML(i)}<span class="pickbadges">${cardBadgesFor(i, finish)}</span></div>`).join("")}</div></div>`).join("")}</div></div>`;
 
     const bracket = $("bracket");
     bracket.innerHTML = rounds + results;
@@ -318,10 +321,12 @@
     });
     drawFlow();
 
-    $("scenarioSeed").textContent = s.mode === "chalk" ? "Every favourite wins" : `Bracket seed ${s.seed}`;
+    $("scenarioSeed").textContent = s.mode === "chalk"
+      ? "Every match goes to the team the model favors (the highest win chance shown)."
+      : `Each match is a weighted coin flip using the win chances shown. Draw #${s.seed}.`;
     $("modeRandom").setAttribute("aria-pressed", String(s.mode === "random"));
     $("modeChalk").setAttribute("aria-pressed", String(s.mode === "chalk"));
-    $("reroll").disabled = s.mode === "chalk";
+    $("reroll").textContent = s.mode === "random" ? "Roll another draw" : "Roll a sampled draw";
     $("scenarioScore").innerHTML = state.cards.map((card) => {
       const picks = S.flattenCard(card.slots).filter(([t]) => t >= 0);
       return `<span class="score-pill">${esc(card.name)} <b class="num">${S.hitsFor(finish, picks)}/${picks.length}</b></span>`;
@@ -339,7 +344,9 @@
     ctx.scale(density, density);
     const focused = state.single.focused;
     for (const { team, from, to, win } of state.single.flow) {
-      const a = from.getBoundingClientRect(), b = to.getBoundingClientRect();
+      const squares = document.body.classList.contains("logos-only");   // squares: anchor on the match card edges
+      const a = (squares ? from.closest(".match") ?? from : from).getBoundingClientRect();
+      const b = (squares ? to.closest(".match") ?? to : to).getBoundingClientRect();
       const x1 = a.right - bounds.left, y1 = a.top + a.height / 2 - bounds.top;
       const x2 = b.left - bounds.left, y2 = b.top + b.height / 2 - bounds.top;
       const mid = (x1 + x2) / 2, on = focused === team;
@@ -373,9 +380,10 @@
       [...b.querySelectorAll("button")].find((x) => x.dataset.key === key && x.dataset.team === team)?.focus();
     });
     new ResizeObserver(drawFlow).observe($("board"));
-    $("reroll").addEventListener("click", () => { state.single.seed = (state.single.seed + 1) >>> 0; state.single.forced.clear(); renderScenario(); });
+    const roll = () => { state.single.seed = Math.floor(Math.random() * 4294967296) >>> 0; state.single.mode = "random"; state.single.forced.clear(); renderScenario(); };
+    $("reroll").addEventListener("click", roll);
     $("clearPins").addEventListener("click", () => { state.single.forced.clear(); renderScenario(); });
-    $("modeRandom").addEventListener("click", () => { state.single.mode = "random"; renderScenario(); });
+    $("modeRandom").addEventListener("click", () => { if (state.single.mode !== "random") roll(); });
     $("modeChalk").addEventListener("click", () => { state.single.mode = "chalk"; renderScenario(); });
   }
 
@@ -488,8 +496,8 @@
 
   const ZONES = [
     { slot: 0, label: "3–0", cls: "z0" },
-    { slot: 2, label: "0–3", cls: "z2" },
     { slot: 1, label: "Advance · 3–1 or 3–2", cls: "z1" },
+    { slot: 2, label: "0–3", cls: "z2" },
   ];
   const drag = { src: null, tile: null, startX: 0, startY: 0, pointerId: null, active: false, ghost: null, over: null, justDragged: false };
   let selected = null;      // click-to-place source, same shape as drag.src
@@ -505,7 +513,7 @@
     return `<div class="tile ${cls}" ${focusable ? 'tabindex="0" role="button"' : ""} data-team="${team}" ${attrs} style="--v:${v.toFixed(2)};${zc}"
       aria-label="${esc(name)}${prob !== null ? ", " + pct(prob, 0) : ""}" title="${esc(name)}${prob !== null ? " · " + pct(prob, 1) : ""}">
       <span class="tlogo">${teamLogo(team)}</span><span class="tname">${esc(name)}</span>
-      <span class="tprob num">${prob !== null ? pct(prob, 0) : "&nbsp;"}</span>${chips}
+      <span class="tprob num">${prob !== null ? pct(prob, 0) : "&nbsp;"}</span>${scoresHTML(team, "tscores")}${chips}
       ${removable ? `<button class="remove" aria-label="Remove ${esc(name)} from the card" title="Remove">×</button>` : ""}</div>`;
   }
 
@@ -537,7 +545,7 @@
     $("cards").classList.toggle("has-sel", !!selected);
     $("cards").innerHTML = state.cards.map((card, c) => {
       const placed = card.slots.flat().filter((t) => t >= 0).length;
-      const zones = ZONES.map(({ slot, label, cls }) => `<div class="zone ${cls} ${slot === 1 ? "wide" : ""}" data-card="${c}" data-slot="${slot}">
+      const zones = ZONES.map(({ slot, label, cls }) => `<div class="zone ${cls}" data-card="${c}" data-slot="${slot}">
         <h4>${label} <em>${card.slots[slot].filter((t) => t >= 0).length}/${S.SLOT_SIZES[slot]}</em></h4>
         <div class="slotrow">${card.slots[slot].map((team, pos) => {
           const key = `${c}:${slot}:${pos}`;
@@ -833,11 +841,19 @@
 
   function applyViewMode() {
     document.body.classList.toggle("logos-only", state.logosOnly);
+    document.body.classList.toggle("hide-scores", !!state.hideScores);
+    $("scoresToggle").setAttribute("aria-pressed", String(!state.hideScores));
     document.querySelectorAll("#viewMode button").forEach((b) => b.setAttribute("aria-pressed", String((b.dataset.mode === "logos") === state.logosOnly)));
     requestAnimationFrame(drawFlow);
   }
   function bindViewMode() {
     try { state.logosOnly = localStorage.getItem("major-sim:logosOnly") === "1"; } catch { /* ignore */ }
+    try { state.hideScores = localStorage.getItem("major-sim:hideScores") === "1"; } catch { /* ignore */ }
+    $("scoresToggle").addEventListener("click", () => {
+      state.hideScores = !state.hideScores;
+      try { localStorage.setItem("major-sim:hideScores", state.hideScores ? "1" : "0"); } catch { /* ignore */ }
+      applyViewMode();
+    });
     $("viewMode").addEventListener("click", (e) => {
       const b = e.target.closest("button"); if (!b) return;
       state.logosOnly = b.dataset.mode === "logos";

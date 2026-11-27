@@ -18,6 +18,7 @@
   <div class="seg" id="viewMode" role="group" aria-label="Team display">
     <button data-mode="names" title="Show logos and names">Logos + names</button><button data-mode="logos" title="Show logos only for a denser layout">Logos only</button>
   </div>
+  <button class="btn small" id="scoresToggle" aria-pressed="true" title="Show VRS and HLTV points on team tiles">VRS / HLTV scores</button>
   <nav class="tabs" role="tablist" aria-label="Views">
     <button class="tab-btn" role="tab" data-tab="scenario" aria-selected="true">Scenario</button>
     <button class="tab-btn" role="tab" data-tab="simulations" aria-selected="false">Simulations</button>
@@ -35,18 +36,18 @@
         <div class="titles">
           <div class="eyebrow">One scenario</div>
           <h2>Swiss bracket</h2>
-          <p class="lede">Play out a single bracket. Click a team to pin its win in that match; later rounds are re-paired automatically using records, Buchholz and seeding. Pinning a result never re-rolls unrelated matches.</p>
+          <p class="lede">Play out a single bracket. <b>Favorites win</b> shows the most likely result of every match. <b>Sampled draw</b> plays one possible tournament by flipping a weighted coin in each match, and gives a new one every time you roll. Click a team to pin its win; later rounds are re-paired automatically.</p>
         </div>
         <div class="scorebadges" id="scenarioScore" aria-live="polite"></div>
       </div>
       <div class="toolbar" style="margin-bottom:14px">
         <div class="seg" role="group" aria-label="How results are decided">
-          <button id="modeRandom" aria-pressed="true">Random draw</button>
-          <button id="modeChalk" aria-pressed="false" title="Whoever is favoured by the model wins every match">Favorites win</button>
+          <button id="modeChalk" aria-pressed="true" title="Whoever the model favors wins every match: the single most likely bracket, match by match">Favorites win</button>
+          <button id="modeRandom" aria-pressed="false" title="Each match is decided by a weighted coin flip using the win chances shown">Sampled draw</button>
         </div>
-        <button class="btn primary" id="reroll">New random bracket</button>
+        <button class="btn primary" id="reroll">Roll a sampled draw</button>
         <button class="btn" id="clearPins">Clear pinned results</button>
-        <span class="status num" id="scenarioSeed"></span>
+        <span class="status" id="scenarioSeed"></span>
       </div>
       <div class="legend">
         <span><span class="win">→</span> win</span>
