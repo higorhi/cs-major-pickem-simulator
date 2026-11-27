@@ -49,6 +49,36 @@
     return dist;
   }
 
+  /** Correct picks in every simulated bracket (one byte per bracket). */
+  function bracketHits(codes, n, total, picks) {
+    const out = new Uint8Array(total);
+    const teams = picks.map((p) => p[0]);
+    const tables = picks.map((p) => SLOT_HIT[p[1]]);
+    for (let s = 0; s < total; s++) {
+      const base = s * n;
+      let hits = 0;
+      for (let k = 0; k < teams.length; k++) hits += tables[k][codes[base + teams[k]]];
+      out[s] = hits;
+    }
+    return out;
+  }
+
+  /**
+   * Paired difference between two cards scored on the same brackets.
+   * With a threshold it compares P(hits >= threshold); without one it compares expected hits.
+   * Returns { diff, se } where se is the Monte Carlo standard error of diff.
+   */
+  function pairedLead(hitsA, hitsB, threshold = null) {
+    const total = hitsA.length;
+    let sum = 0, sq = 0;
+    for (let s = 0; s < total; s++) {
+      const d = threshold === null ? hitsA[s] - hitsB[s] : (hitsA[s] >= threshold) - (hitsB[s] >= threshold);
+      sum += d; sq += d * d;
+    }
+    const diff = sum / total;
+    return { diff, se: Math.sqrt(Math.max(0, sq / total - diff * diff) / total) };
+  }
+
   function cardStats(dist, total, threshold) {
     let atLeast = 0, expected = 0;
     dist.forEach((count, hits) => { expected += hits * count; if (hits >= threshold) atLeast += count; });
@@ -180,7 +210,7 @@
 
   return {
     SLOT_SIZES, SLOT_LABELS, SLOT_HIT, TOTAL_PICKS,
-    flattenCard, isCardValid, hitsFor, hitDistribution, cardStats,
+    flattenCard, isCardValid, hitsFor, hitDistribution, bracketHits, pairedLead, cardStats,
     slotProbabilities, bestExpectedCard, optimizeCard,
   };
 });

@@ -3,10 +3,10 @@
 Swiss-stage simulator for CS2 Majors (16-team Swiss, Bo1 / Bo3 elimination matches).
 
 - **Scenario**: one interactive bracket. Wide arrows show how teams move between records; hover a team to trace its own path. Pin results and the rest re-pairs.
-- **Simulations**: thousands of brackets and finish odds per team (3–0 … 0–3).
-- **Pick’Em**: drag-and-drop card builder (click-to-place and keyboard also work), live odds, best-card optimisation.
-- Teams are shown as square logo tiles with win chance and VRS / HLTV points (header button hides the points).
-- **Model**: VRS / HLTV blend, manual adjustments, matchup check, head-to-head matrix.
+- **Simulations**: thousands of brackets and finish odds per team (3–0 … 0–3). Every run covers 0, 25, 50, 75 and 100% VRS weight on the same random numbers.
+- **Pick’Em** (always visible on top): drag-and-drop card builder (click-to-place and keyboard also work), live odds, best-card optimisation, and a chart of each card’s odds across the five VRS weights with a paired, noise-aware leader per weight.
+- Teams are shown as logo tiles with win chance and VRS / HLTV points (header button hides the points).
+- **Model**: VRS / HLTV blend, manual adjustments, matchup check, head-to-head matrix. The VRS slider drives the matchup check, the matrix and the Scenario page; simulations do not depend on it.
 
 ## Run
 

@@ -32,6 +32,7 @@
         <h2>Your cards</h2>
         <p class="lede" id="pickemHelp">Drag teams from the pool into the 3–0, advance and 0–3 slots, or click a team and then a slot. Drag a placed team back to the pool (or press ×) to remove it, or onto another team to swap. Stats update live with the scenario and the simulations below.</p>
       </div>
+      <label class="field">Odds from<select id="oddsView" title="Which simulated model the card stats, team pool and finish table use"></select></label>
       <label class="field">Target correct picks<input id="target" type="number" min="1" max="10" value="5"></label>
       <button class="btn" id="addCard">+ Add card</button>
       <button class="btn" id="toggleBuilder" aria-expanded="true">Hide builder</button>
@@ -48,6 +49,18 @@
         <div class="tiles" id="poolTiles"></div>
       </aside>
       <div class="cards" id="cards"></div>
+    </div>
+    <div class="sweep" id="sweep">
+      <div class="sweep-head">
+        <div>
+          <h3>How the cards hold up across VRS weights</h3>
+          <p class="note">Every simulation runs the same brackets with 0, 25, 50, 75 and 100% VRS weight, so you can see whether a card’s edge depends on which ranking you trust. Click a column to show that weight’s odds everywhere else.</p>
+        </div>
+        <div class="seg" id="sweepMetric" role="group" aria-label="Metric">
+          <button data-metric="p">Chance of target+</button><button data-metric="e">Expected correct</button>
+        </div>
+      </div>
+      <div class="sweep-body" id="sweepBody"></div>
     </div>
   </section>
 
@@ -99,6 +112,7 @@
           <div class="seg" role="group" aria-label="Weight presets" id="weightPresets">
             <button data-w="0">HLTV only</button><button data-w="50">50 / 50</button><button data-w="100">VRS only</button>
           </div>
+          <p class="note">The slider sets the model for the matchup check, the head-to-head matrix and the Scenario page. Simulations always cover 0, 25, 50, 75 and 100% VRS.</p>
         </div>
         <label class="field">VRS scale (points per 10:1 odds)
           <input id="vrsScale" type="number" min="100" max="1500" step="10">
@@ -120,16 +134,16 @@
             <div class="titles">
               <div class="eyebrow">Many scenarios</div>
               <h2>Where does each team finish?</h2>
-              <p class="lede">Runs thousands of full Swiss brackets with the model on the left and counts how often each team ends 3–0, 3–1, 3–2, 2–3, 1–3 or 0–3. It re-runs automatically when you change the model.</p>
+              <p class="lede">Runs thousands of full Swiss brackets at each of five VRS weights (0, 25, 50, 75, 100%) and counts how often each team ends 3–0, 3–1, 3–2, 2–3, 1–3 or 0–3. It re-runs automatically when you change the VRS or HLTV scale or a manual adjustment.</p>
             </div>
           </div>
           <div class="toolbar">
-            <div class="field">Brackets
-              <div class="seg" role="group" aria-label="Number of brackets" id="countPresets">
-                <button data-count="2000">2k</button><button data-count="20000">20k</button><button data-count="100000">100k</button><button data-count="500000">500k</button>
+            <div class="field">Brackets per weight
+              <div class="seg" role="group" aria-label="Brackets per weight" id="countPresets">
+                <button data-count="10000">10k</button><button data-count="50000">50k</button><button data-count="100000">100k</button><button data-count="200000">200k</button>
               </div>
             </div>
-            <label class="field">Custom<input id="count" type="number" min="100" max="1000000" step="100"></label>
+            <label class="field">Custom<input id="count" type="number" min="100" max="200000" step="100"></label>
             <label class="field">Seed<input id="seed" type="number" min="0" max="4294967295"></label>
             <button class="btn primary" id="run">Run simulation</button>
             <div class="progress" aria-hidden="true"><i id="progress"></i></div>
@@ -144,7 +158,7 @@
       <div class="panel-head">
         <div class="titles">
           <h2>Finish probabilities</h2>
-          <p class="lede">Click a column to sort. Shading is relative within each column. The dashed line marks the projected top&nbsp;8 when sorted by Qualify.</p>
+          <p class="lede">Odds from: <b id="finishView"></b> (change it with “Odds from” in the Pick’Em panel). Click a column to sort. Shading is relative within each column. The dashed line marks the projected top&nbsp;8 when sorted by Qualify.</p>
         </div>
       </div>
       <div class="table-wrap"><table class="data" id="finishTable"></table></div>

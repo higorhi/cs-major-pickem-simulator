@@ -10,6 +10,9 @@
   const pct = (x, d = 1) => (x * 100).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }) + "%";
   const signed = (x) => (x >= 0 ? "+" : "−") + Math.abs(Math.round(x));
   const events = window.MajorEvents || [];
+  const SWEEP = [0, 0.25, 0.5, 0.75, 1];   // VRS weights every simulation run covers
+  const MAX_PER_WEIGHT = 200000;
+  const CARD_COLORS = ["var(--accent)", "var(--warn)", "var(--good)", "#b98cff"];
 
   const state = {
     event: null,
@@ -18,7 +21,8 @@
     adjusts: [],
     model: null,
     single: { seed: DEFAULT_SEED, mode: "chalk", forced: new Map(), result: null, flow: [], ribbons: [], focused: null },
-    many: { count: 100000, seed: DEFAULT_SEED, token: 0, running: false, data: null, sort: { key: "qual", dir: -1 }, timer: 0 },
+    many: { count: 50000, seed: DEFAULT_SEED, token: 0, running: false, data: null, pendingKey: null, view: "avg", sort: { key: "qual", dir: -1 }, timer: 0 },
+    sweepMetric: "p",
     cards: [],
     target: 5,
     poolMetric: 1,
@@ -85,6 +89,7 @@
     state.cards = defaultCards(event);
     state.single = { seed: DEFAULT_SEED, mode: "chalk", forced: new Map(), result: null, flow: [], ribbons: [], focused: null };
     state.many.data = null;
+    state.many.pendingKey = null;
     state.matchup = { a: 0, b: 1 };
 
     const saved = loadSaved();
@@ -96,7 +101,7 @@
         if (!state.cards.length) state.cards = defaultCards(event);
       }
       state.target = saved.target || 5;
-      state.many.count = saved.count || state.many.count;
+      state.many.count = Math.min(MAX_PER_WEIGHT, saved.count || state.many.count);
       state.many.seed = saved.seed ?? state.many.seed;
     }
 
@@ -117,7 +122,8 @@
     renderMatchup();
     renderMatrix();
     renderScenario();
-    scheduleMany(immediate ? 0 : 350);
+    renderSweep();
+    requestMany(immediate ? 0 : 350);
     save();
   }
 
@@ -434,43 +440,78 @@
 
   // ------------------------------------------------------------ many scenarios
 
-  function scheduleMany(delay) {
+  /** Everything a simulation run depends on. The VRS weight is not part of it: runs always cover every SWEEP weight. */
+  const sweepKey = () => JSON.stringify([state.event.id, state.settings.vrsScale, state.settings.hltvScaleMode,
+    state.settings.hltvScaleManual, state.adjusts, state.many.count, state.many.seed]);
+
+  function requestMany(delay) {
+    const key = sweepKey();
+    if (key === state.many.pendingKey) return;
+    state.many.pendingKey = key;
     clearTimeout(state.many.timer);
     state.many.timer = setTimeout(runMany, delay);
+  }
+
+  /** Simulation results behind the odds shown in the Pick'Em panel and finish table: one weight, or all weights pooled. */
+  function viewData() {
+    const d = state.many.data;
+    if (!d) return null;
+    return state.many.view === "avg" ? d.pooled : d.runs[state.many.view];
+  }
+  const weightLabel = (w) => (w === 0 ? "HLTV only" : w === 1 ? "VRS only" : `${w * 100}% VRS`);
+  const viewLabel = () => (state.many.view === "avg" ? "average of 0, 25, 50, 75 and 100% VRS" : weightLabel(SWEEP[state.many.view]));
+
+  function setView(view) {
+    state.many.view = view;
+    $("oddsView").value = String(view);
+    renderMany();
+    renderPickem();
   }
 
   async function runMany() {
     const m = state.many;
     const token = ++m.token;
-    const { count, seed } = m;
-    const prob = state.model.prob;
-    const codes = new Uint8Array(count * N);
-    const rng = S.mulberry32(seed);
+    const { count, seed } = m, key = m.pendingKey;
+    const probs = SWEEP.map((w) => S.buildModel(state.teams, { ...state.settings, vrsWeight: w }, state.adjusts).prob);
+    const runs = SWEEP.map(() => new Uint8Array(count * N));
+    const total = count * SWEEP.length;
     const started = performance.now();
     m.running = true;
     $("run").disabled = true;
     $("status").textContent = "Simulating…";
     const CHUNK = 5000;
-    for (let done = 0; done < count;) {
-      const c = Math.min(CHUNK, count - done);
-      S.simulateBatch(prob, c, rng, codes, done);
-      done += c;
-      $("progress").style.width = (100 * done / count) + "%";
-      await new Promise((r) => setTimeout(r));
-      if (token !== m.token) return; // superseded by a newer run
+    let progress = 0;
+    for (let k = 0; k < SWEEP.length; k++) {
+      const rng = S.mulberry32(seed); // same random numbers at every weight, so differences come from the model alone
+      for (let done = 0; done < count;) {
+        const c = Math.min(CHUNK, count - done);
+        S.simulateBatch(probs[k], c, rng, runs[k], done);
+        done += c; progress += c;
+        $("progress").style.width = (100 * progress / total) + "%";
+        await new Promise((r) => setTimeout(r));
+        if (token !== m.token) return; // superseded by a newer run
+      }
     }
-    m.data = { codes, count, counts: S.tally(codes, N, count), cache: new Map() };
+    // Interleaved so any prefix (e.g. the optimiser's sample cap) covers every weight equally.
+    const pooled = new Uint8Array(total * N);
+    for (let s = 0; s < count; s++) {
+      for (let k = 0; k < SWEEP.length; k++) pooled.set(runs[k].subarray(s * N, (s + 1) * N), (s * SWEEP.length + k) * N);
+    }
+    m.data = {
+      key, count, cache: new Map(),
+      runs: runs.map((codes) => ({ codes, count, counts: S.tally(codes, N, count) })),
+      pooled: { codes: pooled, count: total, counts: S.tally(pooled, N, total) },
+    };
     m.running = false;
     $("run").disabled = false;
-    $("status").textContent = `${count.toLocaleString("en-US")} brackets in ${Math.round(performance.now() - started)} ms · ` +
-      `${Math.round(state.settings.vrsWeight * 100)}% VRS / ${Math.round((1 - state.settings.vrsWeight) * 100)}% HLTV`;
+    $("status").textContent = `${SWEEP.length} VRS weights × ${count.toLocaleString("en-US")} brackets in ${Math.round(performance.now() - started)} ms`;
     setTimeout(() => ($("progress").style.width = "0"), 400);
     renderMany();
     updateAllCards();
   }
 
   function teamRows() {
-    const { counts, count } = state.many.data;
+    const { counts, count } = viewData();
     return state.teams.map((t, i) => {
       const f = counts[i].map((c) => c / count);
       return { i, seed: i + 1, name: t.name, f, qual: f[0] + f[1] + f[2] };
@@ -479,6 +520,7 @@
 
   function renderMany() {
     if (!state.many.data) return;
+    $("finishView").textContent = viewLabel();
     const rows = teamRows();
     const { key, dir } = state.many.sort;
     const val = (r) => (key === "seed" ? r.seed : key === "name" ? r.name : key === "qual" ? r.qual : r.f[+key.slice(1)]);
@@ -522,17 +564,17 @@
       renderMany();
     });
     const setCount = (n) => {
-      n = Math.max(100, Math.min(1000000, Math.round(n) || 20000));
-      state.many.count = n; $("count").value = n; updateModelLabels(); save(); scheduleMany(0);
+      n = Math.max(100, Math.min(MAX_PER_WEIGHT, Math.round(n) || 50000));
+      state.many.count = n; $("count").value = n; updateModelLabels(); save(); requestMany(0);
     };
     $("countPresets").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) setCount(+b.dataset.count); });
     $("count").addEventListener("change", (e) => setCount(+e.target.value));
     $("seed").addEventListener("change", (e) => {
       const v = Math.max(0, Math.min(4294967295, Math.round(+e.target.value) || 0));
-      state.many.seed = v; e.target.value = v; save(); scheduleMany(0);
+      state.many.seed = v; e.target.value = v; save(); requestMany(0);
     });
     $("run").addEventListener("click", () => {
-      state.many.seed = (state.many.seed + 1) >>> 0; $("seed").value = state.many.seed; save(); scheduleMany(0);
+      state.many.seed = (state.many.seed + 1) >>> 0; $("seed").value = state.many.seed; save(); requestMany(0);
     });
   }
 
@@ -548,7 +590,7 @@
   let focusKey = null;      // restores keyboard focus after a re-render
 
   const slotProbs = () => {
-    const d = state.many.data;
+    const d = viewData();
     return d ? S.slotProbabilities(d.counts, d.count) : null;
   };
 
@@ -603,7 +645,7 @@
         }).join("")}</div></div>`).join("");
       return `<article class="pcard" data-card="${c}">
         <header>
-          <h3>${esc(card.name)} <small class="muted num">${placed}/10</small></h3>
+          <h3><i class="swatch-dot" style="background:${CARD_COLORS[c % CARD_COLORS.length]}"></i>${esc(card.name)} <small class="muted num">${placed}/10</small></h3>
           <div class="cstats">${cardStatsHTML(c)}</div>
           <div class="toolbar"><button class="btn small" data-act="best" title="Fill with the card that maximises the average number of correct picks">Best expected</button>
           <button class="btn small" data-act="opt" title="Search for the card with the highest chance of reaching your target">Maximize chance</button>
@@ -612,6 +654,8 @@
         </header>
         <div class="zones">${zones}</div></article>`;
     }).join("");
+
+    renderSweep();
 
     if (focusKey) {
       const el = document.querySelector(`#pickemPanel [data-card="${focusKey.split(":")[0]}"][data-slot="${focusKey.split(":")[1]}"][data-pos="${focusKey.split(":")[2]}"][tabindex]`)
@@ -637,7 +681,7 @@
   }
 
   function cardStatsHTML(c) {
-    const card = state.cards[c], data = state.many.data;
+    const card = state.cards[c], data = viewData(), all = state.many.data;
     const placed = card.slots.flat().filter((t) => t >= 0).length;
     const scen = `<div class="bigstat scen"><b class="num scen-score" data-card="${c}">${scenarioScore(card)}</b><span>this scenario</span></div>`;
     if (!S.isCardValid(card.slots)) {
@@ -650,7 +694,7 @@
       return `<p class="warn">Place ${10 - placed} more ${10 - placed === 1 ? "team" : "teams"} to see the odds.${extra}</p>${scen}`;
     }
     if (!data) return `<p class="muted">Waiting for the simulation…</p>${scen}`;
-    const dist = memo(data, "dist:" + slotsKey(card.slots), () => S.hitDistribution(data.codes, N, data.count, S.flattenCard(card.slots)));
+    const dist = memo(all, `dist:${state.many.view}:${slotsKey(card.slots)}`, () => S.hitDistribution(data.codes, N, data.count, S.flattenCard(card.slots)));
     const { pAtLeast, expected } = S.cardStats(dist, data.count, state.target);
     const shares = dist.map((d) => d / data.count), max = Math.max(...shares);
     return `<div class="bigstat"><b class="num">${pct(pAtLeast)}</b><span>chance of ${state.target}+ correct</span></div>
@@ -658,6 +702,99 @@
       <div class="minihist"><div class="hist" role="img" aria-label="Distribution of correct picks">${shares.map((sh, k) =>
         `<div class="${k >= state.target ? "ok" : ""}" title="${k} correct: ${pct(sh)}"><i style="height:${(100 * sh / max).toFixed(1)}%"></i></div>`).join("")}</div>
         <div class="histlabels">${shares.map((_, k) => `<span>${k}</span>`).join("")}</div></div>`;
+  }
+
+  // ------------------------------------------------------------ cards across VRS weights
+
+  /** Per-card stats at every SWEEP weight plus the pooled average, scored on identical brackets. */
+  function sweepStats() {
+    const d = state.many.data, t = state.target, byP = state.sweepMetric === "p";
+    const cards = state.cards.map((card, i) => ({ card, i })).filter(({ card }) => S.isCardValid(card.slots));
+    const cols = [...d.runs.map((run, k) => ({ view: k, run })), { view: "avg", run: d.pooled }];
+    return {
+      cards,
+      cols: cols.map(({ view, run }) => {
+        const hits = cards.map(({ card }) => memo(d, `hits:${view}:${slotsKey(card.slots)}`,
+          () => S.bracketHits(run.codes, N, run.count, S.flattenCard(card.slots))));
+        const values = hits.map((h) => {
+          let atLeast = 0, sum = 0;
+          for (let s = 0; s < h.length; s++) { sum += h[s]; if (h[s] >= t) atLeast++; }
+          return byP ? atLeast / h.length : sum / h.length;
+        });
+        const order = values.map((_, k) => k).sort((a, b) => values[b] - values[a]);
+        let leader = null;
+        if (cards.length > 1) {
+          const lead = S.pairedLead(hits[order[0]], hits[order[1]], byP ? t : null);
+          leader = { k: order[0], margin: lead.diff, tied: lead.diff < 2 * lead.se };
+        }
+        return { view, values, leader };
+      }),
+    };
+  }
+
+  function sweepSummary(stats) {
+    if (stats.cards.length < 2) return "";
+    const leaders = stats.cols.slice(0, SWEEP.length).map((c) => (c.leader.tied ? -1 : c.leader.k));
+    const name = (k) => esc(stats.cards[k].card.name);
+    if (leaders.every((k) => k === leaders[0] && k >= 0)) return `<b>${name(leaders[0])}</b> leads at every VRS weight.`;
+    if (leaders.every((k) => k < 0)) return "No card is clearly ahead at any weight: the differences are within simulation noise.";
+    const runs = [];
+    leaders.forEach((k, i) => {
+      const last = runs[runs.length - 1];
+      if (last && last.k === k) last.to = i; else runs.push({ k, from: i, to: i });
+    });
+    const span = (r) => (r.from === r.to ? `${SWEEP[r.from] * 100}%` : `${SWEEP[r.from] * 100}–${SWEEP[r.to] * 100}%`);
+    return "Depends on the model: " + runs.map((r) => r.k < 0 ? `too close to call at ${span(r)} VRS` : `<b>${name(r.k)}</b> leads at ${span(r)} VRS`).join(", ") + ".";
+  }
+
+  function renderSweep() {
+    const box = $("sweepBody");
+    if (!box) return;
+    document.querySelectorAll("#sweepMetric button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.metric === state.sweepMetric)));
+    if (!state.many.data) { box.innerHTML = `<p class="muted">Waiting for the simulation…</p>`; return; }
+    const stats = sweepStats();
+    if (!stats.cards.length) { box.innerHTML = `<p class="muted">Complete a card to see how it holds up across VRS weights.</p>`; return; }
+    const byP = state.sweepMetric === "p";
+    const fmt = (v) => (byP ? pct(v) : v.toFixed(2));
+    const color = (k) => CARD_COLORS[stats.cards[k].i % CARD_COLORS.length];
+
+    // Line chart over the five weights
+    const W = 560, H = 210, L = 46, R = 34, T = 14, B = 34, pw = W - L - R, ph = H - T - B;
+    const pts = stats.cols.slice(0, SWEEP.length);
+    const all = pts.flatMap((c) => c.values);
+    let lo = Math.min(...all), hi = Math.max(...all);
+    const pad = Math.max(byP ? 0.01 : 0.05, (hi - lo) * 0.15);
+    lo = Math.max(0, lo - pad); hi = hi + pad;
+    const x = (w) => L + w * pw, y = (v) => T + ph * (1 - (v - lo) / (hi - lo));
+    const ticks = Array.from({ length: 5 }, (_, i) => lo + (hi - lo) * i / 4);
+    const grid = ticks.map((v) => `<line x1="${L}" x2="${W - R}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" class="gl"/>
+      <text x="${L - 6}" y="${(y(v) + 3.5).toFixed(1)}" class="yl">${byP ? (v * 100).toFixed(hi - lo < 0.06 ? 1 : 0) + "%" : v.toFixed(2)}</text>`).join("");
+    const xl = SWEEP.map((w) => `<text x="${x(w)}" y="${H - 14}" class="xl">${w === 0 ? "HLTV only" : w === 1 ? "VRS only" : w * 100 + "%"}</text>`).join("");
+    const slider = state.settings.vrsWeight;
+    const marker = `<line x1="${x(slider)}" x2="${x(slider)}" y1="${T}" y2="${T + ph}" class="mk"/><text x="${x(slider)}" y="${H - 2}" class="mkl">slider</text>`;
+    const lines = stats.cards.map((c, k) => {
+      const path = SWEEP.map((w, j) => `${x(w).toFixed(1)},${y(pts[j].values[k]).toFixed(1)}`).join(" ");
+      const dots = SWEEP.map((w, j) => `<circle cx="${x(w).toFixed(1)}" cy="${y(pts[j].values[k]).toFixed(1)}" r="4" style="fill:${color(k)}">
+        <title>${esc(c.card.name)} at ${weightLabel(w)}: ${fmt(pts[j].values[k])}</title></circle>`).join("");
+      return `<polyline points="${path}" style="stroke:${color(k)}"/>${dots}`;
+    }).join("");
+    const svg = `<svg class="sweepchart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${byP ? `Chance of ${state.target}+ correct` : "Expected correct picks"} per card at each VRS weight">
+      ${grid}${xl}${marker}${lines}</svg>`;
+
+    // Table: one row per card, one column per weight plus the pooled average
+    const head = stats.cols.map((c) => `<th><button data-view="${c.view}" aria-pressed="${String(c.view) === String(state.many.view)}"
+      title="Show odds from ${c.view === "avg" ? "the average of all weights" : weightLabel(SWEEP[c.view])} in the cards, team pool and finish table">
+      ${c.view === "avg" ? "Avg" : SWEEP[c.view] * 100 + "%"}</button></th>`).join("");
+    const rows = stats.cards.map((c, k) => `<tr><th scope="row"><i class="swatch-dot" style="background:${color(k)}"></i>${esc(c.card.name)}</th>${stats.cols.map((col) => {
+      const lead = col.leader && col.leader.k === k;
+      const sel = String(col.view) === String(state.many.view) ? "sel" : "";
+      return `<td class="num ${sel} ${lead ? (col.leader.tied ? "lead tied" : "lead") : ""}">${fmt(col.values[k])}</td>`;
+    }).join("")}</tr>`).join("");
+    const leadRow = stats.cards.length > 1 ? `<tr class="leadrow"><th scope="row">Leader</th>${stats.cols.map((col) => col.leader.tied
+      ? `<td class="${String(col.view) === String(state.many.view) ? "sel" : ""}" title="Gap ${byP ? (col.leader.margin * 100).toFixed(2) + " pts" : col.leader.margin.toFixed(3)} is within simulation noise">tie</td>`
+      : `<td class="${String(col.view) === String(state.many.view) ? "sel" : ""}"><i class="swatch-dot" style="background:${color(col.leader.k)}"></i>${byP ? "+" + (col.leader.margin * 100).toFixed(1) : "+" + col.leader.margin.toFixed(2)}</td>`).join("")}</tr>` : "";
+    box.innerHTML = `${svg}<div class="sweepside"><table class="data sweeptable"><thead><tr><th class="left">VRS weight</th>${head}</tr></thead>
+      <tbody>${rows}${leadRow}</tbody></table><p class="sweepsum">${sweepSummary(stats)}</p></div>`;
   }
 
   function updateAllCards() { renderPickem(); renderScenario(); }
@@ -806,6 +943,15 @@
       const b = e.target.closest("button"); if (!b) return;
       state.poolMetric = +b.dataset.metric; renderPickem();
     });
+    $("oddsView").innerHTML = `<option value="avg">Average of all weights</option>` +
+      SWEEP.map((w, k) => `<option value="${k}">${weightLabel(w)}</option>`).join("");
+    $("oddsView").addEventListener("change", (e) => setView(e.target.value === "avg" ? "avg" : +e.target.value));
+    $("sweep").addEventListener("click", (e) => {
+      const v = e.target.closest("button[data-view]");
+      if (v) { setView(v.dataset.view === "avg" ? "avg" : +v.dataset.view); return; }
+      const mb = e.target.closest("#sweepMetric button");
+      if (mb) { state.sweepMetric = mb.dataset.metric; renderSweep(); }
+    });
     $("toggleBuilder").addEventListener("click", () => {
       state.builderHidden = !state.builderHidden;
       try { localStorage.setItem("major-sim:builderHidden", state.builderHidden ? "1" : "0"); } catch { /* ignore */ }
@@ -834,7 +980,7 @@
   }
 
   async function runCardAction(btn) {
-    const c = +btn.closest(".pcard").dataset.card, card = state.cards[c], data = state.many.data;
+    const c = +btn.closest(".pcard").dataset.card, card = state.cards[c], data = viewData();
     const act = btn.dataset.act;
     selected = null;
     if (act === "clear") { card.slots = [[-1, -1], new Array(6).fill(-1), [-1, -1]]; commit(true); return; }
@@ -851,7 +997,7 @@
       btn.disabled = true; btn.textContent = "Optimizing…";
       await new Promise((r) => setTimeout(r, 30));
       const extra = S.isCardValid(card.slots) ? [card.slots.map((x) => [...x])] : [];
-      card.slots = S.optimizeCard(data.codes, N, data.count, best, state.target, 200000, extra);
+      card.slots = S.optimizeCard(data.codes, N, data.count, best, state.target, 250000, extra);
     }
     commit(true);
   }

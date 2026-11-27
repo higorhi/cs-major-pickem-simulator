@@ -336,3 +336,33 @@ b.bad { color: var(--bad); }
 .mhead .vs { color: var(--dim); font-weight: 700; }
 .biglogo .logo, .biglogo .mono { width: 58px; height: 58px; }
 .biglogo .mono { font-size: 1.1rem; }
+
+/* ---------------------------------------------------------------- cards across VRS weights */
+.swatch-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 7px; vertical-align: 1px; }
+.sweep { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); display: grid; gap: 10px; }
+.sweep-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px 24px; flex-wrap: wrap; }
+.sweep-head h3 { font-size: .95rem; margin-bottom: 3px; }
+.sweep-head .note { max-width: 760px; margin: 0; }
+.sweep-body { display: grid; grid-template-columns: minmax(340px, 560px) minmax(0, 1fr); gap: 22px; align-items: center; }
+@media (max-width: 1050px) { .sweep-body { grid-template-columns: 1fr; } }
+.sweepchart { width: 100%; height: auto; display: block; }
+.sweepchart .gl { stroke: var(--line); stroke-width: 1; }
+.sweepchart .yl { fill: var(--dim); font-size: 10px; text-anchor: end; font-variant-numeric: tabular-nums; }
+.sweepchart .xl { fill: var(--muted); font-size: 10.5px; text-anchor: middle; }
+.sweepchart .mk { stroke: var(--muted); stroke-dasharray: 3 4; stroke-width: 1; }
+.sweepchart .mkl { fill: var(--dim); font-size: 9px; text-anchor: middle; }
+.sweepchart polyline { fill: none; stroke-width: 2.5; stroke-linejoin: round; }
+.sweepchart circle { stroke: var(--panel); stroke-width: 2; }
+.sweepside { display: grid; gap: 10px; min-width: 0; }
+.sweeptable th, .sweeptable td { text-align: center; }
+.sweeptable th.left, .sweeptable tbody th { text-align: left; white-space: nowrap; }
+.data.sweeptable thead th button { background: none; border: 1px solid transparent; border-radius: 6px; color: var(--muted); font: inherit; font-weight: 700; padding: 3px 8px; cursor: pointer; }
+.data.sweeptable thead th button:hover { border-color: var(--line-2); color: var(--text); }
+.data.sweeptable thead th button[aria-pressed="true"] { border-color: var(--accent); color: var(--text); background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.sweeptable td.sel { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.sweeptable td.lead { font-weight: 800; color: var(--text); }
+.sweeptable td.lead.tied { font-weight: 600; }
+.sweeptable .leadrow td, .sweeptable .leadrow th { color: var(--muted); font-size: .78rem; }
+.sweepsum { margin: 0; font-size: .85rem; color: var(--muted); }
+.sweepsum b { color: var(--text); }
+#pickemPanel.collapsed .sweep-head .note { display: none; }

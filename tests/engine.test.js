@@ -206,3 +206,23 @@ test("optimiser uses incremental scoring that agrees with a direct count", () =>
   assert.ok(picks.isCardValid(opt));
   assert.ok(f(opt).pAtLeast >= f(start).pAtLeast - 1e-12);
 });
+
+// ------------------------------------------------------------------ VRS-weight sweep tools
+
+test("bracketHits agrees with hitDistribution and pairedLead is exact on the same brackets", () => {
+  const count = 4000, codes = new Uint8Array(count * N);
+  engine.simulateBatch(m.prob, count, engine.mulberry32(9), codes, 0);
+  const counts = engine.tally(codes, N, count);
+  const cardA = picks.flattenCard(picks.bestExpectedCard(picks.slotProbabilities(counts, count)));
+  const cardB = picks.flattenCard([[15, 14], [0, 1, 2, 3, 4, 5], [6, 7]]);
+  const hA = picks.bracketHits(codes, N, count, cardA), hB = picks.bracketHits(codes, N, count, cardB);
+  const dist = picks.hitDistribution(codes, N, count, cardA);
+  dist.forEach((c, k) => assert.equal(c, hA.filter((h) => h === k).length));
+  const pA = hA.filter((h) => h >= 5).length / count, pB = hB.filter((h) => h >= 5).length / count;
+  const lead = picks.pairedLead(hA, hB, 5);
+  assert.ok(Math.abs(lead.diff - (pA - pB)) < 1e-12);
+  assert.ok(lead.se > 0 && lead.se < 0.02);
+  assert.equal(picks.pairedLead(hA, hA, 5).se, 0);
+  const eLead = picks.pairedLead(hA, hB);
+  assert.ok(Math.abs(eLead.diff - (hA.reduce((s, h) => s + h, 0) - hB.reduce((s, h) => s + h, 0)) / count) < 1e-12);
+});
