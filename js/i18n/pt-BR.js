@@ -23,8 +23,7 @@
   "common.optimizing": "Otimizando…",
   "common.vs": "vs",
   "common.na": "n/d",
-  "common.realResult": "Resultado real",
-  "common.pinned": "Resultado fixado",
+
 
   // ------------------------------------------------------------ header
   "header.sub": "Redondo do Major de CS2",
@@ -99,12 +98,13 @@
 
   // ------------------------------------------------------------ bracket (static)
   "bracket.whatifLabel": "Cartelas nesta chave",
-  "bracket.modeLabel": "Como os resultados são decididos",
-  "bracket.chalk": "Favoritos vencem",
-  "bracket.chalkTitle": "Quem o modelo favorece vence toda partida: a chave mais provável, jogo a jogo",
-  "bracket.random": "Sorteio",
-  "bracket.randomTitle": "Cada partida é decidida num cara ou coroa ponderado pelas chances mostradas",
-  "bracket.clearPins": "Limpar resultados fixados",
+  "bracket.projected": "Mostrar resultados projetados",
+  "bracket.clearPins": "Limpar meus palpites",
+  "bracket.undoPins": "Desfazer limpeza",
+  "bracket.pickMarker": "Seu palpite",
+  "bracket.projectionMarker": "Vencedor projetado",
+  "bracket.realMarker": "Resultado real",
+  "bracket.draftUnavailable": "Seus palpites da chave não serão salvos depois que você fechar esta página.",
   "bracket.weightTitle": "Mesmo peso das visões de confronto no Laboratório",
   "bracket.weightLabel": "Peso do VRS nesta chave",
   "bracket.entryLabel": "O que um clique num time faz",
@@ -118,8 +118,7 @@
   "legend.winners": "Vencedores avançam",
   "legend.losers": "Perdedores avançam",
   "legend.width": "Largura da seta = número de times",
-  "legend.real": "resultado real (usado por todas as simulações)",
-  "legend.pin": "vitória fixada “e se” (só nesta chave)",
+
   "legend.upset": "zebra (vencedor tinha < 50%)",
   "legend.badges": "Selos A / B: palpites das suas cartelas (verde = acertou)",
   "legend.trace": "Passe o mouse ou use Tab num time para ver o caminho dele.",
@@ -183,9 +182,10 @@
   "status.cached": "{weights} pesos de VRS × {count} chaves (em cache)",
   "status.done": "{weights} pesos de VRS × {count} chaves em {ms} ms",
   "notice.replacedByOfficial": { one: "1 resultado que você lançou foi substituído pelo resultado oficial.", other: "{n} resultados que você lançou foram substituídos pelos resultados oficiais." },
-  "notice.shipped": "Esse resultado vem nos dados do evento e não pode ser alterado aqui.",
+
   "notice.cleared": { one: "Apaguei 1 resultado real seguinte cujo confronto não existe mais.", other: "Apaguei {n} resultados reais seguintes cujos confrontos não existem mais." },
-  "notice.replay": "Volte a linha do tempo para o ponto mais recente para alterar resultados reais.",
+
+  "notice.pinsCleared": { one: "Removemos {n} palpite ({rounds}) porque o confronto mudou.", other: "Removemos {n} palpites ({rounds}) porque os confrontos mudaram." },
   "warn.newerData": "Este navegador tem dados salvos por uma versão mais nova do simulador. Esta versão mais antiga não vai sobrescrever; abra o arquivo mais novo para manter seus palpites mais recentes.",
   "warn.badSwissResult": "{round}: {a} vs {b} (vitória do {winner}) não bate com as regras de confronto e foi ignorado.",
   "warn.badBracketResult": "{round}: {a} vs {b} (vitória do {winner}) não bate com a chave e foi ignorado.",
@@ -333,12 +333,14 @@
   // ------------------------------------------------------------ runtime: bracket
   "bracket.titleSwiss": "Chave suíça",
   "bracket.titlePlayoffs": "Chave dos playoffs",
-  "bracket.ledeSwiss": "Uma chave no ponto que você está vendo: os resultados reais ficam, o resto é jogado.",
-  "bracket.ledePlayoffs": "Jogue a chave de eliminação simples. <b>Favoritos vencem</b> escolhe o favorito do modelo em toda partida; <b>Sorteio</b> tira um cara ou coroa ponderado por série (MD3, grande final em MD5). Clique num time para fixar a vitória dele; as rodadas seguintes se atualizam sozinhas. As chances usam o peso do <b>Modelo</b> na barra.",
-  "bracket.chalkNote": "Toda partida vai para o time que o modelo favorece (a maior chance mostrada).",
-  "bracket.randomNote": "Cada partida é um cara ou coroa ponderado pelas chances mostradas. Sorteio #{seed}.",
-  "bracket.reroll": "Sortear uma chave",
-  "bracket.rerollAgain": "Sortear outra",
+  "bracket.ledeSwiss": "Escolha os vencedores para revelar a próxima rodada. Os resultados reais ficam fixos. Ative as projeções para ver como ficariam as partidas restantes com os favoritos do modelo.",
+  "bracket.ledePlayoffs": "Escolha os vencedores para avançar os times no mata-mata. Os resultados reais ficam fixos. Ative as projeções para ver como ficariam as partidas restantes com os favoritos do modelo.",
+  "bracket.waitSwiss": { one: "Escolha mais {n} vencedor para revelar a {round}.", other: "Escolha mais {n} vencedores para revelar a {round}." },
+  "bracket.waitFeeder": "Aguardando o vencedor de: {match}",
+  "bracket.tbd": "A definir",
+  "bracket.goRound": "Ir para: {round}",
+  "bracket.replayReadOnly": "A chave não pode ser editada no replay. Volte ao ponto mais recente para fazer alterações.",
+
   "bracket.realHint.swiss": "Clique num time da rodada {n} ou anterior para lançar o vencedor real.",
   "bracket.realHint.po1": "Clique num time das quartas para lançar o vencedor real.",
   "bracket.realHint.po2": "Clique num time das semis ou antes para lançar o vencedor real.",

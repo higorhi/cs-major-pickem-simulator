@@ -31,6 +31,11 @@
   const cardNameInput = (card, c) => `<input class="card-name" data-card="${c}" value="${esc(card.name)}" maxlength="24" spellcheck="false"
     aria-label="${t("card.nameLabel")}" title="${t("card.nameTitle")}">`;
 
+  const newSingle = (forced = new Map(), draftUnavailable = false) => ({
+    projected: false, entry: "pin", forced, undoPins: null, draftUnavailable, result: null,
+    flow: [], ribbons: [], focused: null, openRound: 1, lastUnlocked: 0, jumpRound: null, notice: "",
+  });
+
   const state = {
     event: null,
     stage: null,
@@ -38,7 +43,7 @@
     settings: { ...S.DEFAULT_SETTINGS },
     adjusts: [],
     model: null,
-    single: { seed: DEFAULT_SEED, mode: "chalk", entry: "pin", forced: new Map(), result: null, flow: [], ribbons: [], focused: null, openRound: 1, notice: "" },
+    single: newSingle(),
     results: new Map(),   // real results: matchKey -> winner index
     many: { count: 50000, seed: DEFAULT_SEED, token: 0, running: false, data: null, pendingKey: null, view: "avg", sort: { key: "qual", dir: -1 }, timer: 0, status: null },
     sweepMetric: "p",
@@ -88,9 +93,28 @@
   // Keys written by the single-stage version; read (never deleted) during migration.
   const LEGACY_KEYS = { "singapore-2026:stage-2": "major-sim:singapore-2026-stage2" };
   function storageBackend() {
-    try { localStorage.setItem("major-sim:probe", "1"); localStorage.removeItem("major-sim:probe"); return localStorage; } catch { return null; }
+    try {
+      localStorage.getItem("major-sim:probe");
+      localStorage.setItem("major-sim:probe", "1");
+      localStorage.removeItem("major-sim:probe");
+      return localStorage;
+    } catch { return null; }
   }
   const store = S.createStore(storageBackend(), LEGACY_KEYS);
+  const unsavedDrafts = new Map();
+  const draftScope = () => JSON.stringify([state.event.id, state.stage.id]);
+
+  /** Persists the active stage's explicit pins, retaining a stable-key snapshot on failure. */
+  function saveBracketDraft() {
+    if (!simulatable(state.stage)) return false;
+    const { forced } = state.single, { id, keys } = state.stage;
+    const saved = store.writeBracketDraft(state.event.id, id, forced, keys);
+    const scope = draftScope();
+    if (saved) unsavedDrafts.delete(scope);
+    else unsavedDrafts.set(scope, S.resultsToKeys(forced, keys));
+    state.single.draftUnavailable = !saved;
+    return saved;
+  }
 
   /** Real results the user entered (shipped ones live in the event file). */
   const ownResults = () => new Map([...state.results].filter(([key]) => !state.shippedResults.has(key)));
@@ -107,6 +131,7 @@
       cards: S.cardsToKeys(state.cards, keys), target: state.target, view: state.many.view,
       results: S.resultsToKeys(ownResults(), keys), overrides: state.overrides,
     });
+    if (!store.available) state.single.draftUnavailable = true;
   }
 
   /** Effective manual adjustment per team in the current stage: stage override, else event-wide value, else event file default. */
@@ -155,11 +180,13 @@
     state.event = event;
     state.stage = view;
     state.eventAdjusts = { ...((store.readEvent(event.id) || {}).adjusts || {}) };
-    renderStageBar();
+    state.replay = null;
     document.body.classList.toggle("stage-unset", !simulatable(view));
     document.body.classList.toggle("stage-playoffs", view.type === "playoffs");
-    renderStageTexts();
     if (!simulatable(view)) {
+      state.single = newSingle();
+      renderStageBar();
+      renderStageTexts();
       App.renderTimeline();
       clearTimeout(state.many.timer);
       state.many.token++;
@@ -176,11 +203,12 @@
     if (!state.cards.length) state.cards = [view.type === "playoffs" ? App.emptyPlayoffCard(defaultCardName("A")) : { name: defaultCardName("A"), slots: [[-1, -1], new Array(6).fill(-1), [-1, -1]] }];
     state.target = saved.target || 5;
     state.many.view = saved.view === "avg" || Number.isInteger(saved.view) ? saved.view : "avg";
-    state.single = { seed: DEFAULT_SEED, mode: "chalk", entry: "pin", forced: new Map(), result: null, flow: [], ribbons: [], focused: null, openRound: 1, notice: "" };
+    const unsaved = unsavedDrafts.get(draftScope());
+    const forced = unsaved ? S.resultsFromKeys(unsaved, view.keys) : store.readBracketDraft(event.id, stageId, view.keys);
+    state.single = newSingle(forced, !!unsaved || !store.available);
     state.many.data = null;
     state.many.pendingKey = null;
     state.matchup = { a: 0, b: 1 };
-    state.replay = null;
     state.activeCard = null;
 
     const shipped = S.checkShippedResults(view);
@@ -189,8 +217,14 @@
     state.results = merged;
     state.dataWarnings = shipped.warnings;
     if (replaced.length) state.single.notice = { key: "notice.replacedByOfficial", values: { n: replaced.length } };
+    updateModel();
+    App.settleResults();
+    // Evaluate restored pins against settled real results and the newly loaded model.
+    App.reconcileBracketPins();
+    save();
     if (store.newerData) state.dataWarnings = [...state.dataWarnings, { code: "newerData", values: {} }];
 
+    renderStageTexts();
     App.renderTimeline();
     App.renderPickem();
     App.buildRatingsTable();
@@ -198,7 +232,7 @@
     App.syncControls();
     $("oddsView").value = $("oddsViewLab").value = String(state.many.view);
     $("rankChipLabel").textContent = state.many.view === "avg" ? t("common.blendAll") : weightLabel(SWEEP[state.many.view]);
-    recompute(true);
+    renderModel(true);
   }
 
   /** Titles and notes that depend on the stage type, in the current language. */
@@ -310,9 +344,11 @@
 
   // ------------------------------------------------------------ model
 
-  function recompute(immediate = false) {
-    if (!simulatable(state.stage)) return;
+  function updateModel() {
     state.model = S.buildModel(state.teams, state.settings, state.adjusts);
+  }
+
+  function renderModel(immediate) {
     App.updateModelLabels();
     App.updateRatings();
     App.renderMatchup();
@@ -321,8 +357,17 @@
     App.renderSweep();
     App.renderBacktest();
     requestMany(immediate ? 0 : 350);
-    save();
     renderStageBar();
+  }
+
+  function recompute(immediate = false, { commit = true } = {}) {
+    if (!simulatable(state.stage)) return;
+    updateModel();
+    if (commit) {
+      App.reconcileBracketPins();
+      save();
+    }
+    renderModel(immediate);
   }
 
   // ------------------------------------------------------------ many scenarios
@@ -611,6 +656,6 @@
     if (events.length > 1) select.value = state.event.id;
   }
 
-  Object.assign(App, { I18N, t, th, fmtNum, fmtInt, fmtDate, noticeText, stageName, defaultCardName, renderStageTexts, renderStatus, renderOddsOptions, applyStatic, setLanguage, relocalize, MAX_CARDS, cardTag, cardNameInput, cardComplete, isEditing, simulateSweep, getRun, cachedRun, lockData, lockViewData, stageLocked, cardModeNow, todayISO, reducedMotion, animateHeight, durationFor, countTo, S, N, DEFAULT_SEED, $, esc, pct, signed, events, SWEEP, MAX_PER_WEIGHT, CARD_COLORS, state, scoresHTML, teamChip, teamLogo, store, save, computeAdjusts, ownResults, activeResults, defaultCards, defaultStageId, stageStatusOf, loadStage, renderStageBar, writeRoute, openRoute, showPage, simulatable, recompute, sweepKey, requestMany, viewData, weightLabel, viewLabel, setView, runMany, applyViewMode, bindViewMode, bindTabs, boot });
+  Object.assign(App, { I18N, t, th, fmtNum, fmtInt, fmtDate, noticeText, stageName, defaultCardName, renderStageTexts, renderStatus, renderOddsOptions, applyStatic, setLanguage, relocalize, MAX_CARDS, cardTag, cardNameInput, cardComplete, isEditing, simulateSweep, getRun, cachedRun, lockData, lockViewData, stageLocked, cardModeNow, todayISO, reducedMotion, animateHeight, durationFor, countTo, S, N, DEFAULT_SEED, $, esc, pct, signed, events, SWEEP, MAX_PER_WEIGHT, CARD_COLORS, state, scoresHTML, teamChip, teamLogo, store, save, saveBracketDraft, computeAdjusts, ownResults, activeResults, defaultCards, defaultStageId, stageStatusOf, loadStage, renderStageBar, writeRoute, openRoute, showPage, simulatable, recompute, sweepKey, requestMany, viewData, weightLabel, viewLabel, setView, runMany, applyViewMode, bindViewMode, bindTabs, boot });
   document.addEventListener("DOMContentLoaded", boot);
 })();

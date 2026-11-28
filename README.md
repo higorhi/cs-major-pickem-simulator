@@ -6,7 +6,7 @@
 - **My picks**: build cards before the stage locks (drag and drop, or Maximize, which always uses the odds at picks lock, as in the game). After the lock, cards become tickets: the chance of reaching your target at the viewing point, a trend line from picks lock to now, and each pick marked right, wrong or still open. Playoff cards are 7-pick brackets scored on Valve’s three goals. “Does my card depend on which ranking you trust?” compares cards across 0–100% VRS.
 - **Share cards**: Export gives a share code (paste it in Discord) or a file with your cards only; Import adds a friend’s cards to yours (or replaces them).
 - **Enter results** from the timeline: a short list of the round’s matches; simulations and cards update right away. Shipped results (finished stages) are read-only; a model check scores each ranking blend against them.
-- **Bracket**: the bracket at the viewing point, favorites or a sampled draw, what-if pins and each card’s what-if score.
+- **Bracket**: pick winners to reveal later matches, or turn on **Show projected results** to preview how the favorites would advance. What-if picks are saved per event and stage in this browser, not in the HTML file. Historical replay is read-only.
 - **Odds**: finish (or round) odds, insights, whose fate depends on the ranking, and the model check.
 - **Model lab**: upsets level, ranking trust, bracket count and seed, team adjustments, ratings, head-to-head and the ranking-bias explainer.
 - Glass interface with the CS2 logo and a blurred backdrop; liquid refraction in Chromium; motion respects “reduce motion”.

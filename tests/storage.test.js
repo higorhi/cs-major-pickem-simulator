@@ -90,6 +90,86 @@ test("shared settings, event adjustments and stage data live under separate keys
   assert.equal(none.writeShared({}), false);
 });
 
+test("bracket drafts use stable team keys and stay scoped to the event and stage", () => {
+  const be = fakeBackend();
+  const store = storage.createStore(be);
+  const stageKeys = ["navi", "fut", "g2"];
+  const pins = new Map([["1:0:1", 0], ["2:0:2", 2]]);
+  assert.equal(store.writeBracketDraft(event.id, "stage-2", pins, stageKeys), true);
+  assert.deepEqual(JSON.parse(be.map.get(`major-sim:${event.id}:stage-2:bracket-draft`)), {
+    v: storage.STORE_VERSION,
+    pins: [{ round: 1, a: "navi", b: "fut", winner: "navi" }, { round: 2, a: "navi", b: "g2", winner: "g2" }],
+  });
+  assert.equal(store.readStage(event.id, "stage-2"), null, "pins are not stage results or cards");
+
+  const reloaded = storage.createStore(be);
+  assert.deepEqual(reloaded.readBracketDraft(event.id, "stage-2", stageKeys), pins);
+  assert.deepEqual(reloaded.readBracketDraft(event.id, "stage-2", ["g2", "fut", "navi"]), new Map([["1:1:2", 2], ["2:0:2", 0]]));
+  assert.deepEqual(reloaded.readBracketDraft(event.id, "stage-2", ["fut", "navi"]), new Map([["1:0:1", 1]]));
+  assert.deepEqual(reloaded.readBracketDraft(event.id, "stage-1", stageKeys), new Map());
+  assert.deepEqual(reloaded.readBracketDraft("another-major", "stage-2", stageKeys), new Map());
+  assert.equal(reloaded.writeBracketDraft(event.id, "stage-2", new Map(), stageKeys), true);
+  assert.deepEqual(store.readBracketDraft(event.id, "stage-2", stageKeys), new Map());
+});
+
+test("draft writes and whole-stage replacements preserve each other's data", () => {
+  const stageKey = `major-sim:${event.id}:stage-2`;
+  const stage = { v: 2, target: 5, results: [{ round: 1, a: "navi", b: "fut", winner: "fut" }] };
+  const be = fakeBackend({ [stageKey]: JSON.stringify(stage) });
+  const store = storage.createStore(be);
+  const stageKeys = ["navi", "fut"];
+  const pins = new Map([["1:0:1", 0]]);
+  store.migrate(event);
+  assert.deepEqual(store.readBracketDraft(event.id, "stage-2", stageKeys), new Map());
+  assert.equal(store.writeBracketDraft(event.id, "stage-2", pins, stageKeys), true);
+  assert.deepEqual(store.readStage(event.id, "stage-2"), stage);
+  assert.equal(store.writeStage(event.id, "stage-2", { target: 6, results: stage.results }), true);
+  assert.deepEqual(store.readBracketDraft(event.id, "stage-2", stageKeys), pins);
+});
+
+test("bracket drafts ignore malformed pins and leave newer drafts intact", () => {
+  const draftKey = `major-sim:${event.id}:stage-2:bracket-draft`;
+  const good = { round: 1, a: "navi", b: "fut", winner: "navi" };
+  const be = fakeBackend({ [draftKey]: JSON.stringify({ v: storage.STORE_VERSION, pins: [
+    null, { ...good, round: "2" }, { ...good, round: 2, b: "navi" }, { ...good, round: 3, winner: "g2" },
+    { ...good, round: 4, b: "toString" }, good,
+  ] }) });
+  const store = storage.createStore(be);
+  const stageKeys = ["navi", "fut", "g2"];
+  assert.deepEqual(store.readBracketDraft(event.id, "stage-2", stageKeys), new Map([["1:0:1", 0]]));
+
+  const newer = JSON.stringify({ v: storage.STORE_VERSION + 1, pins: [good] });
+  be.setItem(draftKey, newer);
+  assert.equal(store.writeBracketDraft(event.id, "stage-2", new Map(), stageKeys), false);
+  assert.equal(store.newerData, true);
+  assert.equal(store.available, true);
+  assert.equal(be.getItem(draftKey), newer);
+  const reloaded = storage.createStore(be);
+  assert.deepEqual(reloaded.readBracketDraft(event.id, "stage-2", stageKeys), new Map());
+  assert.equal(reloaded.newerData, true);
+});
+
+test("bracket draft saves report unavailable storage and backend failures", () => {
+  const be = fakeBackend();
+  const store = storage.createStore(be);
+  const stageKeys = ["navi", "fut"];
+  const pins = new Map([["1:0:1", 0]]);
+  assert.equal(storage.createStore(null).writeBracketDraft(event.id, "stage-2", pins, stageKeys), false);
+  assert.equal(store.writeBracketDraft(event.id, "stage-2", pins, stageKeys), true);
+  const snapshot = new Map(be.map);
+
+  const unreadable = storage.createStore({ ...be, getItem: () => { throw new Error("blocked"); } });
+  assert.deepEqual(unreadable.readBracketDraft(event.id, "stage-2", stageKeys), new Map());
+  assert.equal(unreadable.available, false, "a failed read is reported before the first edit");
+  assert.equal(unreadable.writeBracketDraft(event.id, "stage-2", new Map(), stageKeys), false);
+  assert.deepEqual(be.map, snapshot);
+
+  be.setItem = () => { throw new Error("quota"); };
+  assert.equal(store.writeBracketDraft(event.id, "stage-2", new Map(), stageKeys), false);
+  assert.equal(store.available, false);
+  assert.deepEqual(store.readBracketDraft(event.id, "stage-2", stageKeys), pins);
+});
+
 test("shipped results win over entered ones; conflicts are reported", () => {
   const shipped = new Map([["1:0:8", 0], ["1:4:12", 12]]);
   const entered = new Map([["1:0:8", 8], ["1:4:12", 12], ["1:1:9", 1]]);

@@ -41,25 +41,33 @@
   }
 
   function bindModelControls() {
-    ["weight", "scenarioWeight"].forEach((id) => $(id).addEventListener("input", (e) => {
-      state.settings.vrsWeight = +e.target.value / 100; syncControls(); recompute();
-    }));
+    const bindModelRange = (id, field, divisor = 1) => {
+      const update = (e) => {
+        state.settings[field] = +e.target.value / divisor;
+        syncControls();
+        recompute(false, { commit: e.type === "change" });
+      };
+      $(id).addEventListener("input", update);
+      $(id).addEventListener("change", update);
+    };
+    bindModelRange("weight", "vrsWeight", 100);
+    bindModelRange("scenarioWeight", "vrsWeight", 100);
+    bindModelRange("upsets", "vrsScale");
     $("weightPresets").addEventListener("click", (e) => {
-      const b = e.target.closest("button"); if (!b) return;
+      const b = e.target.closest("button"); if (!b || +b.dataset.w / 100 === state.settings.vrsWeight) return;
       state.settings.vrsWeight = +b.dataset.w / 100; syncControls(); recompute();
     });
-    $("upsets").addEventListener("input", (e) => { state.settings.vrsScale = +e.target.value; syncControls(); recompute(); });
     $("vrsScale").addEventListener("change", (e) => {
       const v = +e.target.value;
-      if (v >= 100 && v <= 1500) { state.settings.vrsScale = v; syncControls(); recompute(); } else e.target.value = state.settings.vrsScale;
+      if (v >= 100 && v <= 1500 && v !== state.settings.vrsScale) { state.settings.vrsScale = v; syncControls(); recompute(); } else e.target.value = state.settings.vrsScale;
     });
     $("hltvMode").addEventListener("click", (e) => {
-      const b = e.target.closest("button"); if (!b) return;
-      state.settings.hltvScaleMode = b.dataset.mode; updateModelLabels(); recompute();
+      const b = e.target.closest("button"); if (!b || b.dataset.mode === state.settings.hltvScaleMode) return;
+      state.settings.hltvScaleMode = b.dataset.mode; recompute();
     });
     $("hltvManual").addEventListener("change", (e) => {
       const v = +e.target.value;
-      if (v >= 0.1 && v <= 2) { state.settings.hltvScaleManual = v; recompute(); } else e.target.value = state.settings.hltvScaleManual;
+      if (v >= 0.1 && v <= 2 && v !== state.settings.hltvScaleManual) { state.settings.hltvScaleManual = v; recompute(); } else e.target.value = state.settings.hltvScaleManual;
     });
     $("resetModel").addEventListener("click", () => {
       state.settings = { ...S.DEFAULT_SETTINGS };
@@ -72,8 +80,11 @@
     $("adjustTable").addEventListener("change", (e) => {
       if (!e.target.classList.contains("adj")) return;
       const key = state.teams[+e.target.dataset.team].key, raw = e.target.value.trim(), v = Number(raw);
-      if (e.target.dataset.scope === "stage" && raw === "") delete state.overrides[key];
-      else if (raw !== "" && Number.isFinite(v) && v >= -600 && v <= 600) (e.target.dataset.scope === "stage" ? state.overrides : state.eventAdjusts)[key] = v;
+      const stageOnly = e.target.dataset.scope === "stage";
+      const adjusts = stageOnly ? state.overrides : state.eventAdjusts;
+      if (stageOnly && raw === "" && Object.hasOwn(adjusts, key)) delete adjusts[key];
+      else if (raw !== "" && Number.isFinite(v) && v >= -600 && v <= 600 && v !== adjusts[key]) adjusts[key] = v;
+      else { renderAdjustTable(); return; }
       computeAdjusts(); renderAdjustTable(); recompute();
     });
     $("adjustTable").addEventListener("click", (e) => {

@@ -60,6 +60,56 @@ Pick’Em cards, target, odds view, app-entered results and adjustment overrides
 - **WHEN** the user moves the Upsets slider on Stage 2 and switches to Stage 3
 - **THEN** Stage 3 uses the same upsets level
 
+### Requirement: What-if draft autosave
+Explicit bracket what-if pins SHALL be autosaved in the existing versioned `localStorage` record per event and stage, without a separate save file. If storage cannot be used, the app SHALL keep the working draft in memory per event and stage for the current page session and warn that changes may be lost on reload. Preview SHALL NOT be autosaved and SHALL default to off on reload.
+
+#### Scenario: Reload a draft with preview enabled
+- **WHEN** a user reloads after saving what-if pins with the projection preview enabled
+- **THEN** the same stage’s pins are restored and preview is off
+
+#### Scenario: Autosave is unavailable
+- **WHEN** storage fails or is not writable and the user makes picks, leaves the stage and returns in the same page session
+- **THEN** the stage retains its own in-memory pins and the app warns that changes may be lost on reload
+
+### Requirement: View changes preserve draft picks
+Switching cards or tabs, toggling preview, navigating between stages, and entering, scrubbing or leaving replay SHALL NOT prune saved what-if pins. Historical replay SHALL be read-only for the bracket: the user SHALL NOT edit what-if pins or real results or invoke Clear my picks or Undo there. A keyboard-accessible “Back to latest” action SHALL restore the current bracket and its normal editing controls.
+
+#### Scenario: Visit an earlier round and return
+- **WHEN** the user enters historical replay before a saved matchup exists and then selects “Back to latest”
+- **THEN** historical replay did not allow bracket edits or prune the pin, and the latest view restores the current picks, real results and available editing controls
+
+#### Scenario: Change the selected card or tab
+- **WHEN** the user switches Pick’Em cards or tabs and returns to the bracket
+- **THEN** the stage still has the same saved what-if pins, including those hidden by the current view
+
+### Requirement: Clear and undo bracket picks
+At the latest replay point, “Clear my picks” SHALL clear only the current event and stage’s what-if pins and SHALL offer Undo for that clear. Undo SHALL restore the cleared pins that are still valid without overwriting newer picks. Both actions SHALL update the draft through the same autosave or in-memory fallback and SHALL leave Pick’Em cards and all real results unchanged.
+
+#### Scenario: Clear and undo a draft with real results
+- **WHEN** the user selects “Clear my picks” and then Undo without making other changes
+- **THEN** only that stage’s what-if pins are cleared and restored, and its Pick’Em cards, shipped and app-entered real results, and other stages’ drafts stay unchanged
+
+### Requirement: Draft invalidation notice
+When an upstream outcome or a committed model change invalidates pins, the notice SHALL report the number cleared and identify the affected rounds.
+
+#### Scenario: A changed matchup invalidates picks
+- **WHEN** an upstream outcome or committed model change invalidates two pins in different rounds
+- **THEN** the notice reports two cleared picks and names both rounds, even if preview is off
+
+### Requirement: Bracket progress guidance
+The Bracket view SHALL explain why the next Swiss round is not populated, identifying the blocking round and its unresolved match count. For an unresolved playoff slot it SHALL identify the feeding match. The view SHALL offer a keyboard-accessible shortcut that jumps to the referenced round or match when activated.
+
+#### Scenario: Find what blocks the next round
+- **WHEN** the next round or slot is waiting on unresolved matches
+- **THEN** the view explains what is missing without scrolling, and activating the jump shortcut moves focus to the referenced round or match
+
+### Requirement: Bracket scroll and keyboard focus
+Bracket updates SHALL NOT automatically scroll to newly available content. Rerenders SHALL preserve keyboard focus on the same logical control where possible, or move focus to a nearby meaningful target without scrolling when that control is no longer available.
+
+#### Scenario: A winner selection unlocks the next round
+- **WHEN** a keyboard user selects the last unresolved winner in a Swiss round
+- **THEN** the next round appears without autoscroll, and focus stays on the winner control or moves to a nearby meaningful target if that control is no longer available
+
 ### Requirement: Versioned saved data
 All saved data SHALL record the format version that wrote it. A newer build SHALL migrate older saved data forward to its own format on first load and SHALL NOT discard data it can migrate. Data written by a newer build than the one running SHALL be left untouched, with a notice suggesting the newer file.
 

@@ -23,8 +23,7 @@
   "common.optimizing": "Optimizing…",
   "common.vs": "vs",
   "common.na": "n/a",
-  "common.realResult": "Real result",
-  "common.pinned": "Pinned result",
+
 
   // ------------------------------------------------------------ header
   "header.sub": "CS2 Major Pick’Em",
@@ -99,12 +98,13 @@
 
   // ------------------------------------------------------------ bracket (static)
   "bracket.whatifLabel": "Cards on this bracket",
-  "bracket.modeLabel": "How results are decided",
-  "bracket.chalk": "Favorites win",
-  "bracket.chalkTitle": "Whoever the model favors wins every match: the single most likely bracket, match by match",
-  "bracket.random": "Sampled draw",
-  "bracket.randomTitle": "Each match is decided by a weighted coin flip using the win chances shown",
-  "bracket.clearPins": "Clear pinned results",
+  "bracket.projected": "Show projected results",
+  "bracket.clearPins": "Clear my picks",
+  "bracket.undoPins": "Undo clear",
+  "bracket.pickMarker": "Your pick",
+  "bracket.projectionMarker": "Projected winner",
+  "bracket.realMarker": "Real result",
+  "bracket.draftUnavailable": "Your bracket picks won’t be saved after you close this page.",
   "bracket.weightTitle": "Same weight as the head-to-head views in the Model lab",
   "bracket.weightLabel": "Weight on VRS for this bracket",
   "bracket.entryLabel": "What a click on a team does",
@@ -118,8 +118,7 @@
   "legend.winners": "Winners move on",
   "legend.losers": "Losers move on",
   "legend.width": "Arrow width = number of teams",
-  "legend.real": "real result (used by every simulation)",
-  "legend.pin": "what-if pin (this bracket only)",
+
   "legend.upset": "upset (winner had < 50%)",
   "legend.badges": "A / B badges: your cards’ picks (green = correct)",
   "legend.trace": "Hover or Tab onto a team to trace its path.",
@@ -183,9 +182,10 @@
   "status.cached": "{weights} VRS weights × {count} brackets (cached)",
   "status.done": "{weights} VRS weights × {count} brackets in {ms} ms",
   "notice.replacedByOfficial": { one: "1 of your entered results was replaced by official results.", other: "{n} of your entered results were replaced by official results." },
-  "notice.shipped": "That result comes with the event data and cannot be changed here.",
+
   "notice.cleared": { one: "Cleared 1 later real result whose pairing no longer exists.", other: "Cleared {n} later real results whose pairing no longer exists." },
-  "notice.replay": "Return the timeline to the latest point to change real results.",
+
+  "notice.pinsCleared": { one: "Cleared {n} pick in {rounds} because its matchup changed.", other: "Cleared {n} picks in {rounds} because their matchups changed." },
   "warn.newerData": "This browser has data saved by a newer version of the simulator. This older version will not overwrite it; open the newer file to keep your latest picks.",
   "warn.badSwissResult": "{round}: {a} vs {b} (won by {winner}) does not match the pairing rules and was ignored.",
   "warn.badBracketResult": "{round}: {a} vs {b} (won by {winner}) does not match the bracket and was ignored.",
@@ -333,12 +333,14 @@
   // ------------------------------------------------------------ runtime: bracket
   "bracket.titleSwiss": "Swiss bracket",
   "bracket.titlePlayoffs": "Playoff bracket",
-  "bracket.ledeSwiss": "One bracket at the viewing point: real results stay, the rest is played out.",
-  "bracket.ledePlayoffs": "Play out the single-elimination bracket. <b>Favorites win</b> picks the model’s favourite in every match; <b>Sampled draw</b> flips a weighted coin per series (Bo3, Bo5 grand final). Click a team to pin its win; later rounds update automatically. Win chances use the <b>Model</b> weight in the toolbar.",
-  "bracket.chalkNote": "Every match goes to the team the model favors (the highest win chance shown).",
-  "bracket.randomNote": "Each match is a weighted coin flip using the win chances shown. Draw #{seed}.",
-  "bracket.reroll": "Roll a sampled draw",
-  "bracket.rerollAgain": "Roll another draw",
+  "bracket.ledeSwiss": "Pick winners to reveal the next round. Real results stay fixed. Turn on projections to preview the remaining matches with the model’s favorites.",
+  "bracket.ledePlayoffs": "Pick winners to advance teams through the single-elimination bracket. Real results stay fixed. Turn on projections to preview the remaining matches with the model’s favorites.",
+  "bracket.waitSwiss": { one: "Pick {n} more winner to reveal {round}.", other: "Pick {n} more winners to reveal {round}." },
+  "bracket.waitFeeder": "Waiting for the winner of {match}",
+  "bracket.tbd": "To be determined",
+  "bracket.goRound": "Jump to {round}",
+  "bracket.replayReadOnly": "Replay is read-only. Return to the latest point to edit the bracket.",
+
   "bracket.realHint.swiss": "Click a team in round {n} or earlier to record the real winner.",
   "bracket.realHint.po1": "Click a team in the quarterfinals to record the real winner.",
   "bracket.realHint.po2": "Click a team in the semifinals or earlier to record the real winner.",

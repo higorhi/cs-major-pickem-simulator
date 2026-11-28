@@ -148,18 +148,19 @@
         </div>
         <div class="whatif" id="whatifScores" data-i18n-aria-label="bracket.whatifLabel"></div>
       </div>
-      <div class="toolbar" style="margin-bottom:14px">
-        <div class="seg" role="group" data-i18n-aria-label="bracket.modeLabel">
-          <button id="modeChalk" aria-pressed="true" data-i18n="bracket.chalk" data-i18n-title="bracket.chalkTitle"></button>
-          <button id="modeRandom" aria-pressed="false" data-i18n="bracket.random" data-i18n-title="bracket.randomTitle"></button>
-        </div>
-        <button class="btn primary" id="reroll"></button>
-        <button class="btn" id="clearPins" data-i18n="bracket.clearPins"></button>
+      <div class="toolbar bracket-toolbar">
+        <label class="bracket-project-toggle">
+          <input type="checkbox" id="showProjected">
+          <span data-i18n="bracket.projected"></span>
+        </label>
+        <button type="button" class="btn" id="clearPins" data-i18n="bracket.clearPins"></button>
+        <button type="button" class="btn" id="undoPins" data-i18n="bracket.undoPins" hidden></button>
+        <button type="button" class="btn" id="bracketNext" hidden></button>
         <label class="field inline-field" data-i18n-title="bracket.weightTitle"><span data-i18n="header.model"></span>
           <input type="range" id="scenarioWeight" min="0" max="100" step="5" data-i18n-aria-label="bracket.weightLabel">
           <span class="num readout-sm" id="scenarioWeightReadout"></span>
         </label>
-        <span class="status" id="scenarioSeed"></span>
+
       </div>
       <div class="toolbar results-bar">
         <div class="seg" id="entryMode" role="group" data-i18n-aria-label="bracket.entryLabel">
@@ -170,12 +171,17 @@
         <button class="btn small" id="clearReal" data-i18n="bracket.clearReal" hidden></button>
       </div>
       <div class="data-warnings" id="dataWarnings" role="alert" hidden></div>
+      <p class="data-warnings" id="draftWarning" role="status" data-i18n="bracket.draftUnavailable" hidden></p>
+      <ul class="bracket-legend">
+        <li class="winner-pin"><span class="bracket-winner-icon" aria-hidden="true"></span><span data-i18n="bracket.pickMarker"></span></li>
+        <li class="winner-projected"><span class="bracket-winner-icon" aria-hidden="true"></span><span data-i18n="bracket.projectionMarker"></span></li>
+        <li class="winner-real"><span class="bracket-winner-icon" aria-hidden="true"></span><span data-i18n="bracket.realMarker"></span></li>
+      </ul>
       <div class="legend">
         <span><i class="swatch win"></i><span data-i18n="legend.winners"></span></span>
         <span><i class="swatch loss"></i><span data-i18n="legend.losers"></span></span>
         <span data-i18n="legend.width"></span>
-        <span><span class="realmark">✓</span> <span data-i18n="legend.real"></span></span>
-        <span>◇ <span data-i18n="legend.pin"></span></span>
+
         <span>↯ <span data-i18n="legend.upset"></span></span>
         <span data-i18n="legend.badges"></span>
         <span data-i18n="legend.trace"></span>

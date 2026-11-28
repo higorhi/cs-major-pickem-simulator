@@ -21,6 +21,7 @@ See proposal.md for motivation and the specs for required behavior. Current stat
 - Chaining stages (simulating Stage 3’s field from Stage 2 sims) and title odds before the playoff field is known.
 - Third-place decider (does not affect Pick’Em or title odds).
 - Fetching results or ratings automatically.
+- A separate save file or a save-file import/export workflow.
 
 ## Decisions
 
@@ -48,7 +49,7 @@ Swiss and playoff cards implement the same small interface in `js/picks.js` (Swi
 The Scenario toolbar gets “What-if pins” vs “Enter real results”. In real-results mode a click on a team in a paired match fixes it as the real winner. After any change the stage is replayed with fixed results in round order; fixed results whose pairing no longer appears are removed and counted in a notice (cascade invalidation). App-entered results are stored per stage in `localStorage`; results shipped in the event file are read-only and take precedence.
 
 ### 7. Replay is just a filter on fixed results
-Replay point `r` keeps fixed results with `round ≤ r` and runs the normal pipeline. It is UI state only (not persisted, not in the URL initially). The model check’s pre-stage odds are the `r = 0` run.
+Replay point `r` keeps fixed results with `round ≤ r` and runs the normal pipeline. It is UI state only (not persisted, not in the URL initially). Historical replay is a read-only bracket view: changing the point neither writes nor prunes saved pins or real results, and bracket editing controls (including Clear my picks and Undo) are unavailable. Offer a visible, keyboard-accessible “Back to latest” action that restores the live editing context with all current stage results and picks. The model check’s pre-stage odds are the `r = 0` run.
 
 ### 8. Routing and per-stage state
 Hash `#<event>/<stage>/<page>`; legacy `#scenario` / `#lab` map to the default stage. Storage keys: shared `major-sim:settings` (upsets level, HLTV scale mode, bracket count, display prefs), per event `major-sim:<event>` (event-wide manual adjustments) and per stage `major-sim:<event>:<stage>` (cards, target, odds view, app results, adjustment overrides). Every stored object carries a `v` (format version); a small ordered list of migration steps upgrades older data on load, and a build never writes over data with a higher `v` than it knows. One-time copy-only migration reads the old `major-sim:singapore-2026-stage2` key (including real results entered before the restructure) into the new keys; its adjustments become event-wide values.
@@ -73,6 +74,20 @@ Pick’Em guides and tools for Cologne 2026 and Singapore 2026 (SkinSniper “yo
 
 ### 14. Model check computes exact match scores
 Per real match and weight, the model’s probability of the actual winner is computed directly (series probability for that match’s format) from pre-stage ratings and the current upsets level — no simulation needed. Outcome-level comparisons and card hindsight use the replay `r = 0` simulation run.
+
+### 15. Manual progression is the default; projections are a preview
+Use a partial bracket in the interactive view without changing the complete-outcome contract used by Monte Carlo. Derive known fixtures and winners from real results at the current viewing point and explicit what-if pins. Reuse the Swiss pairing rules to produce the next round only after the current round is complete. In playoffs, use the fixed bracket topology to advance each winner independently; show placeholders for unknown participants and do not allow a pick until both teams are known.
+
+Keep display state separate from pick state. “Show projected results” is view state only, not autosaved, and defaults off on every reload. When enabled, use the full-scenario engine to preview unresolved matches with favorites. Remove Sampled draw and its reroll controls from both Bracket formats, without changing Monte Carlo in Odds. Predictions do not write pins, real results, or Pick’Em cards. Do not show a complete-bracket card score for an incomplete manual bracket.
+
+Use distinct icons and row treatments, not color alone or repeated text labels: a pin and solid highlight for an explicit pick, a trend icon and dashed outline for a projection, and a filled check badge for a real result. Provide a compact legend, tooltips, and accessible names. Clicking a projected favorite changes its marker to a pin even when the winner stays the same. Explain why the next Swiss round is empty with the number of unresolved matches in the blocking round; for a playoff slot, identify the feeding match. Offer a labeled, keyboard-accessible jump to the blocking round or feeding match. Keep scroll position on ordinary bracket updates, including when the next round appears; only move to the referenced content when the user activates the shortcut.
+
+Keep picks keyed by round and unordered pair of teams. After an upstream result changes or a model change is committed, reconcile conditional pins against the updated favorites scenario, even when projections are hidden. Keep pins for unchanged matchups, regardless of probability changes, and clear pins for replaced matchups. Do not prune on intermediate slider values, a projection toggle, card or tab changes, or entering, moving through, or leaving replay. Show a short notice with the number of invalidated picks and the affected rounds. Real-result entry continues to use fixtures established by real results, independently of the preview. Preserve keyboard focus on the same logical control through rerenders; if it disappears or becomes disabled, move focus to a nearby meaningful control or heading without scrolling.
+
+### 16. What-if drafts use the existing autosave
+Autosave explicit pins in the existing versioned `localStorage` record for the current event and stage. Persist pin edits, invalidations, Clear my picks and Undo through the same path; do not write projected results or introduce a save file. If storage is unavailable, a read or write fails, or the newer-version guard prevents writes, keep the current working draft in memory under the same event/stage key. Preserve that draft across view and stage switches in the current page session and warn that the changes may be lost on reload; do not overwrite a newer-version record.
+
+“Clear my picks” clears only the current stage’s what-if pins, not Pick’Em cards or shipped or app-entered real results. Offer Undo scoped to that clear and stage, restoring its pins without rolling back real results or overwriting newer pick edits. If subsequent changes make a pin ineligible, do not reintroduce it. Keep focus predictable when Clear or Undo makes its triggering control unavailable.
 
 ## Risks / Trade-offs
 

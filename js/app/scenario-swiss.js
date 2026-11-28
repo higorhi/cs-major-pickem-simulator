@@ -28,20 +28,108 @@
     return { wins, losses };
   }
 
-  function setRealResult(key, team) {
-    if (state.shippedResults.has(key)) {
-      state.single.notice = notice("notice.shipped");
-      renderScenario();
-      return;
+  const playoffRoundKeys = ["round.qfs", "round.sfs", "round.final"];
+  const isPlayoffs = () => state.stage.type === "playoffs";
+  const scenarioRoundName = (round) => isPlayoffs() ? t(playoffRoundKeys[round - 1]) : t("round.n", { n: round });
+  const realEntry = () => state.single.entry === "real";
+
+  function runBracketView(fixed, forced, projected = false) {
+    const prob = state.model.prob;
+    if (isPlayoffs()) {
+      const run = projected ? S.runBracketScenario : S.runPartialBracketScenario;
+      return run(prob, { fixed, forced, rounds: state.stage.rounds, mode: "chalk" });
     }
+    const run = projected ? S.runScenario : S.runPartialScenario;
+    return run(prob, { fixed, forced, series: seriesRule(), mode: "chalk" });
+  }
+
+  function bracketView() {
+    const s = state.single, fixed = activeResults(), forced = realEntry() ? null : s.forced;
+    const manual = runBracketView(fixed, forced);
+    const res = s.projected && !realEntry() ? runBracketView(fixed, forced, true) : manual;
+    s.result = res;
+    return { res, manual, manualKeys: new Set(manual.trace.map((m) => m.key)) };
+  }
+
+  /** External callers reconcile an installed model; local edits never reconcile a replay. */
+  function reconcileBracketPins({ modelCommit = true } = {}) {
+    const s = state.single;
+    if ((!modelCommit && state.replay != null) || !state.model || !s.forced.size) return 0;
+    const trace = runBracketView(state.results, s.forced, true).trace;
+    // Every pin excluded by this trace was unused (absent or superseded by a real result).
+    // Removing those pins cannot change any of the winners that produced the trace.
+    const valid = new Set(trace.filter((m) => !m.fixed).map((m) => m.key));
+    const removed = [];
+    for (const key of s.forced.keys()) {
+      if (valid.has(key)) continue;
+      s.forced.delete(key);
+      removed.push(+key.split(":")[0]);
+    }
+    if (removed.length) {
+      s.pinNotice = { n: removed.length, rounds: [...new Set(removed)].sort((a, b) => a - b) };
+      App.saveBracketDraft();
+    }
+    return removed.length;
+  }
+
+  function setRealResult(key, team) {
+    const s = state.single;
+    if (state.replay != null || state.shippedResults.has(key)) return;
+    const match = runBracketView(state.results, null).trace.find((m) => m.key === key);
+    if (!match || match.round > s.openRound || (match.a !== team && match.b !== team)) return;
     if (state.results.get(key) === team) state.results.delete(key); else state.results.set(key, team);
-    state.single.forced.delete(key);
+    updateRealResults();
+  }
+
+  function updateRealResults() {
     const removed = settleResults();
     state.single.notice = removed ? notice("notice.cleared", { n: removed }) : "";
+    state.single.pinNotice = null;
+    reconcileBracketPins({ modelCommit: false });
     save();
     renderScenario();
     App.renderPickem();
     requestMany(0);
+  }
+
+  function editBracketMatch(btn) {
+    if (!btn || btn.disabled || state.replay != null) return;
+    const { key, team: index } = btn.dataset, team = +index;
+    if (realEntry()) { setRealResult(key, team); return; }
+    const s = state.single;
+    const match = s.result?.trace.find((m) => m.key === key);
+    if (!match || match.fixed || (match.a !== team && match.b !== team)) return;
+    if (s.forced.get(key) === team) s.forced.delete(key); else s.forced.set(key, team);
+    s.undoPins = null;
+    updatePins();
+  }
+
+  function updatePins() {
+    state.single.notice = "";
+    state.single.pinNotice = null;
+    if (!reconcileBracketPins({ modelCommit: false })) App.saveBracketDraft();
+    renderScenario();
+  }
+
+  function scenarioSide(m, i, seed = "") {
+    const { a, key, round, winner, chance, fixed } = m;
+    const name = state.teams[i].name, won = winner === i;
+    const kind = !won ? "" : fixed ? "real" : state.single.forced.get(key) === i ? "pin" : "projected";
+    const markerKey = { real: "bracket.realMarker", pin: "bracket.pickMarker", projected: "bracket.projectionMarker" }[kind];
+    const marker = kind ? t(markerKey) : "";
+    const unsettled = realEntry() && round > state.single.openRound;
+    const official = fixed && state.shippedResults.has(key);
+    const title = state.replay != null ? t("bracket.replayReadOnly") : official ? t("drawer.officialTitle")
+      : realEntry() ? (unsettled ? t(isPlayoffs() ? "bracket.unsettledPo" : "bracket.unsettledSwiss", { round, open: state.single.openRound })
+        : t(won ? "bracket.removeReal" : "bracket.markReal", { team: name }))
+      : fixed ? t("bracket.realWon", { team: state.teams[winner].name })
+      : t(kind === "pin" ? "bracket.unpin" : "bracket.pin", { team: name });
+    const odds = fixed ? "" : pct(i === a ? chance : 1 - chance, 0);
+    const cls = [kind && `winner-${kind}`, fixed && !won && "real-lost", unsettled && "unsettled"].filter(Boolean).join(" ");
+    return `<button type="button" data-key="${key}" data-team="${i}" data-round="${round}" class="${cls}"
+      ${state.replay != null || official || unsettled || (fixed && !realEntry()) ? "disabled" : ""}
+      aria-pressed="${won && (kind === "pin" || kind === "real")}" aria-label="${esc([name, odds, marker].filter(Boolean).join(" · "))}"
+      title="${esc([marker, title].filter(Boolean).join(" · "))}">${seed}${teamChip(i)}<span class="odds">${odds}</span>${scoresHTML(i)}${kind ? '<span class="bracket-winner-icon" aria-hidden="true"></span>' : ""}</button>`;
   }
 
   // ------------------------------------------------------------ scenario (single bracket)
@@ -58,51 +146,35 @@
   function renderScenario() {
     if (state.stage.type === "playoffs") { App.renderPlayoffScenario(); return; }
     const s = state.single;
-    let res;
-    for (let guard = 0; guard < 10; guard++) {
-      const fixed = activeResults();
-      res = S.runScenario(state.model.prob, { seed: s.seed, forced: s.forced, fixed, series: seriesRule(), mode: s.mode });
-      const active = new Set(res.trace.map((m) => m.key));
-      let pruned = false;
-      for (const key of [...s.forced.keys()]) if (!active.has(key) || fixed.has(key)) { s.forced.delete(key); pruned = true; }
-      if (!pruned) break;
-    }
-    s.result = res;
-    const { trace, finish } = res;
-    const realMode = s.entry === "real";
-    settleResults();
+    const bracket = $("bracket"), restoreFocus = preserveBracketFocus(bracket);
+    const { res, manual, manualKeys } = bracketView();
+    const { trace, finish, wins, losses } = res;
+    const blocker = res === manual && manual.openRound < 5 ? manual.openRound : null;
+    const newest = Math.min(manual.openRound, 5);
+    const unlocked = s.lastUnlocked > 0 && newest > s.lastUnlocked ? newest : null;
+    s.lastUnlocked = newest;
 
     const rounds = [1, 2, 3, 4, 5].map((round) => {
       const matches = trace.filter((m) => m.round === round);
       const records = [...new Set(matches.map((m) => m.record))];
-      return `<div class="round"><h3>${t("round.n", { n: round })}</h3><div class="groups">${records.map((record) => {
+      const picked = matches.filter((m) => m.fixed || s.forced.get(m.key) === m.winner).length;
+      const blocked = blocker != null && round === blocker + 1;
+      const waiting = blocked ? t("bracket.waitSwiss", { n: trace.filter((m) => m.round === blocker && m.winner === null).length, round: scenarioRoundName(round) }) : "";
+      const progress = matches.length ? ` <span class="num">${App.fmtInt(picked)}/${App.fmtInt(matches.length)}</span>` : "";
+      return `<div class="round ${unlocked === round ? "bracket-new-round" : ""}" data-round-column="${round}"><h3 tabindex="-1" data-round-focus="${round}">${scenarioRoundName(round)}${progress}</h3>
+        ${waiting ? `<p class="bracket-round-hint">${esc(waiting)}</p>` : ""}<div class="groups">${records.map((record) => {
         const inGroup = matches.filter((m) => m.record === record);
-        return `<div class="group"><h4>${record}<small class="${inGroup[0].bo3 ? "bo3" : ""}">${t("common.bo", { n: inGroup[0].bo })}</small></h4>${inGroup.map(({ a, b, key, winner, chance, fixed }) =>
-          `<div class="match ${fixed ? "is-real" : ""}">${[a, b].map((i) => {
-            const own = i === a ? chance : 1 - chance;
-            const pinned = !fixed && s.forced.get(key) === i;
-            const name = state.teams[i].name;
-            const unsettled = realMode && round > s.openRound;
-            const title = realMode
-              ? (unsettled ? t("bracket.unsettledSwiss", { round, open: s.openRound })
-                : fixed && winner === i ? th("bracket.removeReal", { team: name }) : th("bracket.markReal", { team: name }))
-              : (fixed ? th("bracket.realWon", { team: state.teams[winner].name })
-                : th(pinned ? "bracket.unpin" : "bracket.pin", { team: name }));
-            const cls = [pinned ? "locked" : "", fixed ? (winner === i ? "real" : "real-lost") : "", !fixed && winner === i && own < 0.5 ? "upset" : "", unsettled ? "unsettled" : ""].join(" ");
-            return `<button data-key="${key}" data-team="${i}" data-round="${round}" class="${cls}"
-              aria-pressed="${winner === i}" title="${title}">
-              ${teamChip(i)}<span class="odds">${fixed ? (winner === i ? `<span class="realmark" aria-label="${t("common.realResult")}">✓</span>` : "") : pct(own, 0)}${pinned ? `<span class="lock" aria-label="${t("common.pinned")}">◇</span>` : ""}</span>${scoresHTML(i)}</button>`;
-          }).join("")}</div>`).join("")}</div>`;
+        return `<div class="group"><h4>${record}<small class="${inGroup[0].bo3 ? "bo3" : ""}">${t("common.bo", { n: inGroup[0].bo })}</small></h4>${inGroup.map((m) =>
+          `<div class="match ${m.fixed ? "is-real" : ""} ${manualKeys.has(m.key) ? "" : "projected-fixture"}">${scenarioSide(m, m.a)}${scenarioSide(m, m.b)}</div>`).join("")}</div>`;
       }).join("")}</div></div>`;
     }).join("");
 
     const byFinish = S.FINISHES.map(() => []);
-    finish.forEach((code, team) => byFinish[code].push(team));
-    const results = `<div class="round"><h3>${t("bracket.result")}</h3><div class="groups">${S.FINISHES.map((label, code) =>
+    const decidedFinish = finish ?? Array.from(wins, (w, team) => w === 3 ? losses[team] : losses[team] === 3 ? 5 - w : null);
+    decidedFinish.forEach((code, team) => { if (code !== null) byFinish[code].push(team); });
+    const results = `<div class="round"><h3 tabindex="-1" data-round-focus="6">${t("bracket.result")}</h3><div class="groups">${S.FINISHES.map((label, code) =>
       `<div class="group ${code < 3 ? "qualified" : "eliminated"}"><h4>${label}<small>${t(code < 3 ? "bracket.qualified" : "bracket.out")}</small></h4><div class="eps">${byFinish[code].map((i) =>
-        `<div class="endpoint" tabindex="0" data-team="${i}" data-round="6">${teamChip(i)}${scoresHTML(i)}<span class="pickbadges">${cardBadgesFor(i, finish)}</span></div>`).join("")}</div></div>`).join("")}</div></div>`;
-
-    const bracket = $("bracket");
+        `<div class="endpoint" tabindex="0" data-team="${i}" data-round="6">${teamChip(i)}${scoresHTML(i)}<span class="pickbadges">${cardBadgesFor(i, decidedFinish)}</span></div>`).join("")}</div></div>`).join("")}</div></div>`;
     bracket.innerHTML = rounds + results;
     bracket.classList.remove("tracing");
     s.focused = null;
@@ -122,8 +194,9 @@
     s.ribbons = ribbons;
     drawFlow();
 
-    renderScenarioToolbar($("bracket"));
-    App.renderWhatIf();
+    renderScenarioToolbar(bracket, blocker);
+    renderWhatIf();
+    restoreFocus();
   }
 
   /** Each card's score on the bracket shown (what-if), on the Bracket page. */
@@ -131,7 +204,8 @@
     const res = state.single.result;
     const playoffs = state.stage.type === "playoffs";
     const cards = state.cards.map((card, c) => ({ card, c })).filter(({ card }) => (playoffs ? card.picks && S.isPlayoffCardValid(card.picks) : card.slots && S.isCardValid(card.slots)));
-    $("whatifScores").innerHTML = res && cards.length ? `<span class="whatif-k">${t("bracket.onThis")}</span>` + cards.map(({ card, c }) => {
+    const complete = playoffs ? res?.reach != null : res?.finish != null;
+    $("whatifScores").innerHTML = complete && cards.length ? `<span class="whatif-k">${t("bracket.onThis")}</span>` + cards.map(({ card, c }) => {
       let score, of;
       if (playoffs) { const h = S.playoffHits(card.picks, S.outcomeCode(res.reach, 0)); score = h.qf + h.sf + h.champ; of = 7; }
       else { score = S.hitsFor(res.finish, S.flattenCard(card.slots)); of = 10; }
@@ -146,23 +220,78 @@
     return t(values.playoffs ? "warn.badBracketResult" : "warn.badSwissResult", v);
   }
 
-  /** Mode buttons, real-results note, warnings and replay controls shared by the Swiss and playoff brackets. */
-  function renderScenarioToolbar(bracketEl) {
-    const s = state.single, realMode = s.entry === "real";
-    const playoffs = state.stage.type === "playoffs", lastRound = playoffs ? 3 : 5;
-    $("scenarioSeed").textContent = s.mode === "chalk" ? t("bracket.chalkNote") : t("bracket.randomNote", { seed: s.seed });
-    $("modeRandom").setAttribute("aria-pressed", String(s.mode === "random"));
-    $("modeChalk").setAttribute("aria-pressed", String(s.mode === "chalk"));
-    $("reroll").textContent = t(s.mode === "random" ? "bracket.rerollAgain" : "bracket.reroll");
-    document.querySelectorAll("#entryMode button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.entry === s.entry)));
+  function preserveBracketFocus(bracket) {
+    const prev = document.activeElement;
+    const inside = bracket.contains(prev);
+    const toolbar = ["showProjected", "clearPins", "undoPins", "clearReal", "bracketLatest", "bracketNext"].includes(prev?.id)
+      || $("entryMode").contains(prev);
+    const { key, team, round, roundFocus, feederFocus, feederJump } = prev?.dataset ?? {};
+    const usable = (el) => el && !el.disabled && !el.closest("[hidden]");
+    return () => {
+      if (!inside && !toolbar) return;
+      if (document.activeElement === prev && usable(prev)) return;
+      const items = (selector) => [...bracket.querySelectorAll(selector)];
+      const same = inside ? items("[data-team], [data-round-focus], [data-feeder-focus], [data-feeder-jump]").find((el) => {
+        const d = el.dataset;
+        if (team !== undefined) return d.team === team && d.key === key && d.round === round;
+        if (roundFocus !== undefined) return d.roundFocus === roundFocus;
+        if (feederFocus !== undefined) return d.feederFocus === feederFocus;
+        return feederJump !== undefined && d.feederJump === feederJump;
+      }) : prev.id ? $(prev.id) : null;
+      const currentRound = round ?? prev.closest("[data-round-column]")?.dataset.roundColumn;
+      const nearby = items("button[data-round]:not(:disabled)").find((el) => el.dataset.round === currentRound);
+      const heading = items("[data-round-focus]").find((el) => el.dataset.roundFocus === currentRound);
+      const draftFallback = prev.id === "clearPins" ? $("undoPins") : prev.id === "undoPins" ? $("clearPins") : null;
+      [same, nearby, heading, draftFallback, $("bracketLatest"), $("showProjected"), $("entryMode").querySelector('button[aria-pressed="true"]'), $("scenarioWeight")]
+        .find(usable)?.focus({ preventScroll: true });
+    };
+  }
+
+  /** Mode buttons, real-results note, warnings and replay controls shared by both formats. */
+  function renderScenarioToolbar(bracketEl, blocker = null, feeder = null) {
+    const s = state.single, realMode = realEntry(), replay = state.replay != null;
+    const lastRound = isPlayoffs() ? 3 : 5;
+    $("showProjected").checked = !realMode && !!s.projected;
+    $("showProjected").disabled = realMode;
+    $("clearPins").hidden = replay || realMode;
+    $("clearPins").disabled = !s.forced.size;
+    $("undoPins").hidden = replay || realMode || !s.undoPins;
+    s.jumpRound = blocker;
+    const next = $("bracketNext");
+    next.hidden = blocker == null;
+    next.textContent = next.hidden ? "" : t("bracket.goRound", { round: feeder?.label ?? scenarioRoundName(blocker) });
+    next.dataset.feederJump = feeder?.id ?? "";
+    $("draftWarning").hidden = !s.draftUnavailable;
+    $("entryMode").querySelectorAll("button").forEach((b) => {
+      b.setAttribute("aria-pressed", String(b.dataset.entry === s.entry));
+      b.disabled = replay;
+    });
     bracketEl.classList.toggle("real-entry", realMode);
-    $("resultsNote").textContent = [realMode ? App.roundT("bracket.realHint", Math.min(s.openRound, lastRound)) : "", App.noticeText(s.notice)].filter(Boolean).join(" ");
+    const pinNotice = s.pinNotice && t("notice.pinsCleared", { n: s.pinNotice.n, rounds: s.pinNotice.rounds.map(scenarioRoundName).join(", ") });
+    const note = $("resultsNote");
+    const latest = $("bracketLatest") ?? document.createElement("button");
+    latest.id = "bracketLatest";
+    latest.type = "button";
+    latest.classList.add("btn", "small");
+    latest.textContent = t("timeline.backToLatest");
+    latest.hidden = !replay;
+    note.textContent = [replay ? t("bracket.replayReadOnly") : realMode ? App.roundT("bracket.realHint", Math.min(s.openRound, lastRound)) : "", App.noticeText(s.notice), pinNotice].filter(Boolean).join(" ");
+    note.append(" ", latest);
     $("dataWarnings").hidden = !state.dataWarnings.length;
     $("dataWarnings").innerHTML = state.dataWarnings.map((w) => `<div>⚠ ${esc(dataWarningText(w))}</div>`).join("");
-    $("clearReal").hidden = !App.ownResults().size;
-    bracketEl.classList.toggle("replaying", state.replay != null);
+    $("clearReal").hidden = replay || !App.ownResults().size;
+    bracketEl.classList.toggle("replaying", replay);
     App.renderTimeline();
     if (App.resultsDrawerOpen()) App.renderResultsDrawer();
+  }
+
+  function jumpToBlocker(feeder) {
+    const bracket = $(isPlayoffs() ? "pbracket" : "bracket");
+    const target = feeder ? bracket.querySelector(`[data-feeder-focus="${feeder}"]`)
+      : bracket.querySelector(`[data-round-focus="${state.single.jumpRound}"]`);
+    if (!target) return;
+    target.scrollIntoView({ block: "nearest", inline: "nearest" });
+    target.focus({ preventScroll: true });
   }
 
   /** One wide arrow between two record groups; its width grows with the number of teams that make the move. */
@@ -239,37 +368,42 @@
     b.addEventListener("pointerleave", () => highlightTeam(null));
     b.addEventListener("focusin", (e) => { if (e.target.dataset.team !== undefined) highlightTeam(+e.target.dataset.team); });
     b.addEventListener("focusout", (e) => { if (!e.relatedTarget?.matches?.("[data-team]")) highlightTeam(null); });
-    b.addEventListener("click", (e) => {
-      const btn = e.target.closest("button[data-key]"); if (!btn) return;
-      const { key, team } = btn.dataset, f = state.single.forced;
-      if (state.single.entry === "real") {
-        if (state.replay != null) { state.single.notice = notice("notice.replay"); renderScenario(); return; }
-        if (+btn.dataset.round > state.single.openRound) return;
-        setRealResult(key, +team);
-      } else {
-        if (activeResults().has(key)) return;
-        if (f.get(key) === +team) f.delete(key); else f.set(key, +team);
-        state.single.notice = "";
-        renderScenario();
-      }
-      [...b.querySelectorAll("button")].find((x) => x.dataset.key === key && x.dataset.team === team)?.focus();
-    });
+    b.addEventListener("click", (e) => editBracketMatch(e.target.closest("button[data-key]")));
     new ResizeObserver(drawFlow).observe($("board"));
-    const roll = () => { state.single.seed = Math.floor(Math.random() * 4294967296) >>> 0; state.single.mode = "random"; state.single.forced.clear(); renderScenario(); };
-    $("reroll").addEventListener("click", roll);
-    $("clearPins").addEventListener("click", () => { state.single.forced.clear(); renderScenario(); });
-    $("modeRandom").addEventListener("click", () => { if (state.single.mode !== "random") roll(); });
-    $("modeChalk").addEventListener("click", () => { state.single.mode = "chalk"; renderScenario(); });
+    $("showProjected").addEventListener("change", (e) => {
+      if (realEntry()) return;
+      state.single.projected = e.target.checked;
+      renderScenario();
+    });
+    $("clearPins").addEventListener("click", () => {
+      const s = state.single;
+      if (state.replay != null || realEntry() || !s.forced.size) return;
+      s.undoPins = new Map(s.forced);
+      s.forced.clear();
+      updatePins();
+    });
+    $("undoPins").addEventListener("click", () => {
+      const s = state.single;
+      if (state.replay != null || realEntry() || !s.undoPins) return;
+      for (const [key, team] of s.undoPins) if (!s.forced.has(key)) s.forced.set(key, team);
+      s.undoPins = null;
+      updatePins();
+    });
+    $("resultsNote").addEventListener("click", (e) => {
+      if (e.target.closest("#bracketLatest") && state.replay != null) App.setViewingPoint(App.completeRounds());
+    });
+    $("bracketNext").addEventListener("click", (e) => jumpToBlocker(e.currentTarget.dataset.feederJump));
     $("entryMode").addEventListener("click", (e) => {
-      const btn = e.target.closest("button[data-entry]"); if (!btn) return;
+      const btn = e.target.closest("button[data-entry]"); if (!btn || state.replay != null) return;
       state.single.entry = btn.dataset.entry; state.single.notice = ""; renderScenario();
     });
     $("clearReal").addEventListener("click", () => {
       const own = App.ownResults().size;
-      if (!confirm(t("bracket.confirmClear", { n: own }))) return;
-      state.results = new Map(state.shippedResults); state.single.notice = ""; save(); renderScenario(); App.renderPickem(); requestMany(0);
+      if (state.replay != null || !own || !confirm(t("bracket.confirmClear", { n: own }))) return;
+      state.results = new Map(state.shippedResults);
+      updateRealResults();
     });
   }
 
-  Object.assign(App, { notice, dataWarningText, seriesRule, renderWhatIf, renderScenarioToolbar, settleResults, realRecords, setRealResult, cardBadgesFor, renderScenario, drawRibbon, drawFlow, highlightTeam, bindScenarioControls });
+  Object.assign(App, { notice, dataWarningText, seriesRule, renderWhatIf, renderScenarioToolbar, settleResults, realRecords, setRealResult, cardBadgesFor, renderScenario, drawRibbon, drawFlow, highlightTeam, bindScenarioControls, reconcileBracketPins, bracketView, scenarioSide, scenarioRoundName, editBracketMatch, preserveBracketFocus, jumpToBlocker });
 })();

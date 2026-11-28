@@ -69,6 +69,57 @@ test("settleBracket keeps only results on matches that actually happen", () => {
   assert.equal(openRound, 1);
 });
 
+test("partial playoffs start with four unselected quarterfinals and three unknown fixtures", () => {
+  const prob = probAt(0.5);
+  const { trace, reach, champion } = playoffs.runPartialBracketScenario(prob);
+  assert.equal(reach, null);
+  assert.equal(champion, null);
+  const full = playoffs.runBracketScenario(prob);
+  assert.deepEqual(trace, full.trace.map((t) => t.round === 1 ? { ...t, winner: null } : {
+    ...t, a: null, b: null, key: null, chance: null, winner: null,
+  }));
+});
+
+test("partial playoffs advance feeders independently and ignore picks on incomplete fixtures", () => {
+  const prob = probAt(0.5);
+  const key = engine.matchKey;
+  const fixed = new Map([[key(1, 0, 7), 0], [key(1, 1, 6), 6]]);
+  const forced = new Map([
+    [key(1, 0, 7), 7],  // overridden by the real result
+    [key(1, 2, 5), 5],
+    [key(2, 0, 3), 0],  // left semifinal still missing its second feeder
+    [key(2, 5, 6), 6],
+    [key(3, 0, 6), 6],  // final still missing its first feeder
+  ]);
+  const pins = [...forced], results = [...fixed];
+  const partial = playoffs.runPartialBracketScenario(prob, { fixed, forced });
+  assert.equal(partial.trace[0].winner, 0);
+  assert.equal(partial.trace[0].fixed, true);
+  assert.deepEqual(partial.trace.slice(4), [
+    { round: 2, slot: 0, a: 0, b: null, key: null, chance: null, bo: 3, winner: null, fixed: false },
+    { round: 2, slot: 1, a: 6, b: 5, key: key(2, 5, 6), chance: engine.seriesProb(prob[6][5], 3), bo: 3, winner: 6, fixed: false },
+    { round: 3, slot: 0, a: null, b: 6, key: null, chance: null, bo: 5, winner: null, fixed: false },
+  ]);
+  assert.equal(partial.champion, null);
+  assert.equal(partial.reach, null);
+  assert.deepEqual([...forced], pins);
+  assert.deepEqual([...fixed], results);
+});
+
+test("partial playoffs expose champion and reach only after a final winner", () => {
+  const prob = probAt(0.5), rounds = [1, 3, 7];
+  const full = playoffs.runBracketScenario(prob, { seed: 12, rounds });
+  const forced = new Map(full.trace.slice(0, 6).map((t) => [t.key, t.winner]));
+  const final = full.trace[6];
+  const partial = playoffs.runPartialBracketScenario(prob, { forced, rounds });
+  assert.deepEqual(partial.trace, [...full.trace.slice(0, 6), { ...final, winner: null }]);
+  assert.equal(partial.champion, null);
+  assert.equal(partial.reach, null);
+
+  forced.set(final.key, final.winner);
+  assert.deepEqual(playoffs.runPartialBracketScenario(prob, { forced, rounds }), full);
+});
+
 // ------------------------------------------------------------------ playoff Pick'Em cards
 
 test("cards and outcomes are the same 128 brackets; picks must follow the bracket", () => {

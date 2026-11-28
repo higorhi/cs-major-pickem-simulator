@@ -6,6 +6,7 @@
  *   major-sim:<event>             event    { v, adjusts: { teamKey: elo } }
  *   major-sim:<event>:<stage>     stage    { v, cards: [{ name, slots: [[teamKey|null]] }], target, view,
  *                                            results: [{ round, a, b, winner }], overrides: { teamKey: elo } }
+ *   major-sim:<event>:<stage>:bracket-draft   { v, pins: [{ round, a, b, winner }] } by team key
  * Version 1 (no `v`) is the single-stage format: one object per stage with settings, adjusts (by seed index),
  * cards (by seed index), target, count, seed and results (by match key).
  */
@@ -21,6 +22,8 @@
   const SETTING_FIELDS = ["vrsWeight", "vrsScale", "hltvScaleMode", "hltvScaleManual"];
   const eventKey = (eventId) => `major-sim:${eventId}`;
   const stageKey = (eventId, stageId) => `major-sim:${eventId}:${stageId}`;
+  // Older builds replace whole stage records; keep drafts out of those records.
+  const bracketDraftKey = (eventId, stageId) => `${stageKey(eventId, stageId)}:bracket-draft`;
 
   /** Results Map(matchKey -> winner index) <-> [{ round, a, b, winner }] by team key. */
   function resultsToKeys(results, keys) {
@@ -33,7 +36,7 @@
     const index = Object.fromEntries(keys.map((k, i) => [k, i]));
     const out = new Map();
     for (const r of list || []) {
-      if (!(r.a in index) || !(r.b in index) || !(r.winner in index)) continue;
+      if (!Object.hasOwn(index, r.a) || !Object.hasOwn(index, r.b) || !Object.hasOwn(index, r.winner)) continue;
       const a = index[r.a], b = index[r.b];
       out.set(`${r.round}:${Math.min(a, b)}:${Math.max(a, b)}`, index[r.winner]);
     }
@@ -74,9 +77,12 @@
    */
   function createStore(backend, legacyKeys = {}) {
     const store = { available: !!backend, newerData: false };
+    const parse = (text) => {
+      try { return JSON.parse(text || "null"); } catch { return null; }
+    };
     const readRaw = (key) => {
       if (!backend) return null;
-      try { return JSON.parse(backend.getItem(key) || "null"); } catch { return null; }
+      try { return parse(backend.getItem(key)); } catch { store.available = false; return null; }
     };
     const read = (key) => {
       const obj = readRaw(key);
@@ -85,9 +91,13 @@
     };
     const write = (key, obj) => {
       if (!backend) return false;
-      const existing = readRaw(key);
-      if (existing && existing.v > STORE_VERSION) { store.newerData = true; return false; }
-      try { backend.setItem(key, JSON.stringify({ ...obj, v: STORE_VERSION })); return true; } catch { store.available = false; return false; }
+      try {
+        // If the backend can't read the existing value, we can't verify it's safe to replace.
+        const existing = parse(backend.getItem(key));
+        if (existing && existing.v > STORE_VERSION) { store.newerData = true; return false; }
+        backend.setItem(key, JSON.stringify({ ...obj, v: STORE_VERSION }));
+        return true;
+      } catch { store.available = false; return false; }
     };
 
     store.readShared = () => read(SHARED_KEY);
@@ -96,6 +106,19 @@
     store.writeEvent = (eventId, obj) => write(eventKey(eventId), obj);
     store.readStage = (eventId, stageId) => read(stageKey(eventId, stageId));
     store.writeStage = (eventId, stageId, obj) => write(stageKey(eventId, stageId), obj);
+
+    /** Restores explicit what-if pins as a Map(matchKey -> winner index), empty if no draft can be read. */
+    store.readBracketDraft = (eventId, stageId, keys) => {
+      const draft = read(bracketDraftKey(eventId, stageId));
+      const pins = draft && draft.pins;
+      return resultsFromKeys(Array.isArray(pins) ? pins.filter((r) => r
+        && Number.isSafeInteger(r.round) && r.round > 0
+        && typeof r.a === "string" && typeof r.b === "string" && r.a !== r.b
+        && (r.winner === r.a || r.winner === r.b)) : [], keys);
+    };
+    /** Saves only explicit pins; an empty Map clears the draft. Returns false if it could not be saved. */
+    store.writeBracketDraft = (eventId, stageId, pins, keys) =>
+      write(bracketDraftKey(eventId, stageId), { pins: resultsToKeys(pins, keys) });
 
     /** Upgrades version-1 data for every stage of an event (copy-only for legacy keys). */
     store.migrate = (event) => {

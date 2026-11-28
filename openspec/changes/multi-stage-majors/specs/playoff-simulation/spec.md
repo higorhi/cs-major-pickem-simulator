@@ -32,11 +32,45 @@ Simulations SHALL report, per team, the chance of winning its quarterfinal, reac
 - **THEN** the winner has a 100% chance of reaching the semifinal and the loser 0% for every later round
 
 ### Requirement: Playoff bracket view
-The Scenario page for a playoff stage SHALL show the bracket with each match’s win chances, support favorites-win and sampled-draw modes, what-if pins and fixing real results, like the Swiss view.
+The playoff Bracket view SHALL open with seeded quarterfinals and no hypothetical winners. With projections hidden, real results and what-if pins SHALL advance teams, with real results taking precedence. The view SHALL show win chances and enable picks only once both teams are known, and show a champion only once the final has a winner.
 
-#### Scenario: Sampled draw
-- **WHEN** the user rolls a sampled draw on the playoff stage
-- **THEN** a full bracket is played out with a champion, using the current head-to-head weight
+#### Scenario: Advance a single quarterfinal winner
+- **WHEN** the user picks a quarterfinal winner with projections hidden
+- **THEN** that winner appears in the appropriate semifinal slot
+- **AND** the empty slot identifies the quarterfinal winner it is waiting for, and the semifinal remains unselectable until that winner is known
+
+### Requirement: Optional playoff bracket projections
+The playoff Bracket view SHALL provide the same off-by-default “Show projected results” checkbox as Swiss. The preview SHALL pick model favorites only for unresolved matches, distinguish speculative fixtures, and never create pins or real results. The Bracket view SHALL NOT offer sampled draws.
+
+#### Scenario: Preview the remaining bracket
+- **WHEN** the user enables projections with the playoff bracket incomplete
+- **THEN** the preview shows a projected path to the champion, using the current model and respecting real results and pins without creating any new picks
+
+### Requirement: Conditional playoff pins
+In What-if mode, users SHALL be able to pin a winner in a projected matchup. The pin SHALL apply only to the same round and pair of teams and SHALL clear if a feeder result or committed model change replaces the matchup. Hiding projections SHALL NOT invalidate pins.
+
+#### Scenario: An earlier pick changes a semifinal
+- **WHEN** the user changes a quarterfinal winner that feeds a pinned semifinal matchup
+- **THEN** the old semifinal pin is cleared if the opponent changed, without disturbing pins for unaffected matchups
+
+#### Scenario: Commit a model change
+- **WHEN** the user commits a model change that replaces a projected matchup with a pin
+- **THEN** the pin is cleared and a notice reports how many picks were cleared because their matchups changed, even if projections are hidden
+- **AND** pins for unchanged matchups survive probability changes, and intermediate slider values do not clear pins
+
+### Requirement: Visual playoff winner markers
+The playoff Bracket view SHALL use the same distinct icons and visual treatments for picks, projections, and real results as the Swiss view, with a compact legend, tooltips, and accessible names rather than repeated row labels.
+
+#### Scenario: Pin the projected favorite
+- **WHEN** the user clicks the projected winner in What-if mode
+- **THEN** its marker changes from projection to user pick even though the winner has not changed
+
+### Requirement: Real playoff results require known fixtures
+Real-result entry SHALL be limited to fixtures established by seeding and preceding real results.
+
+#### Scenario: Projected semifinal is not a real fixture
+- **WHEN** a semifinal matchup is only established by hypothetical or projected quarterfinal winners
+- **THEN** its result cannot be recorded as real
 
 ### Requirement: Playoff simulations page
 The Simulations & Model page for a playoff stage SHALL show a round-odds table (quarterfinal win, final, title) instead of the Swiss finish table; Swiss-only widgets SHALL be hidden.

@@ -293,6 +293,68 @@ test("fixed results take precedence over what-if pins", () => {
   assert.equal(match.fixed, true);
 });
 
+test("partial Swiss starts with unselected seeded fixtures and no finish codes", () => {
+  const { trace, wins, losses, finish, openRound } = engine.runPartialScenario(m.prob, { series: "all-bo3" });
+  assert.equal(openRound, 1);
+  assert.equal(finish, null);
+  assert.deepEqual(wins, new Int8Array(N));
+  assert.deepEqual(losses, new Int8Array(N));
+  assert.equal(trace.length, 8);
+  trace.forEach((match, a) => {
+    const b = a + 8;
+    assert.deepEqual(match, {
+      round: 1, key: engine.matchKey(1, a, b), a, b, winner: null,
+      chance: engine.seriesProb(m.prob[a][b], 3), bo: 3, bo3: true, fixed: false, record: "0–0",
+    });
+  });
+});
+
+test("partial Swiss traces the whole open round but only advances when every winner is selected", () => {
+  const base = engine.runScenario(m.prob, { seed: 11 });
+  const [first, second] = base.trace;
+  const round2 = base.trace.find((t) => t.round === 2);
+  const fixed = new Map([[first.key, first.winner]]);
+  const conflictingPin = first.winner === first.a ? first.b : first.a;
+  const forced = new Map([[first.key, conflictingPin], [round2.key, round2.winner]]);
+  for (const t of base.trace.slice(2, 8)) forced.set(t.key, t.winner);
+  const pins = [...forced];
+
+  const partial = engine.runPartialScenario(m.prob, { fixed, forced });
+  assert.equal(partial.openRound, 1);
+  assert.equal(partial.finish, null);
+  assert.deepEqual(partial.trace, base.trace.slice(0, 8).map((t) => ({
+    ...t, winner: t === second ? null : t.winner, fixed: t === first,
+  })));
+  assert.equal(partial.wins.reduce((sum, w) => sum + w, 0), 7);
+  assert.equal(partial.losses.reduce((sum, l) => sum + l, 0), 7);
+  assert.equal(partial.wins[first.winner], 1);
+  assert.deepEqual([...forced], pins, "the hidden round-2 pin is retained");
+  assert.deepEqual([...fixed], [[first.key, first.winner]]);
+
+  forced.set(second.key, second.winner);
+  const advanced = engine.runPartialScenario(m.prob, { fixed, forced });
+  assert.equal(advanced.openRound, 2);
+  const full = engine.runScenario(m.prob, { fixed, forced });
+  assert.deepEqual(advanced.trace, full.trace.slice(0, 16).map((t) => ({
+    ...t, winner: t.round === 1 || t.key === round2.key ? t.winner : null,
+  })));
+});
+
+test("partial Swiss matches the full engine through later-round pairings and final finish codes", () => {
+  const series = "all-bo3";
+  const full = engine.runScenario(m.prob, { seed: 7, series });
+  const forced = new Map(full.trace.filter((t) => t.round <= 4).map((t) => [t.key, t.winner]));
+  const partial = engine.runPartialScenario(m.prob, { forced, series });
+  assert.equal(partial.openRound, 5);
+  assert.equal(partial.finish, null);
+  assert.deepEqual(partial.trace, full.trace.map((t) => ({ ...t, winner: t.round === 5 ? null : t.winner })));
+
+  for (const t of full.trace.filter((t) => t.round === 5)) forced.set(t.key, t.winner);
+  const { openRound, ...completed } = engine.runPartialScenario(m.prob, { forced, series });
+  assert.equal(openRound, 6);
+  assert.deepEqual(completed, full);
+});
+
 test("settleFixed keeps settled results and clears ones whose pairing changed", () => {
   const base = engine.runScenario(m.prob, { seed: 11, mode: "random" });
   const r1 = base.trace.filter((t) => t.round === 1), r2 = base.trace.filter((t) => t.round === 2);

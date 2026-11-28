@@ -109,6 +109,28 @@
   /** Identifies a match by round and the two team indices (order-independent). */
   const matchKey = (round, a, b) => round + ":" + Math.min(a, b) + ":" + Math.max(a, b);
 
+  function swissRoundPairs(round, wins, losses, opponents) {
+    const n = wins.length;
+    if (round === 1) return Array.from({ length: n / 2 }, (_, i) => [i, i + n / 2]);
+    const buchholz = opponents.map((history) => history.reduce((sum, o) => sum + wins[o] - losses[o], 0));
+    const groups = [[], [], []];
+    for (let i = 0; i < n; i++) if (wins[i] < 3 && losses[i] < 3) groups[wins[i]].push(i);
+    const pairs = [];
+    for (let w = 2; w >= 0; w--) {
+      const group = groups[w];
+      if (!group.length) continue;
+      group.sort((a, b) => buchholz[b] - buchholz[a] || a - b);
+      pairs.push(...pairGroup(group, opponents, round));
+    }
+    return pairs;
+  }
+
+  function swissFinish(wins, losses) {
+    const finish = new Uint8Array(wins.length);
+    for (let i = 0; i < wins.length; i++) finish[i] = wins[i] === 3 ? losses[i] : 5 - wins[i];
+    return finish;
+  }
+
   /**
    * Plays one full Swiss stage.
    * @param prob   prob[a][b] = chance a beats b in a single map / Bo1.
@@ -128,22 +150,9 @@
     const wins = new Int8Array(n);
     const losses = new Int8Array(n);
     const opponents = Array.from({ length: n }, () => []);
-    let pairs = Array.from({ length: n / 2 }, (_, i) => [i, i + n / 2]);
 
     for (let round = 1; round <= 5; round++) {
-      if (round > 1) {
-        const buchholz = opponents.map((history) => history.reduce((sum, o) => sum + wins[o] - losses[o], 0));
-        const groups = [[], [], []];
-        for (let i = 0; i < n; i++) if (wins[i] < 3 && losses[i] < 3) groups[wins[i]].push(i);
-        pairs = [];
-        for (let w = 2; w >= 0; w--) {
-          const group = groups[w];
-          if (!group.length) continue;
-          group.sort((a, b) => buchholz[b] - buchholz[a] || a - b);
-          pairs.push(...pairGroup(group, opponents, round));
-        }
-      }
-      for (const [a, b] of pairs) {
+      for (const [a, b] of swissRoundPairs(round, wins, losses, opponents)) {
         const bo = bestOf(wins[a], losses[a]);
         const chance = seriesProb(prob[a][b], bo);
         const key = matchKey(round, a, b);
@@ -159,9 +168,42 @@
         opponents[b].push(a);
       }
     }
-    const finish = new Uint8Array(n);
-    for (let i = 0; i < n; i++) finish[i] = wins[i] === 3 ? losses[i] : 5 - wins[i];
-    return { wins, losses, finish };
+    return { wins, losses, finish: swissFinish(wins, losses) };
+  }
+
+  /**
+   * Traces every match through the first unresolved round (openRound, or 6 when complete).
+   * Only fixed results and pins on revealed fixtures count; wins/losses include any selections in openRound.
+   * Unselected matches have a null winner, and finish is null until every match is decided.
+   */
+  function runPartialScenario(prob, { fixed = null, forced = null, series = "deciders-bo3" } = {}) {
+    const bestOf = SERIES_RULES[series];
+    if (!bestOf) throw new Error("Unknown series rule: " + series);
+    const n = prob.length;
+    const wins = new Int8Array(n), losses = new Int8Array(n);
+    const opponents = Array.from({ length: n }, () => []);
+    const trace = [];
+    for (let round = 1; round <= 5; round++) {
+      let unresolved = false;
+      for (const [a, b] of swissRoundPairs(round, wins, losses, opponents)) {
+        const bo = bestOf(wins[a], losses[a]);
+        const chance = seriesProb(prob[a][b], bo);
+        const key = matchKey(round, a, b);
+        const isFixed = !!fixed && fixed.has(key);
+        const winner = isFixed ? fixed.get(key) : forced?.get(key) ?? null;
+        trace.push({ round, key, a, b, winner, chance, bo, bo3: bo > 1, fixed: isFixed, record: wins[a] + "–" + losses[a] });
+        if (winner === null) {
+          unresolved = true;
+          continue;
+        }
+        wins[winner]++;
+        losses[winner === a ? b : a]++;
+        opponents[a].push(b);
+        opponents[b].push(a);
+      }
+      if (unresolved) return { trace, wins, losses, finish: null, openRound: round };
+    }
+    return { trace, wins, losses, finish: swissFinish(wins, losses), openRound: 6 };
   }
 
   /**
@@ -219,5 +261,5 @@
     return { trace, ...result };
   }
 
-  return { FINISHES, QUALIFY_CODES, PRIORITY, SERIES_RULES, mulberry32, hashUnit, seriesProb, matchKey, pairHighLow, pairGroup, playSwiss, settleFixed, simulateBatch, tally, runScenario };
+  return { FINISHES, QUALIFY_CODES, PRIORITY, SERIES_RULES, mulberry32, hashUnit, seriesProb, matchKey, pairHighLow, pairGroup, playSwiss, settleFixed, simulateBatch, tally, runScenario, runPartialScenario };
 });

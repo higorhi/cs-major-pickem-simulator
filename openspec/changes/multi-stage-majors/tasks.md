@@ -59,3 +59,17 @@
 
 
 - [ ] 9.1 Run `npm test`, a Playwright pass over every stage and page (no console errors), `npm run bundle`, and open the bundled file from disk to confirm all stages work offline; update the README feature list
+
+## 10. Manual bracket progression and optional projections
+
+- [x] 10.1 Derive partial Swiss fixtures from real results and pins, using existing pairing rules; test that an incomplete round does not populate the next round and completing it yields the same pairings as the full engine with the same results
+- [x] 10.2 Derive partial playoff fixtures from real results and pins; test independent feeder advancement, unselectable incomplete fixtures, and no champion before a final winner
+- [x] 10.3 Render both formats in manual mode by default and add the localized off-by-default “Show projected results” checkbox; remove Sampled draw and reroll from the Bracket view and verify that the favorites preview honors pins and real results without creating picks or changing Monte Carlo odds
+- [x] 10.4 Reconcile pins after upstream outcomes or committed model changes; test unchanged pairings, replaced pairings, hidden projections, and intermediate slider values, and show a localized count when picks are cleared
+- [x] 10.5 Smoke-test both formats in the browser with and without real results, including replay, real-result entry restrictions, and the complete-bracket card score; run `npm test` and `npm run bundle`
+- [x] 10.6 Add distinct visual markers for user picks, projections, and real results, with a localized legend, tooltips, and accessible names; verify that pinning the projected favorite changes its marker
+- [x] 10.7 Add localized Swiss round progress counts and playoff feeder placeholders; verify that each updates or disappears as the relevant matches are decided
+- [x] 10.8 Autosave what-if pins in existing versioned `localStorage` per event and stage, with a warned in-memory fallback; test reload, stage isolation, failed reads/writes and the newer-version guard. Verify preview defaults off after reload and no save file is required
+- [x] 10.9 Make historical replay read-only and add “Back to latest”; verify that card and tab switches, preview toggles and replay entry, scrubbing and exit never prune pins, and that returning to latest restores the current bracket and editing controls
+- [x] 10.10 Add stage-scoped “Clear my picks” and Undo; verify both update the draft and leave Pick’Em cards and shipped and app-entered real results intact. Extend the invalidation notice to include affected rounds as well as the number of cleared pins
+- [x] 10.11 Explain what blocks the next Swiss round or playoff slot and add a keyboard-accessible jump to the blocker; verify that bracket updates do not autoscroll and that keyboard focus is preserved or moved to a sensible fallback when a control disappears

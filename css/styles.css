@@ -134,6 +134,17 @@ main { max-width: 1640px; margin: 0 auto; padding: 6px 24px 60px; display: grid;
 .mono.show { display: inline-grid; }
 
 /* ---------------------------------------------------------------- scenario bracket */
+.bracket-toolbar { align-items: center; margin-bottom: 14px; }
+.bracket-project-toggle { display: inline-flex; align-items: center; gap: 7px; font-size: .86rem; font-weight: 600; cursor: pointer; }
+.bracket-project-toggle input { margin: 0; accent-color: var(--accent); }
+.bracket-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0 0 12px; padding: 0; list-style: none; font-size: .78rem; color: var(--muted); }
+.bracket-legend li { display: inline-flex; align-items: center; gap: 5px; }
+.bracket-winner-icon { display: inline-grid; place-items: center; inline-size: 1rem; block-size: 1rem; border-radius: 50%; flex: none; font-size: .72rem; font-weight: 800; line-height: 1; }
+.winner-pin .bracket-winner-icon:empty::before { content: "📌"; }
+.winner-projected .bracket-winner-icon { color: var(--accent-2); }
+.winner-projected .bracket-winner-icon:empty::before { content: "↗"; }
+.winner-real .bracket-winner-icon { background: var(--good); color: #06281a; }
+.winner-real .bracket-winner-icon:empty::before { content: "✓"; }
 .legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; font-size: .78rem; color: var(--muted); margin: 0 0 12px; }
 .legend .swatch { display: inline-block; width: 22px; height: 9px; border-radius: 2px 5px 5px 2px; vertical-align: middle; margin-right: 6px; }
 .legend .swatch.win { background: var(--good); opacity: .6; }
@@ -175,6 +186,15 @@ main { max-width: 1640px; margin: 0 auto; padding: 6px 24px 60px; display: grid;
 .match .team .mono, .endpoint .team .mono { font-size: .9rem; }
 .odds { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; font-size: .92rem; font-weight: 600; }
 .match button[aria-pressed="true"] .odds { color: var(--text); font-weight: 700; }
+.match button.winner-pin { border-color: var(--warn); background: color-mix(in srgb, var(--warn) 14%, var(--panel-2)); color: var(--text); }
+.match button.winner-projected { border: 1px dashed var(--accent-2); background: color-mix(in srgb, var(--accent) 9%, var(--panel-2)); color: var(--text); }
+.match button.winner-real { border-color: var(--good); background: color-mix(in srgb, var(--good) 25%, var(--panel-2)); color: var(--text); }
+.match button:has(.bracket-winner-icon) { position: relative; }
+.match button .bracket-winner-icon { position: absolute; inset-block-start: 3px; inset-inline-end: 3px; pointer-events: none; }
+.match.projected-fixture { border-style: dashed; background: color-mix(in srgb, var(--accent) 8%, var(--panel)); }
+.bracket-placeholder { display: grid; place-items: center; min-height: 48px; padding: 6px 10px; border: 1px dashed var(--line-2); border-radius: 8px; color: var(--muted); text-align: center; font-size: .8rem; }
+.bracket-new-round { outline: 1px solid var(--accent-2); outline-offset: 4px; border-radius: 8px; scroll-margin-inline: 12px; }
+.bracket-round-hint { margin: 4px 0 8px; color: var(--muted); text-align: center; font-size: .78rem; }
 .lock { color: var(--accent-2); margin-left: 2px; }
 .eps { display: flex; flex-wrap: wrap; gap: 5px; justify-content: center; }
 .endpoint {
@@ -573,6 +593,8 @@ body.stage-playoffs .bracket-scroll, body.stage-playoffs .legend { display: none
 .pmatch button .name { display: inline !important; }
 .pmatch button .odds { grid-area: odds; }
 .pmatch button .scores { grid-area: scores; display: flex; gap: 10px; }
+.pmatch button:has(> .bracket-winner-icon) { grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-areas: "seed team odds marker" "seed scores scores scores"; }
+.pmatch button > .bracket-winner-icon { position: static; grid-area: marker; }
 .pcol:not(.champ) .pmatch::after { content: ""; position: absolute; right: -30px; top: 50%; width: 30px; border-top: 1px solid var(--line-2); }
 .champion { display: grid; justify-items: center; gap: 8px; padding: 18px 12px; border: 1px solid var(--good); border-radius: 12px; background: color-mix(in srgb, var(--good) 12%, var(--bg-2)); }
 .champion .team .name { display: inline; font-weight: 800; font-size: 1rem; }

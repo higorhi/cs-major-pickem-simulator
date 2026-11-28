@@ -39,12 +39,60 @@ Simulations SHALL keep every real result fixed. Rounds whose matches are all dec
 - **THEN** every simulated bracket shares those 16 results and differs only from round 3 onwards
 
 ### Requirement: Pairing consistency check
-Real results can only be fixed in the app on matches the bracket shows. A result in the event data for two teams the pairing rules would not pair SHALL be ignored with a visible warning naming the match and the expected pairing.
+Real results can only be fixed in the app on matches established by real results and initial seeding, not on hypothetical or projected matchups. A result in the event data for two teams the pairing rules would not pair SHALL be ignored with a visible warning naming the match and the expected pairing.
 
 #### Scenario: In-app entry only on shown matches
 - **WHEN** the user is in the Scenario view
-- **THEN** the real-result action is offered only on matches currently in the bracket
+- **THEN** the real-result action is offered only on matches established by seeding and preceding real results
 
 #### Scenario: Data result on an unpaired match
 - **WHEN** a result is supplied in the event data for two teams the pairing rules would not pair in that round
 - **THEN** the stage loads with a visible warning naming the match and the expected pairing, and that result is ignored
+
+### Requirement: Manual Swiss bracket progression
+The Bracket view SHALL default to showing no hypothetical winners. Real results and explicit what-if pins SHALL advance the bracket, with real results taking precedence. With projections hidden, the next round SHALL remain unpopulated until every match in the preceding round has a real or explicitly pinned winner.
+
+#### Scenario: Start from scratch
+- **WHEN** the user opens a Swiss stage with no real results or pins
+- **THEN** round 1 shows the seeded matchups without selected winners, and later rounds have no matchups
+
+#### Scenario: Complete a round manually
+- **WHEN** the user pins the last unresolved winner in a round with projections hidden
+- **THEN** the next round appears using the Swiss pairing rules, without automatically selecting any winners
+
+#### Scenario: Explain a blocked round
+- **WHEN** projections are hidden and three matches remain unresolved in round 1
+- **THEN** the view explains that three more winners are needed to reveal round 2 and updates the count as results are decided
+
+### Requirement: Optional Swiss bracket projections
+The Bracket view SHALL provide an off-by-default “Show projected results” checkbox. The preview SHALL pick model favorites only for unresolved matches, distinguish speculative fixtures, and never create pins or real results. The Bracket view SHALL NOT offer sampled draws.
+
+#### Scenario: Preview updates as picks change
+- **WHEN** a user pins an underdog in round 1 with projections enabled
+- **THEN** the preview uses that winner and updates later matchups without pinning any predicted winners
+
+### Requirement: Conditional Swiss pins
+In What-if mode, users SHALL be able to pin a winner in a projected matchup. The pin SHALL apply only to the same round and pair of teams and SHALL clear if an upstream result or committed model change replaces the matchup. Hiding projections SHALL NOT invalidate pins.
+
+#### Scenario: Hide a conditional pick without deleting it
+- **GIVEN** a user pins FaZe to beat NAVI in a projected round 2 matchup
+- **WHEN** the user hides projections before completing round 1
+- **THEN** the round 2 preview disappears but the pin is retained
+- **AND** if round 1 is completed with FaZe still paired against NAVI in round 2, the pin is shown again
+
+#### Scenario: An upstream pick changes the opponent
+- **GIVEN** a user pins FaZe to beat NAVI in round 2
+- **WHEN** a change to round 1 instead pairs FaZe with Vitality
+- **THEN** the FaZe–NAVI pin is cleared and FaZe–Vitality has no explicit winner, even if the preview predicts one
+
+#### Scenario: Commit a model change
+- **WHEN** the user commits a model change that replaces a projected matchup with a pin
+- **THEN** the pin is cleared and a notice reports how many picks were cleared because their matchups changed, even if projections are hidden
+- **AND** pins for unchanged matchups survive probability changes, and intermediate slider values do not clear pins
+
+### Requirement: Visual Swiss winner markers
+The Bracket view SHALL distinguish user picks, model projections, and real results with distinct icons and visual treatments that do not rely on color alone. A compact legend, tooltips, and accessible names SHALL explain the markers without repeated row labels.
+
+#### Scenario: Pin the projected favorite
+- **WHEN** the user clicks the projected winner in What-if mode
+- **THEN** its marker changes from projection to user pick even though the winner has not changed

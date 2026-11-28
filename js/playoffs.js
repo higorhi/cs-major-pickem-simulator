@@ -17,6 +17,9 @@
   const QUARTERFINALS = [[0, 7], [3, 4], [1, 6], [2, 5]];
   const REACH_LABELS = ["Lost QF", "Lost SF", "Lost final", "Champion"];
   const ROUND_NAMES = ["Quarterfinals", "Semifinals", "Grand final"];
+  const nextBracketPairs = (round, winners) => round === 1
+    ? [[winners[0], winners[1]], [winners[2], winners[3]]]
+    : [[winners[0], winners[1]]];
 
   /**
    * Plays one bracket.
@@ -45,7 +48,7 @@
         winners.push(winner);
       });
       if (round === 3) { champion = winners[0]; reach[champion] = 3; }
-      pairs = round === 1 ? [[winners[0], winners[1]], [winners[2], winners[3]]] : [[winners[0], winners[1]]];
+      pairs = nextBracketPairs(round, winners);
     }
     return { reach, champion };
   }
@@ -87,6 +90,35 @@
       ? (round, a, b, chance) => (chance >= 0.5 ? 0 : 1)
       : (round, a, b) => engine.hashUnit(seed, round, a, b);
     return { trace, ...playBracket(prob, draw, { rounds, fixed, forced, trace }) };
+  }
+
+  /**
+   * Returns all seven slots in bracket order using only fixed results and pins (fixed takes precedence).
+   * A feeder without a winner leaves its participant null; key and chance need both participants.
+   * Undecided matches have a null winner. Champion and reach are null until the final is decided.
+   */
+  function runPartialBracketScenario(prob, { fixed = null, forced = null, rounds = [3, 3, 5] } = {}) {
+    const trace = [];
+    const reach = new Uint8Array(8);
+    let pairs = QUARTERFINALS;
+    for (let round = 1; round <= 3; round++) {
+      const bo = rounds[round - 1];
+      const winners = pairs.map(([a, b], slot) => {
+        const known = a !== null && b !== null;
+        const key = known ? engine.matchKey(round, a, b) : null;
+        const chance = known ? engine.seriesProb(prob[a][b], bo) : null;
+        const isFixed = known && !!fixed && fixed.has(key);
+        const winner = !known ? null : isFixed ? fixed.get(key) : forced?.get(key) ?? null;
+        trace.push({ round, slot, key, a, b, winner, chance, bo, fixed: isFixed });
+        if (winner !== null) reach[winner] = round;
+        return winner;
+      });
+      if (round === 3) {
+        const champion = winners[0];
+        return { trace, reach: champion === null ? null : reach, champion };
+      }
+      pairs = nextBracketPairs(round, winners);
+    }
   }
 
   // ------------------------------------------------------------ playoff Pick'Em cards
@@ -215,7 +247,7 @@
   }
 
   return {
-    QUARTERFINALS, REACH_LABELS, ROUND_NAMES, playBracket, settleBracket, simulateBracket, tallyReach, runBracketScenario,
+    QUARTERFINALS, REACH_LABELS, ROUND_NAMES, playBracket, settleBracket, simulateBracket, tallyReach, runBracketScenario, runPartialBracketScenario,
     EMPTY_CARD, decodeBracket, cardCode, isPlayoffCardValid, setPlayoffPick, outcomeCode, outcomeHistogram,
     playoffHits, playoffCardStats, bestPlayoffCard, playoffPickStatus, isPlayoffCardBusted,
   };

@@ -67,11 +67,11 @@
     Object.assign(motion, { played: fraction, halo: view, stage: state.stage.id });
   }
 
+  /** Changes the view only; completeRounds() returns the point that restores live editing. */
   function setViewingPoint(r) {
     const done = completeRounds();
     if (r > done) return;
     state.replay = r === done ? null : r;
-    state.single.notice = "";
     renderTimeline();
     App.renderScenario(); App.renderPickem(); requestMany(0);
   }
