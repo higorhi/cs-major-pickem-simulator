@@ -165,9 +165,10 @@
       : fixed ? (compactBracket.matches ? "" : t("bracket.realWon", { team: state.teams[winner].name }))
       : t(kind === "pin" ? "bracket.unpin" : "bracket.pin", { team: name });
     const rated = App.modelReady();
-    const odds = fixed || !rated ? "" : pct(i === a ? chance : 1 - chance, 0);
+    const probability = fixed || !rated ? null : i === a ? chance : 1 - chance;
+    const odds = probability == null ? "" : pct(probability, 0);
     const cls = [kind && `winner-${kind}`, fixed && !won && "real-lost", unsettled && "unsettled"].filter(Boolean).join(" ");
-    return `<button type="button" data-key="${key}" data-team="${i}" data-round="${round}" class="${cls}"
+    return `<button type="button" data-key="${key}" data-team="${i}" data-round="${round}" class="${cls}" style="--v:${(probability ?? 0).toFixed(2)}"
       ${reveal ? `data-bracket-reveal="${esc(reveal)}" data-bracket-ready` : ""}
       ${state.replay != null || official || unsettled || (fixed && !realEntry()) ? "disabled" : ""}
       aria-pressed="${won && (kind === "pin" || kind === "real")}" aria-label="${esc([name, odds, marker].filter(Boolean).join(" · "))}"

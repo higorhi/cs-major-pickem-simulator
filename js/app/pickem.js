@@ -196,6 +196,7 @@
   }
 
   const ZCOLOR = ["--zc:var(--good)", "--zc:var(--accent)", "--zc:var(--bad)"];
+  const pickHeat = (chance, swissSlot) => Math.min(1, (chance ?? 0) / (swissSlot === 0 ? 0.5 : 1));
 
   function compactSlotLabel(card, { slot, pos }, team) {
     const values = { card: card.name, zone: ZONES[slot].label, n: pos + 1 };
@@ -209,7 +210,7 @@
     const detail = status === "correct" ? t("picks.hit") : status === "wrong" ? t("picks.missed") : prob != null ? pct(prob, 0) : "";
     const label = compactSlotLabel(card, target, team);
     return `<button type="button" class="btn compact-pick-slot ${filled ? "filled" : ""} ${status === "open" ? "" : "pick-" + status}"
-      data-card="${target.card}" data-slot="${target.slot}" data-pos="${target.pos}" aria-haspopup="dialog" aria-label="${label}${detail ? ", " + esc(detail) : ""}">
+      data-card="${target.card}" data-slot="${target.slot}" data-pos="${target.pos}" style="--v:${pickHeat(prob, target.slot).toFixed(2)}" aria-haspopup="dialog" aria-label="${label}${detail ? ", " + esc(detail) : ""}">
       ${filled ? compactTeamHTML(team) : `<span class="compact-pick-name">${t("picks.chooseTeam")}</span>`}
       ${detail ? `<span class="compact-pick-detail num">${detail}</span>` : ""}</button>`;
   }
@@ -246,13 +247,14 @@
     if (P) order.sort((a, b) => P[b][target.slot] - P[a][target.slot] || a - b);
     const dialog = document.createElement("dialog");
     dialog.className = "cards-dialog compact-pick-dialog";
+    dialog.style.cssText = ZCOLOR[target.slot];
     dialog.setAttribute("aria-labelledby", "compactPickTitle");
     dialog.setAttribute("aria-describedby", "compactPickContext");
     dialog.innerHTML = `<div class="compact-pick-head">
       <div><h2 id="compactPickTitle">${t("picks.chooseTeam")}</h2><p id="compactPickContext">${compactSlotLabel(card, target, occupant)}</p></div>
       <button type="button" class="btn" data-pick-cancel>${t("common.cancel")}</button></div>
       ${occupant >= 0 ? `<button type="button" class="btn compact-pick-remove" data-pick-remove aria-label="${th("picks.removeLabel", { team: state.teams[occupant].name })}">${t("picks.remove")}</button>` : ""}
-      <div class="compact-pick-options">${order.map((team) => `<button type="button" class="btn compact-pick-option" data-pick-team="${team}" ${team === occupant ? 'aria-current="true"' : ""}>
+      <div class="compact-pick-options">${order.map((team) => `<button type="button" class="btn compact-pick-option" data-pick-team="${team}" style="--v:${pickHeat(P?.[team][target.slot], target.slot).toFixed(2)}" ${team === occupant ? 'aria-current="true"' : ""}>
         ${compactTeamHTML(team)}${team !== occupant && placed.has(team) ? `<span class="compact-pick-detail">${t(occupant < 0 ? "picks.moveTeam" : "picks.swapTeam")}</span>` : ""}
         ${P ? `<span class="compact-pick-detail num">${pct(P[team][target.slot], 0)}</span>` : ""}</button>`).join("")}</div>`;
     compactPicker = { dialog, target, card, slots, stage: state.stage };
@@ -293,7 +295,7 @@
           if (compact) return compactSlotHTML(card, { card: c, slot, pos }, team, P?.[team]?.[slot], status);
           const mark = status === "open" ? "" : `<span class="pickmark ${status}" title="${t(status === "correct" ? "picks.alreadyCorrect" : "picks.alreadyWrong")}">${status === "correct" ? "✓" : "✗"}</span>`;
           const inner = team >= 0
-            ? tileHTML(team, { prob: P ? P[team][slot] : null, decided: status, v: P ? Math.min(1, P[team][slot] / (slot === 0 ? 0.5 : 1)) : 0,
+            ? tileHTML(team, { prob: P ? P[team][slot] : null, decided: status, v: pickHeat(P?.[team][slot], slot),
               zc: ZCOLOR[slot], attrs: `data-card="${c}" data-slot="${slot}" data-pos="${pos}"${tracking ? ' aria-disabled="true"' : ""}`, removable: !tracking,
               cls: [isSel ? "selected" : "", status !== "open" ? "pick-" + status : ""].join(" "), chips: tracking ? decisionHTML : mark })
             : `<span class="slot-empty" aria-hidden="true">+</span>`;
@@ -535,6 +537,8 @@
     tile.classList.toggle("tracking-in-period", inPeriod);
     const name = state.teams[+tile.dataset.team].name;
     const rated = !context.factual;
+    const fill = pickHeat(rated && !decided ? chance : null, state.stage.type === "swiss" ? +tile.dataset.slot : null).toFixed(2);
+    if (tile.style.getPropertyValue("--v") !== fill) tile.style.setProperty("--v", fill);
     const oddsLabel = !rated ? "" : chance == null ? t("tracking.updating") : chanceLabel(chance);
     const label = [name, decisionLabel, !decided || !showResult ? oddsLabel : ""].filter(Boolean).join(" · ");
     setAttr(tile, "aria-label", label);
@@ -594,9 +598,6 @@
       prog[decision.status]++;
       const chance = probabilities?.[team][slot];
       updateTrackingTile(tile, decision, context, chance, (p) => pct(p, 1));
-      const bar = decision.status !== "open" || chance == null ? 0 : Math.min(1, chance / (+slot === 0 ? 0.5 : 1));
-      const fill = bar.toFixed(2);
-      if (tile.style.getPropertyValue("--v") !== fill) tile.style.setProperty("--v", fill);
     });
     const valid = S.isCardValid(card.slots), placed = prog.correct + prog.wrong + prog.open;
     const rated = App.modelReady();

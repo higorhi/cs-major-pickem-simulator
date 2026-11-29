@@ -253,18 +253,24 @@ test("corrected results change tracking identity without changing timeline round
 });
 
 test("decided tiles keep their result in Live but only outlined in the selected period", () => {
-  const App = { state: { stage: { type: "swiss" }, teams: [{ name: "A" }] }, t: (key) => key };
+  const App = { state: { stage: { type: "swiss" }, teams: [{ name: "A" }] }, t: (key) => key, pct: (p) => `${p * 100}%` };
   runInNewContext(readFileSync(`${__dirname}/../js/app/pickem.js`, "utf8"), { window: { App } });
   function element() {
-    const classes = new Set(), attrs = new Map();
+    const classes = new Set(), attrs = new Map(), styles = new Map();
     return { classes, classList: { toggle: (name, on) => on ? classes.add(name) : classes.delete(name) },
+      style: { getPropertyValue: (name) => styles.get(name), setProperty: (name, value) => styles.set(name, value) },
       getAttribute: (name) => attrs.get(name), setAttribute: (name, value) => attrs.set(name, value) };
   }
   const tile = element(), marker = element(), prob = element();
-  tile.dataset = { team: 0 };
+  tile.dataset = { team: 0, slot: 0 };
   tile.querySelector = (selector) => selector === ".tracking-decision" ? marker : prob;
+  App.trackingTicket.updateTile(tile, null, select(2), 0.4, String);
+  assert.equal(tile.style.getPropertyValue("--v"), "0.80");
+  App.trackingTicket.updateTile(tile, null, select(2), 0.1, String);
+  assert.equal(tile.style.getPropertyValue("--v"), "0.20");
   const decision = { status: "correct", round: 3 };
-  App.trackingTicket.updateTile(tile, decision, select(3));
+  App.trackingTicket.updateTile(tile, decision, select(3), 1, String);
+  assert.equal(tile.style.getPropertyValue("--v"), "0.00");
   assert.ok(tile.classes.has("tracking-in-period"));
   App.trackingTicket.updateTile(tile, decision, select(4));
   assert.ok(!tile.classes.has("tracking-in-period"));

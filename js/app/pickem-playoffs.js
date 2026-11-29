@@ -31,7 +31,7 @@
     const mark = tracking ? App.trackingTicket.decisionHTML : picked && status !== "open" ? `<span class="pickmark ${status}">${status === "correct" ? "✓" : "✗"}</span>` : "";
     const label = `${name}${p !== null ? ` · ${esc(chanceLabel(slot, p))}` : ""}`;
     return `<button type="button" class="potile ${picked ? "picked" : ""} ${picked && status !== "open" ? "pick-" + status : ""}" data-card="${c}" data-slot="${slot}" data-team="${team}"
-      aria-pressed="${picked}" ${tracking ? 'aria-disabled="true"' : ""} ${compact ? `aria-label="${label}"` : ""} title="${label}">
+      style="--v:${(p ?? 0).toFixed(2)}" aria-pressed="${picked}" ${tracking ? 'aria-disabled="true"' : ""} ${compact ? `aria-label="${label}"` : ""} title="${label}">
       <span class="tlogo" ${compact ? 'aria-hidden="true"' : ""}>${teamLogo(team)}</span>${compact ? `<span class="poteam-name">${name}</span>` : ""}${p !== null ? `<span class="tprob num">${pct(p, 0)}</span>` : compact ? "" : '<span class="tprob num">&nbsp;</span>'}${mark}</button>`;
   }
 

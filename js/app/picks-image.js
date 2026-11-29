@@ -144,7 +144,7 @@
     const css = document.createElementNS(SVG, "style");
     css.textContent = `${view.css}
       .export-lens { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -2;
-        border-radius: inherit; opacity: .84; filter: blur(.65px); pointer-events: none; }
+        border-radius: inherit; opacity: .84; mix-blend-mode: screen; filter: blur(.65px); pointer-events: none; }
       .export-tile::before { box-shadow: inset 0 1px 2px rgba(223, 239, 255, .62), inset 0 -1px 3px rgba(127, 178, 248, .38); }`;
     const foreign = document.createElementNS(SVG, "foreignObject");
     foreign.setAttribute("width", view.width);
