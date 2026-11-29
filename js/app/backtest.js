@@ -3,9 +3,9 @@
   "use strict";
 
   const App = window.App;
-  const { S, N, $, esc, pct, t, th, fmtNum, fmtDate, SWEEP, state, teamChip, weightLabel, simulatable } = App;
+  const { S, N, $, esc, pct, t, th, fmtNum, fmtDate, SWEEP, state, teamChip, weightLabel } = App;
   const PRE_STAGE_COUNT = 20000;
-  const bt = { key: null, data: null, token: 0 };
+  const bt = { key: null, data: null, pending: null };
 
   /** Real finish codes of a complete stage. */
   function realFinish() {
@@ -17,18 +17,23 @@
   const preStageProbs = () => SWEEP.map((w) => S.buildModel(state.teams, { ...state.settings, vrsWeight: w }, state.teams.map(() => 0)).prob);
 
   async function runPreStage(key, probs) {
-    const token = ++bt.token;
+    const job = { key, stage: state.stage };
+    bt.pending = job;
     const runs = [];
     for (const prob of probs) {
       const codes = new Uint8Array(PRE_STAGE_COUNT * N);
       const rng = S.mulberry32(state.many.seed);
       for (let done = 0; done < PRE_STAGE_COUNT; done += 5000) {
-        S.simulateBatch(prob, 5000, rng, codes, done, { series: state.stage.series });
+        S.simulateBatch(prob, 5000, rng, codes, done, { series: job.stage.series });
         await new Promise((r) => setTimeout(r));
-        if (token !== bt.token) return;
+        if (bt.pending !== job || state.stage !== job.stage || !App.modelReady()) {
+          if (bt.pending === job) bt.pending = null;
+          return;
+        }
       }
       runs.push({ codes, counts: S.tally(codes, N, PRE_STAGE_COUNT) });
     }
+    bt.pending = null;
     bt.key = key;
     bt.data = runs;
     renderBacktest();
@@ -37,7 +42,11 @@
   function renderBacktest() {
     const panel = $("backtestPanel");
     const view = state.stage;
-    if (!view || view.type !== "swiss" || !simulatable(view) || S.stageStatus(view, state.results.size) !== "finished") { panel.hidden = true; return; }
+    if (!App.modelReady(view) || view.type !== "swiss" || S.stageStatus(view, state.results.size) !== "finished") {
+      panel.hidden = true;
+      bt.pending = null;
+      return;
+    }
     panel.hidden = false;
     $("backtestTitle").textContent = t("backtest.title", { stage: view.label });
     const body = $("backtestBody");
@@ -63,7 +72,7 @@
       scores.map((s, k) => `<tr><th class="left" scope="row">${weightLabel(SWEEP[k])}</th>${cell(s, "logLoss", fmtNum(s.logLoss, 3))}${cell(s, "brier", fmtNum(s.brier, 3))}${cell(s, "favouriteRate", pct(s.favouriteRate, 0))}</tr>`).join("") +
       `</tbody></table>`;
 
-    const key = JSON.stringify([state.event.id, view.id, state.settings.vrsScale, state.settings.hltvScaleMode, state.settings.hltvScaleManual, state.many.seed]);
+    const key = JSON.stringify([state.event.id, view.id, view.series, state.teams.map(({ key, vrs, hltv }) => [key, vrs, hltv]), state.settings.vrsScale, state.settings.hltvScaleMode, state.settings.hltvScaleManual, state.many.seed]);
     let outcomes = `<p class="muted">${t("backtest.simulating")}</p>`, hindsight = "";
     if (bt.key === key && bt.data) {
       const finish = realFinish();
@@ -84,8 +93,7 @@
             return `<tr><th class="left" scope="row">${esc(c.name)}</th><td class="num ${hits >= state.target ? "best" : ""}">${hits}/10</td>${ps.map((p) => `<td class="num">${pct(p)}</td>`).join("")}</tr>`;
           }).join("") + `</tbody></table>`;
       }
-    } else if (bt.key !== key) {
-      bt.key = null;
+    } else if (bt.pending?.key !== key || bt.pending.stage !== view) {
       runPreStage(key, probs);
     }
 

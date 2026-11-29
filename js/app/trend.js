@@ -3,68 +3,110 @@
   "use strict";
 
   const App = window.App;
-  const { S, N, pct, esc, t, state, CARD_COLORS } = App;
+  const { S, pct, t, state, CARD_COLORS } = App;
   const trend = { token: 0 };
+  const W = 132, H = 38, PAD = 5;
 
   /** Fills the run cache for every reached point that is missing, one at a time in the background. */
   async function scheduleTrend() {
-    if (!state.stage || !App.simulatable(state.stage)) return;
-    const token = ++trend.token, done = App.completeRounds();
+    const token = ++trend.token, stage = state.stage;
+    if (!App.modelReady()) return;
+    const done = App.completeRounds(), key = App.sweepKey();
     renderTrend();
     for (let r = 0; r <= done; r++) {
       const fixed = S.resultsUpTo(state.results, r);
       if (App.cachedRun(fixed)) continue;
       await App.getRun(fixed);
-      if (token !== trend.token) return; // newer results or settings: a newer schedule takes over
+      if (token !== trend.token || state.stage !== stage || !App.modelReady() || App.sweepKey() !== key) return;
       renderTrend();
     }
   }
 
-  /** Headline value of a card on one simulation run: chance of target+ (Swiss) or of all three goals (playoffs). */
-  function cardValue(card, data) {
-    const run = state.many.view === "avg" ? data.pooled : data.runs[state.many.view];
-    if (card.picks) {
-      if (!S.isPlayoffCardValid(card.picks)) return null;
-      const hist = App.memo(data, `hist:${state.many.view}`, () => S.outcomeHistogram(run.codes, run.count));
-      return S.playoffCardStats(card.picks, hist).all;
+  function cardValue(card, sweep) {
+    if (card.picks) return App.playoffForecast(card, sweep)?.all ?? null;
+    return App.swissForecast(card, sweep)?.pAtLeast ?? null;
+  }
+
+  function updateSparkline(el, values, view, color, labels, tracking) {
+    el.hidden = values.length < 2;
+    if (el.hidden) return;
+    const { setAttr, setText } = App.trackingTicket;
+    if (!el.firstElementChild) {
+      el.innerHTML = `<svg class="spark" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img"><g class="spark-lines"></g><g class="spark-dots"></g></svg><span class="spark-k"></span>`;
     }
-    if (!S.isCardValid(card.slots)) return null;
-    const dist = App.memo(data, `dist:${state.many.view}:${App.slotsKey(card.slots)}`, () => S.hitDistribution(run.codes, N, run.count, S.flattenCard(card.slots)));
-    return S.cardStats(dist, run.count, state.target).pAtLeast;
-  }
-
-  function sparkline(values, view, color, labels) {
-    const W = 132, H = 38, pad = 5, n = values.length;
-    if (n < 2) return "";
+    const svg = el.firstElementChild;
+    const make = (tag) => document.createElementNS(svg.namespaceURI, tag);
+    const lines = svg.querySelector(".spark-lines"), dots = svg.querySelector(".spark-dots");
+    while (dots.children.length < values.length) {
+      const dot = make("circle");
+      dot.append(make("title")); dots.append(dot);
+      if (dots.children.length > 1) lines.append(make("polyline"));
+    }
     const known = values.filter((v) => v != null);
-    const lo = Math.min(...known, 1), hi = Math.max(...known, 0);
-    const span = Math.max(0.05, hi - lo);
-    const x = (i) => pad + (i / (n - 1)) * (W - 2 * pad);
-    const y = (v) => H - pad - ((v - lo) / span) * (H - 2 * pad);
-    const pts = values.map((v, i) => (v == null ? null : [x(i), y(v)]));
-    const path = pts.filter(Boolean).map(([px, py]) => `${px.toFixed(1)},${py.toFixed(1)}`).join(" ");
-    const dots = pts.map((p, i) => (p
-      ? `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="${i === view ? 4.2 : 2.6}" class="${i === view ? "cur" : ""}" style="fill:${color}"><title>${labels[i]}: ${pct(values[i])}</title></circle>`
-      : `<circle cx="${x(i).toFixed(1)}" cy="${H / 2}" r="2.4" class="pending"><title>${t("trend.pending", { point: labels[i] })}</title></circle>`)).join("");
-    return `<svg class="spark" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${t("trend.label")}"><polyline points="${path}" style="stroke:${color}"/>${dots}</svg>`;
+    const lo = Math.min(...known, 1), span = Math.max(0.05, Math.max(...known, 0) - lo);
+    const points = values.map((v, i) => [
+      (PAD + i / (values.length - 1) * (W - 2 * PAD)).toFixed(1),
+      (v == null ? H / 2 : H - PAD - (v - lo) / span * (H - 2 * PAD)).toFixed(1),
+    ]);
+    let currentLabel = "";
+    for (const [i, dot] of [...dots.children].entries()) {
+      const point = points[i];
+      dot.toggleAttribute("hidden", !point);
+      if (i > 0) {
+        const line = lines.children[i - 1];
+        const visible = point && values[i] != null && values[i - 1] != null;
+        line.toggleAttribute("hidden", !visible);
+        if (visible) {
+          setAttr(line, "points", `${points[i - 1].join(",")} ${point.join(",")}`);
+          setAttr(line, "style", `stroke:${color}`);
+        }
+      }
+      if (!point) continue;
+      const pending = values[i] == null, selected = view === i;
+      dot.classList.toggle("cur", selected);
+      dot.classList.toggle("pending", pending);
+      setAttr(dot, "style", `${pending ? "" : `fill:${color};`}${tracking ? "animation:none;" : ""}`);
+      setAttr(dot, "cx", point[0]); setAttr(dot, "cy", point[1]);
+      setAttr(dot, "r", selected ? "4.2" : pending ? "2.4" : "2.6");
+      const label = pending ? t("trend.pending", { point: labels[i] }) : `${labels[i]}: ${pct(values[i])}`;
+      setText(dot.firstElementChild, label);
+      if (selected) currentLabel = label;
+    }
+    setAttr(svg, "aria-label", `${t("trend.label")}${currentLabel ? ` · ${currentLabel}` : ""}`);
+    setText(el.lastElementChild, `${labels[0]} → ${labels.at(-1).replace(/^./, (x) => x.toLowerCase())}${known.length < values.length ? " · " + t("trend.simulating") : ""}`);
   }
 
-  function renderTrend() {
-    const els = document.querySelectorAll("#cards .trend");
-    if (!els.length || !state.many.data) return;
-    const done = App.completeRounds(), view = App.viewingPoint();
-    const labels = [...Array(done + 1).keys()].map((r) => App.timelinePointLabel(r));
+  function renderTrend(tracking) {
+    const els = [...document.querySelectorAll("#cards .trend")];
+    if (!els.length) return;
+    if (!App.modelReady()) { els.forEach((el) => { el.hidden = true; }); return; }
+    if (tracking === undefined && els[0].closest(".pcard").querySelector(".tracking-headline")) {
+      App.trackingTicket.updateHeaders(() => renderTrend(App.trackingContext()));
+      return;
+    }
+    const done = App.completeRounds(), view = tracking?.endRound ?? App.viewingPoint();
+    const labels = [...Array(done + 1).keys()].map((r) => r === view && tracking ? App.trackingTicket.pointLabel(tracking) : App.timelinePointLabel(r));
+    const sweeps = labels.map((_, r) => {
+      if (tracking) {
+        if (r === view) return tracking.destinationRun;
+        if (r === tracking.baseRound) return tracking.baselineRun;
+      } else if (r === view && state.replay == null) return state.many.data;
+      return App.cachedRun(S.resultsUpTo(state.results, r));
+    });
+    // Partial live results are a separate point, not the last completed snapshot.
+    const partial = tracking?.live && view > done;
+    if (partial) {
+      labels.push(App.trackingTicket.pointLabel(tracking));
+      sweeps.push(tracking.destinationRun);
+    }
     els.forEach((el) => {
       const c = +el.dataset.card, card = state.cards[c];
-      if (!card || done < 1) { el.innerHTML = ""; return; }
-      // Every point reads the same cached run as the headline would at that point, so the line only changes when results do.
-      const values = labels.map((_, r) => {
-        const data = r === view && state.replay == null ? state.many.data : App.cachedRun(S.resultsUpTo(state.results, r));
-        return data ? cardValue(card, data) : null;
-      });
-      const pending = values.some((v) => v == null);
-      el.innerHTML = sparkline(values, view, CARD_COLORS[c % CARD_COLORS.length], labels) +
-        `<span class="spark-k">${esc(labels[0])} → ${esc(labels[labels.length - 1]).replace(/^./, (x) => x.toLowerCase())}${pending ? " · " + t("trend.simulating") : ""}</span>`;
+      if (!card || !(card.picks ? S.isPlayoffCardValid(card.picks) : S.isCardValid(card.slots))) {
+        el.hidden = true;
+        return;
+      }
+      const values = sweeps.map((sweep) => cardValue(card, sweep));
+      updateSparkline(el, values, partial ? done + 1 : view, CARD_COLORS[c % CARD_COLORS.length], labels, !!tracking);
     });
   }
 

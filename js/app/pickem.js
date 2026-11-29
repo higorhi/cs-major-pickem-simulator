@@ -14,7 +14,7 @@
   let focusKey = null;      // restores keyboard focus after a re-render
 
   const slotProbs = () => {
-    const d = viewData();
+    const d = App.modelReady() ? viewData() : null;
     return d ? S.slotProbabilities(d.counts, d.count) : null;
   };
 
@@ -23,7 +23,7 @@
     return `<div class="tile ${cls}" ${focusable ? 'tabindex="0" role="button"' : ""} data-team="${team}" ${attrs} style="--v:${v.toFixed(2)};${zc}"
       aria-label="${esc(name)}${prob !== null ? ", " + pct(prob, 0) : ""}" title="${esc(name)}${prob !== null ? " · " + pct(prob, 1) : ""}">
       <span class="tlogo">${teamLogo(team)}</span>
-      <span class="tprob num">${decided === "correct" ? t("picks.hit") : decided === "wrong" ? t("picks.missed") : prob !== null ? pct(prob, 0) : "&nbsp;"}</span>${scoresHTML(team, "tscores")}${chips}
+      <span class="tprob num">${decided === "correct" ? t("picks.hit") : decided === "wrong" ? t("picks.missed") : prob !== null ? pct(prob, 0) : "&nbsp;"}</span>${App.modelReady() ? scoresHTML(team, "tscores") : ""}${chips}
       ${removable ? `<button class="remove" aria-label="${th("picks.removeLabel", { team: name })}" title="${t("picks.remove")}">×</button>` : ""}</div>`;
   }
 
@@ -48,11 +48,16 @@
     `<button class="iconbtn" data-act="clear" title="${th("card.clearTitle", { card: card.name })}" aria-label="${th("card.clearLabel", { card: card.name })}">${ICON_ERASER}</button>
     ${total > 1 ? `<button class="iconbtn danger" data-act="delete" title="${th("card.deleteLabel", { card: card.name })}" aria-label="${th("card.deleteLabel", { card: card.name })}">${ICON_TRASH}</button>` : ""}`;
 
+  const heldPicksHTML = (card) => {
+    const n = App.heldCardPicks?.(card) ?? 0;
+    return n ? `<small class="muted">${th("card.inactive", { n })}</small>` : "";
+  };
+
   const sourceKey = (src) => (src ? (src.type === "pool" ? `pool:${src.team}` : `${src.card}:${src.slot}:${src.pos}`) : "");
 
   /** Panel mode classes, lock note and the Edit picks button for the current stage and viewing point. */
-  function renderMode() {
-    const mode = App.cardModeNow(), panel = $("pickemPanel");
+  function renderMode(mode = App.cardModeNow()) {
+    const panel = $("pickemPanel");
     panel.classList.toggle("mode-build", mode === "build");
     panel.classList.toggle("mode-tracking", mode === "tracking");
     panel.classList.toggle("mode-edit", mode === "edit");
@@ -63,10 +68,10 @@
     $("editPicks").textContent = t(mode === "tracking" ? "picks.edit" : "picks.doneEditing");
     $("lockNote").hidden = !locked && mode !== "tracking";
     const badge = (text, cls = "") => `<span class="lock-badge ${cls}">${text}</span>`;
-    $("lockNote").innerHTML = !locked ? `${badge(t("lock.open"), "open")} ${th("lock.openNote", { date })}`
+    syncHTML($("lockNote"), !locked ? `${badge(t("lock.open"), "open")} ${th("lock.openNote", { date })}`
       : mode === "tracking" ? `${badge(th("lock.locked", { date }))} ${t("lock.trackingNote")}`
       : mode === "edit" ? `${badge(th("lock.locked", { date }))} ${t("lock.editNote")}`
-      : `${badge(t("timeline.lock"))} ${t("lock.buildNote")}`;
+      : `${badge(t("timeline.lock"))} ${t("lock.buildNote")}`);
     return mode;
   }
 
@@ -90,17 +95,42 @@
 
   /** True while a card name is being typed: redraws wait until the field loses focus. */
   const renamingNow = () => !!document.activeElement?.matches?.("#cards input.card-name");
-  let deferredRender = false;
+  let deferredRender = false, builderField;
 
   function renderPickem() {
+    const field = JSON.stringify([state.event.id, state.stage.id, state.stage.keys, App.modelReady()]);
+    const changedField = builderField !== field;
+    if (changedField) {
+      builderField = field;
+      deferredRender = false;
+      if (drag.src) endDrag();
+      selected = null;
+      focusKey = null;
+    }
     if (drag.active) return;
-    if (renamingNow()) { deferredRender = true; return; }
-    renderMode();
-    if (state.stage.type === "playoffs") { App.renderPlayoffCards(); animateHeadlines(); App.renderTrend?.(); return; }
-    const P = slotProbs();
-    const metric = state.poolMetric;
-    const zcolor = ["--zc:var(--good)", "--zc:var(--accent)", "--zc:var(--bad)"];
+    const mode = App.cardModeNow();
+    if (!changedField && renamingNow() && mode !== "tracking") { deferredRender = true; return; }
+    renderMode(mode);
+    const tracking = mode !== "tracking" ? null : App.modelReady() ? App.trackingContext() : {
+      factual: true, destination: activeResults(), live: state.replay == null, endRound: App.viewingPoint(),
+    };
+    if (!tracking) unmountTracking();
+    if (state.stage.type === "playoffs") { App.renderPlayoffCards(tracking); if (!tracking) App.renderTrend?.(null); return; }
+    if (!tracking) renderSwissPool(slotProbs());
+    renderSwissCards(tracking);
+    renderSweep(tracking);
+    if (!tracking) { animateHeadlines(); App.renderTrend?.(null); }
 
+    if (focusKey && !tracking) {
+      const el = document.querySelector(`#pickemPanel [data-card="${focusKey.split(":")[0]}"][data-slot="${focusKey.split(":")[1]}"][data-pos="${focusKey.split(":")[2]}"][tabindex]`)
+        || document.querySelector(`#pickemPanel .slot[data-card="${focusKey.split(":")[0]}"][data-slot="${focusKey.split(":")[1]}"][data-pos="${focusKey.split(":")[2]}"]`);
+      el?.focus();
+      focusKey = null;
+    }
+  }
+
+  function renderSwissPool(P) {
+    const metric = state.poolMetric;
     // Pool
     document.querySelectorAll("#poolMetric button").forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.metric === metric)));
     const order = state.teams.map((_, i) => i);
@@ -112,56 +142,281 @@
       const chips = state.cards.map((c) => c.slots.flat().includes(i) ? `<i class="chip-card" title="${th("picks.onCard", { card: c.name })}">${esc(App.cardTag(c))}</i>` : "").join("");
       const isSel = selected?.type === "pool" && selected.team === i;
       const placed = onActive.has(i);
-      return tileHTML(i, { prob: P ? P[i][metric] : null, v: P ? P[i][metric] / metricMax : 0, zc: zcolor[metric],
+      return tileHTML(i, { prob: P ? P[i][metric] : null, v: P ? P[i][metric] / metricMax : 0, zc: ZCOLOR[metric],
         chips: (chips ? `<span class="chips">${chips}</span>` : "") + (placed ? `<span class="placed-mark" title="${th("picks.alreadyOn", { card: state.cards[active].name })}">✓</span>` : ""),
         cls: [isSel ? "selected" : "", placed ? "placed" : ""].join(" ") });
     }).join("");
     $("poolActive").textContent = state.cards[active] ? t("picks.dimmed", { card: state.cards[active].name }) : "";
     $("pool").classList.toggle("has-sel", !!selected);
-    $("poolHint").textContent = P ? t("picks.poolHint", { slot: slotName(metric) }) : t("common.waiting");
+    $("poolHint").textContent = P ? t("picks.poolHint", { slot: slotName(metric) }) : App.modelReady() ? t("common.waiting") : "";
 
-    // Cards
+  }
+
+  const ZCOLOR = ["--zc:var(--good)", "--zc:var(--accent)", "--zc:var(--bad)"];
+
+  function renderSwissCards(tracking) {
     const total = state.cards.length;
-    const rec = activeResults().size ? App.realRecords() : null;
+    const P = tracking ? null : slotProbs();
+    const rec = !tracking && activeResults().size ? App.realRecords() : null;
     $("addCard").disabled = total >= App.MAX_CARDS;
-    $("cards").classList.toggle("has-sel", !!selected);
-    $("cards").innerHTML = state.cards.map((card, c) => {
+    $("cards").classList.toggle("has-sel", !tracking && !!selected);
+    const markup = () => state.cards.map((card, c) => {
       const placed = card.slots.flat().filter((t) => t >= 0).length;
       const zones = ZONES.map(({ slot, label, cls }) => `<div class="zone ${cls}" data-card="${c}" data-slot="${slot}">
         <h4>${label} <em>${card.slots[slot].filter((t) => t >= 0).length}/${S.SLOT_SIZES[slot]}</em></h4>
         <div class="slotrow">${card.slots[slot].map((team, pos) => {
           const key = `${c}:${slot}:${pos}`;
-          const isSel = selected && sourceKey(selected) === key;
+          const isSel = !tracking && selected && sourceKey(selected) === key;
           const status = team >= 0 && rec ? S.pickStatus(slot, rec.wins[team], rec.losses[team]) : "open";
           const mark = status === "open" ? "" : `<span class="pickmark ${status}" title="${t(status === "correct" ? "picks.alreadyCorrect" : "picks.alreadyWrong")}">${status === "correct" ? "✓" : "✗"}</span>`;
           const inner = team >= 0
             ? tileHTML(team, { prob: P ? P[team][slot] : null, decided: status, v: P ? Math.min(1, P[team][slot] / (slot === 0 ? 0.5 : 1)) : 0,
-              zc: zcolor[slot], attrs: `data-card="${c}" data-slot="${slot}" data-pos="${pos}"`, removable: true,
-              cls: [isSel ? "selected" : "", status !== "open" ? "pick-" + status : ""].join(" "), chips: mark })
+              zc: ZCOLOR[slot], attrs: `data-card="${c}" data-slot="${slot}" data-pos="${pos}"${tracking ? ' aria-disabled="true"' : ""}`, removable: !tracking,
+              cls: [isSel ? "selected" : "", status !== "open" ? "pick-" + status : ""].join(" "), chips: tracking ? decisionHTML : mark })
             : `<span class="slot-empty" aria-hidden="true">+</span>`;
           return `<div class="slot ${team >= 0 ? "filled" : ""}" data-card="${c}" data-slot="${slot}" data-pos="${pos}"
-            ${team < 0 ? `tabindex="0" role="button" aria-label="${th("picks.emptySlot", { card: card.name, zone: label, n: pos + 1 })}"` : ""}>${inner}</div>`;
+            ${team < 0 && !tracking ? `tabindex="0" role="button" aria-label="${th("picks.emptySlot", { card: card.name, zone: label, n: pos + 1 })}"` : ""}>${inner}</div>`;
         }).join("")}</div></div>`).join("");
       return `<article class="pcard ${c === activeCard() && total > 1 ? "active" : ""}" data-card="${c}">
         <header>
-          <h3><i class="swatch-dot" style="background:${CARD_COLORS[c % CARD_COLORS.length]}"></i>${App.cardNameInput(card, c)}${placed < 10 ? ` <small class="muted num">${placed}/10</small>` : ""}</h3>
-          <div class="cstats">${cardStatsHTML(c)}</div>
-          <div class="toolbar">${S.isCardValid(card.slots) ? "" : maximizeHTML(card, c)}
+          <h3><i class="swatch-dot" style="background:${CARD_COLORS[c % CARD_COLORS.length]}"></i>${App.cardNameInput(card, c)}${placed < 10 ? ` <small class="muted num">${placed}/10</small>` : ""}${heldPicksHTML(card)}</h3>
+          <div class="cstats">${tracking ? trackingStatsHTML(c) : cardStatsHTML(c)}</div>
+          <div class="toolbar">${!App.modelReady() || S.isCardValid(card.slots) ? "" : maximizeHTML(card, c)}
           ${cardButtonsHTML(card, total)}</div>
         </header>
         <div class="zones">${zones}</div></article>`;
     }).join("");
+    if (!tracking) { $("cards").innerHTML = markup(); return; }
+    const run = runForView(tracking.destinationRun);
+    const probabilities = run ? S.slotProbabilities(run.counts, run.count) : null;
+    updateTrackingCards(tracking, markup, (el, card) => updateSwissCard(el, card, tracking, probabilities));
+  }
 
-    renderSweep();
-    animateHeadlines();
-    if (App.renderTrend) App.renderTrend();
+  // Both formats mount once per card layout, then read the latest comparison on every update.
+  let trackingMount;
+  const headlineMotion = new Map(), layoutMotion = new WeakMap();
+  const layoutTiming = { duration: 360, easing: "cubic-bezier(.2, .8, .2, 1)" };
+  const moved = (from, to) => Math.abs(to - from) > 0.5;
+  const htmlValues = new WeakMap();
+  const decisionHTML = '<span class="tracking-decision" aria-hidden="true" hidden></span>';
+  const runForView = (sweep) => state.many.view === "avg" ? sweep?.pooled : sweep?.runs[state.many.view];
+  const setText = (el, value) => { if (el.textContent !== value) el.textContent = value; };
+  const setAttr = (el, name, value) => { if (el.getAttribute(name) !== value) el.setAttribute(name, value); };
+  function syncHTML(el, html) {
+    if (htmlValues.get(el) === html) return;
+    el.innerHTML = html;
+    htmlValues.set(el, html);
+  }
 
-    if (focusKey) {
-      const el = document.querySelector(`#pickemPanel [data-card="${focusKey.split(":")[0]}"][data-slot="${focusKey.split(":")[1]}"][data-pos="${focusKey.split(":")[2]}"][tabindex]`)
-        || document.querySelector(`#pickemPanel .slot[data-card="${focusKey.split(":")[0]}"][data-slot="${focusKey.split(":")[1]}"][data-pos="${focusKey.split(":")[2]}"]`);
-      el?.focus();
-      focusKey = null;
+  // Stats use the same templates as the builder. Preserve their value nodes when the shape matches.
+  function updateStatsFragment(el, html) {
+    if (htmlValues.get(el) === html) return;
+    const template = document.createElement("template");
+    template.innerHTML = html;
+    function patch(target, source) {
+      [...source.childNodes].forEach((next, i) => {
+        const current = target.childNodes[i];
+        if (!current) target.append(next.cloneNode(true));
+        else if (current.nodeName !== next.nodeName) current.replaceWith(next.cloneNode(true));
+        else if (next.nodeType === Node.TEXT_NODE) {
+          if (current.data !== next.data) current.data = next.data;
+        } else {
+          for (const name of current.getAttributeNames()) if (!next.hasAttribute(name)) current.removeAttribute(name);
+          for (const { name, value } of next.attributes) setAttr(current, name, value);
+          patch(current, next);
+        }
+      });
+      while (target.childNodes.length > source.childNodes.length) target.lastChild.remove();
     }
+    patch(el, template.content);
+    htmlValues.set(el, html);
+  }
+
+  // The display:contents wrappers aren't flex items; measure their actual widget children.
+  function headerWidgets(header) {
+    return [...header.querySelectorAll(":scope > h3, .cstats > .tracking-headline, .cstats > .trend, .tracking-extra > *, .tracking-progress > *")];
+  }
+
+  function headerLayout(header, widgets, active) {
+    const rect = header.getBoundingClientRect(), positions = new Map();
+    for (const widget of widgets) {
+      const box = widget.getBoundingClientRect();
+      if (widget.hidden || !box.width || !box.height) continue;
+      positions.set(widget, { x: box.left - rect.left, y: box.top - rect.top,
+        opacity: active?.has(widget) ? getComputedStyle(widget).opacity : null });
+    }
+    return { height: rect.height, positions };
+  }
+
+  function updateTrackingHeaders(update) {
+    const root = $("cards");
+    const headers = [...root.querySelectorAll(".pcard > header")];
+    if (!root.animate || App.reducedMotion()) {
+      for (const header of headers) for (const el of [header, ...headerWidgets(header)]) layoutMotion.get(el)?.cancel();
+      update();
+      return;
+    }
+
+    const snapshots = headers.map((header) => {
+      const widgets = headerWidgets(header), active = new Map();
+      for (const el of [header, ...widgets]) {
+        const motion = layoutMotion.get(el);
+        if (motion && (motion.playState === "running" || motion.pending)) active.set(el, motion);
+      }
+      const visual = headerLayout(header, widgets, active);
+      // Compare natural layouts without restarting animations on an identical update.
+      for (const motion of active.values()) motion.effect.target = null;
+      const before = active.size ? headerLayout(header, widgets) : visual;
+      return { header, visual, before, active };
+    });
+    let after;
+    try {
+      update();
+      after = headers.map((header) => headerLayout(header, headerWidgets(header)));
+    } finally {
+      for (const { active } of snapshots) for (const [el, motion] of active) motion.effect.target = el;
+    }
+
+    function animate(el, frames) {
+      layoutMotion.get(el)?.cancel();
+      layoutMotion.set(el, el.animate(frames, layoutTiming));
+    }
+    snapshots.forEach(({ header, visual, before, active }, i) => {
+      const next = after[i];
+      if (moved(before.height, next.height)) {
+        active.get(header)?.cancel();
+        if (visual.height && next.height && moved(visual.height, next.height)) {
+          const frame = (height) => ({ height: `${height}px`, overflow: "clip", alignContent: "start" });
+          animate(header, [frame(visual.height), frame(next.height)]);
+        }
+      }
+      for (const widget of before.positions.keys()) if (!next.positions.has(widget)) active.get(widget)?.cancel();
+      if (!before.height || !next.height) return;
+      for (const [widget, to] of next.positions) {
+        const old = before.positions.get(widget), from = visual.positions.get(widget);
+        if (!old || !from) {
+          animate(widget, [{ translate: "0 6px", opacity: 0 }, { translate: "0 0", opacity: 1 }]);
+        } else if (moved(old.x, to.x) || moved(old.y, to.y)) {
+          const x = from.x - to.x, y = from.y - to.y;
+          active.get(widget)?.cancel();
+          if (moved(x, 0) || moved(y, 0) || (from.opacity != null && +from.opacity < 1)) {
+            animate(widget, [{ translate: `${x}px ${y}px`, opacity: from.opacity ?? 1 }, { translate: "0 0", opacity: 1 }]);
+          }
+        }
+      }
+    });
+  }
+
+  function unmountTracking() {
+    for (const motion of headlineMotion.values()) cancelAnimationFrame(motion.frame);
+    headlineMotion.clear();
+    trackingMount = null;
+  }
+
+  function updateTrackingCards(context, markup, update) {
+    const root = $("cards");
+    const layout = JSON.stringify([state.event.id, state.stage.id, state.stage.keys, !!context.factual, App.I18N.getLocale(),
+          state.cards.map((card) => [card.picks || card.slots, App.heldCardPicks?.(card)])]);
+    const mounted = trackingMount?.layout === layout && state.cards.every((card, c) => card === trackingMount.cards[c]);
+    if (!mounted) {
+      unmountTracking();
+      root.innerHTML = markup();
+      trackingMount = { layout, cards: [...state.cards] };
+    }
+    const paint = () => {
+      state.cards.forEach((card, c) => {
+        const el = root.children[c], name = el.querySelector(".card-name");
+        if (name !== document.activeElement && name.value !== card.name) name.value = card.name;
+        update(el, card);
+      });
+      App.renderTrend?.(context);
+    };
+    if (mounted) updateTrackingHeaders(paint);
+    else paint();
+  }
+
+  function trackingStatsHTML(c) {
+    return `<div class="bigstat lead tracking-headline"><div class="tracking-number"><b class="num tracking-value"></b><b class="busted-badge" hidden>${t("busted.badge")}</b><span class="tracking-metric"></span></div>
+        <div class="tracking-change" hidden><span class="tracking-delta" hidden></span><span class="tracking-updating" hidden></span></div></div>
+      <div class="trend" data-card="${c}" hidden></div>
+      <div class="tracking-extra" style="display:contents"></div><div class="tracking-progress" style="display:contents"></div>`;
+  }
+
+  const trackingPointLabel = (context) => context.live ? t("tracking.live") : App.timelinePointLabel(context.endRound);
+  const comparesPeriod = (context) => !context.factual && !context.live && context.baseRound != null;
+  function updateTrackingStats(el, context, { metric, destination, baseline, busted, extra, progress }) {
+    const lead = el.querySelector(".tracking-headline"), valid = metric != null;
+    lead.hidden = !valid;
+    lead.classList.toggle("busted", !!busted);
+    const value = lead.querySelector(".tracking-value"), badge = lead.querySelector(".busted-badge");
+    badge.hidden = !busted;
+    if (busted) setAttr(badge, "title", destination == null ? t("tracking.updating") : t("busted.title", { chance: pct(destination) }));
+    const animationKey = JSON.stringify([context.identity, state.many.view, state.target]);
+    updateTrackingValue(value, valid ? destination : null, animationKey);
+    const point = trackingPointLabel(context);
+    const comparing = comparesPeriod(context);
+    const endpoints = comparing ? t("tracking.comparing", { from: App.timelinePointLabel(context.baseRound), to: point }) : point;
+    setText(lead.querySelector(".tracking-metric"), valid ? metric(endpoints) : "");
+    const diff = valid && comparing && destination != null && baseline != null ? (destination - baseline) * 100 : null;
+    const magnitude = diff == null ? 0 : Math.round(Math.abs(diff) * 10) / 10;
+    const change = lead.querySelector(".tracking-change"), delta = change.querySelector(".tracking-delta"), pending = change.querySelector(".tracking-updating");
+    delta.hidden = diff == null;
+    pending.hidden = !valid || (destination != null && (!comparing || baseline != null));
+    change.hidden = delta.hidden && pending.hidden;
+    setText(delta, delta.hidden ? "" : t("tracking.delta", { value: `${magnitude ? (diff < 0 ? "−" : "+") : ""}${fmtNum(magnitude, 1)}` }));
+    setText(pending, pending.hidden ? "" : t("tracking.updating"));
+    updateStatsFragment(el.querySelector(".tracking-extra"), extra);
+    updateStatsFragment(el.querySelector(".tracking-progress"), progress);
+  }
+
+  function updateTrackingValue(el, to, key) {
+    const previous = headlineMotion.get(el), reduced = App.reducedMotion();
+    if (previous?.key === key && previous.to === to && (!reduced || previous.frame == null)) return;
+    if (previous?.frame != null) cancelAnimationFrame(previous.frame);
+    const from = previous?.current;
+    const motion = { key, to, current: to, frame: null };
+    headlineMotion.set(el, motion);
+    if (to == null || from == null || pct(from) === pct(to) || reduced) {
+      setText(el, to == null ? "—" : pct(to));
+      return;
+    }
+    motion.current = from;
+    const start = performance.now(), duration = App.durationFor((to - from) * 400);
+    const step = (now) => {
+      if (!el.isConnected || headlineMotion.get(el) !== motion) return;
+      const time = App.reducedMotion() ? 1 : Math.min(1, (now - start) / duration);
+      motion.current = from + (to - from) * (1 - (1 - time) ** 4);
+      setText(el, pct(motion.current));
+      motion.frame = time < 1 ? requestAnimationFrame(step) : null;
+    };
+    motion.frame = requestAnimationFrame(step);
+  }
+
+  function updateTrackingTile(tile, decision, context, chance, chanceLabel, showResult = true) {
+    const status = decision?.status ?? "open", round = decision?.round;
+    const marker = tile.querySelector(".tracking-decision"), decided = status !== "open" && round != null;
+    const hit = status === "correct";
+    const roundLabel = !decided ? "" : state.stage.type === "playoffs"
+      ? t(["round.qfs", "round.sfs", "round.final"][round - 1]) : t("tracking.roundShort", { n: round });
+    const markerText = decided ? `${hit ? "✓" : "✗"} ${roundLabel}` : "";
+    const spokenRound = decided && state.stage.type !== "playoffs" ? t("round.n", { n: round }) : roundLabel;
+    const decisionLabel = decided ? t(hit ? "tracking.decidedHit" : "tracking.decidedMiss", { round: spokenRound }) : "";
+    const inPeriod = decided && comparesPeriod(context) && round > context.baseRound && round <= context.endRound;
+    marker.hidden = !decided;
+    marker.classList.toggle("correct", decided && hit);
+    marker.classList.toggle("wrong", decided && !hit);
+    setText(marker, markerText);
+    setAttr(marker, "title", decisionLabel);
+    tile.classList.toggle("pick-correct", decided && hit);
+    tile.classList.toggle("pick-wrong", decided && !hit);
+    tile.classList.toggle("tracking-in-period", inPeriod);
+    const name = state.teams[+tile.dataset.team].name;
+    const rated = !context.factual;
+    const oddsLabel = !rated ? "" : chance == null ? t("tracking.updating") : chanceLabel(chance);
+    const label = [name, decisionLabel, !decided || !showResult ? oddsLabel : ""].filter(Boolean).join(" · ");
+    setAttr(tile, "aria-label", label);
+    setAttr(tile, "title", label);
+    setText(tile.querySelector(".tprob"), decided && showResult ? t(hit ? "picks.hit" : "picks.missed") : !rated ? "" : chance == null ? "—" : pct(chance, 0));
   }
 
   /** Caches expensive per-simulation computations until the next simulation run replaces `data`. */
@@ -179,40 +434,82 @@
     return `${S.hitsFor(finish, picks)}/${picks.length}`;
   }
 
+  function swissForecast(card, sweep, run = runForView(sweep)) {
+    if (!run) return null;
+    const dist = memo(sweep, `dist:${state.many.view}:${slotsKey(card.slots)}`, () => S.hitDistribution(run.codes, N, run.count, S.flattenCard(card.slots)));
+    return { ...S.cardStats(dist, run.count, state.target), shares: dist.map((d) => d / run.count) };
+  }
+
+  function swissProgressHTML(prog) {
+    const reached = prog.correct >= state.target;
+    return `<div class="bigstat real ${reached ? "reached" : ""}"><span class="progress-line">${t("progress.line", { right: `<b class="pl-right">${prog.correct}</b>`, wrong: `<b class="pl-wrong">${prog.wrong}</b>`, open: `<b class="pl-open">${prog.open}</b>` })}</span><span>${t(reached ? "progress.reached" : "progress.soFar")}</span></div>`;
+  }
+
+  function swissIncompleteHTML(card, placed, probabilities) {
+    let extra = "";
+    if (probabilities && placed) {
+      const sofar = card.slots.reduce((sum, teams, slot) => sum + teams.reduce((acc, tm) => acc + (tm >= 0 ? probabilities[tm][slot] : 0), 0), 0);
+      extra = " " + t("picks.expectedSoFar", { x: fmtNum(sofar) });
+    }
+    return `<p class="warn">${t(App.modelReady() ? "picks.placeMore" : "picks.placeMoreManual", { n: 10 - placed })}${extra}</p>`;
+  }
+
+  const swissAverageHTML = (forecast) => `<div class="bigstat"><b class="num">${forecast ? fmtNum(forecast.expected) : "—"}</b><span>${t("picks.avgRight")}</span></div>`;
+  function swissDistributionHTML(forecast) {
+    const shares = forecast?.shares ?? Array(S.TOTAL_PICKS + 1).fill(0), max = Math.max(...shares) || 1;
+    return `<div class="minihist"><div class="hist" role="img" aria-label="${t(forecast ? "picks.distLabel" : "tracking.updating")}">${shares.map((sh, k) =>
+        `<div class="${k >= state.target ? "ok" : ""}" title="${forecast ? t("picks.distBar", { n: k, chance: pct(sh) }) : t("tracking.updating")}"><i style="height:${(100 * sh / max).toFixed(1)}%"></i></div>`).join("")}</div>
+        <div class="histlabels">${shares.map((_, k) => `<span>${k}</span>`).join("")}</div></div>`;
+  }
+
+  function updateSwissCard(el, card, context, probabilities) {
+    const decisions = S.pickDecisions(card, context.destination);
+    const prog = { correct: 0, wrong: 0, open: 0 };
+    el.querySelectorAll(".tile").forEach((tile) => {
+      const { team, slot, pos } = tile.dataset;
+      const decision = decisions[slot][pos];
+      prog[decision.status]++;
+      const chance = probabilities?.[team][slot];
+      updateTrackingTile(tile, decision, context, chance, (p) => pct(p, 1));
+      const bar = decision.status !== "open" || chance == null ? 0 : Math.min(1, chance / (+slot === 0 ? 0.5 : 1));
+      const fill = bar.toFixed(2);
+      if (tile.style.getPropertyValue("--v") !== fill) tile.style.setProperty("--v", fill);
+    });
+    const valid = S.isCardValid(card.slots), placed = prog.correct + prog.wrong + prog.open;
+    const rated = App.modelReady();
+    const forecast = valid && rated ? swissForecast(card, context.destinationRun) : null;
+    const baseline = valid && comparesPeriod(context) ? swissForecast(card, context.baselineRun) : null;
+    updateTrackingStats(el, context, {
+      metric: valid && rated ? (at) => t("picks.chanceOf", { n: state.target, at }) : null,
+      destination: forecast?.pAtLeast, baseline: baseline?.pAtLeast,
+      busted: rated && valid && context.destination.size > 0 && S.isCardBusted(prog, state.target),
+      extra: !valid ? swissIncompleteHTML(card, placed, probabilities) : rated ? swissAverageHTML(forecast) + swissDistributionHTML(forecast) : "",
+      progress: context.destination.size ? swissProgressHTML(prog) : "",
+    });
+  }
+
   function cardStatsHTML(c) {
-    const card = state.cards[c], data = viewData(), all = state.many.data;
+    const rated = App.modelReady();
+    const card = state.cards[c], data = rated ? viewData() : null, all = state.many.data;
     const placed = card.slots.flat().filter((t) => t >= 0).length;
     let scen = "", busted = false;
     if (activeResults().size) {
       const { wins, losses } = App.realRecords();
       const prog = S.cardProgress(card.slots, wins, losses);
-      const reached = prog.correct >= state.target;
       busted = placed === 10 && S.isCardBusted(prog, state.target);
-      scen = `<div class="bigstat real ${reached ? "reached" : ""}"><span class="progress-line">${t("progress.line", { right: `<b class="pl-right">${prog.correct}</b>`, wrong: `<b class="pl-wrong">${prog.wrong}</b>`, open: `<b class="pl-open">${prog.open}</b>` })}</span><span>${t(reached ? "progress.reached" : "progress.soFar")}</span></div>`;
+      scen = swissProgressHTML(prog);
     }
-    if (!S.isCardValid(card.slots)) {
-      let extra = "";
-      if (data && placed) {
-        const P = slotProbs();
-        const sofar = card.slots.reduce((sum, teams, slot) => sum + teams.reduce((acc, tm) => acc + (tm >= 0 ? P[tm][slot] : 0), 0), 0);
-        extra = " " + t("picks.expectedSoFar", { x: fmtNum(sofar) });
-      }
-      return `<p class="warn">${t("picks.placeMore", { n: 10 - placed })}${extra}</p>${scen}`;
-    }
+    if (!S.isCardValid(card.slots)) return swissIncompleteHTML(card, placed, data && placed ? slotProbs() : null) + scen;
+    if (!rated) return scen;
     if (!data) return `<p class="muted">${t("common.waiting")}</p>${scen}`;
-    const dist = memo(all, `dist:${state.many.view}:${slotsKey(card.slots)}`, () => S.hitDistribution(data.codes, N, data.count, S.flattenCard(card.slots)));
-    const { pAtLeast, expected } = S.cardStats(dist, data.count, state.target);
-    const shares = dist.map((d) => d / data.count), max = Math.max(...shares);
+    const forecast = swissForecast(card, all, data), { pAtLeast } = forecast;
     const chanceText = t("picks.chanceOf", { n: state.target, at: atPointText() });
     const lead = busted
       ? `<div class="bigstat lead busted"><b class="busted-badge" title="${t("busted.title", { chance: pct(pAtLeast) })}">${t("busted.badge")}</b><span>${chanceText}</span></div>`
       : `<div class="bigstat lead"><b class="num countup" data-card="${c}" data-to="${pAtLeast}">${pct(pAtLeast)}</b><span>${chanceText}</span></div>`;
     return `${lead}
       <div class="trend" data-card="${c}" aria-label="${t("trend.label")}"></div>
-      <div class="bigstat"><b class="num">${fmtNum(expected)}</b><span>${t("picks.avgRight")}</span></div>${scen}
-      <div class="minihist"><div class="hist" role="img" aria-label="${t("picks.distLabel")}">${shares.map((sh, k) =>
-        `<div class="${k >= state.target ? "ok" : ""}" title="${t("picks.distBar", { n: k, chance: pct(sh) })}"><i style="height:${(100 * sh / max).toFixed(1)}%"></i></div>`).join("")}</div>
-        <div class="histlabels">${shares.map((_, k) => `<span>${k}</span>`).join("")}</div></div>`;
+      ${swissAverageHTML(forecast)}${scen}${swissDistributionHTML(forecast)}`;
   }
 
   /** "at picks lock", "after R2", "final result": where the headline chance is measured. */
@@ -224,8 +521,8 @@
   // ------------------------------------------------------------ cards across VRS weights
 
   /** Per-card stats at every SWEEP weight plus the pooled average, scored on identical brackets. */
-  function sweepStats() {
-    const d = state.many.data, t = state.target, byP = state.sweepMetric === "p";
+  function sweepStats(d = state.many.data) {
+    const t = state.target, byP = state.sweepMetric === "p";
     const cards = state.cards.map((card, i) => ({ card, i })).filter(({ card }) => S.isCardValid(card.slots));
     const cols = [...d.runs.map((run, k) => ({ view: k, run })), { view: "avg", run: d.pooled }];
     return {
@@ -264,19 +561,21 @@
     return t("sweep.depends", { parts: runs.map((r) => r.k < 0 ? t("sweep.tooClose", { span: span(r) }) : t("sweep.leadsAt", { card: `<b>${name(r.k)}</b>`, span: span(r) })).join(", ") });
   }
 
-  function renderSweep() {
+  function renderSweep(tracking = App.modelReady() && App.cardModeNow() === "tracking" ? App.trackingContext() : null) {
     const box = $("sweepBody");
     if (!box) return;
     App.renderBacktest();
+    if (!App.modelReady()) { syncHTML(box, ""); syncHTML($("sweepVerdict"), ""); return; }
     const playoffs = state.stage.type === "playoffs";
     document.querySelectorAll("#sweepMetric button").forEach((b) => {
       b.setAttribute("aria-pressed", String(b.dataset.metric === state.sweepMetric));
       b.textContent = b.dataset.metric === "p" ? t(playoffs ? "sweep.metricAll" : "sweep.metricP") : t("sweep.metricE");
     });
-    const verdict = (html) => { $("sweepVerdict").innerHTML = html; };
-    if (!state.many.data || (state.many.data.type === "playoffs") !== playoffs) { box.innerHTML = `<p class="muted">${t("common.waiting")}</p>`; verdict(""); return; }
-    const stats = playoffs ? App.playoffSweepStats() : sweepStats();
-    if (!stats.cards.length) { box.innerHTML = `<p class="muted">${t("sweep.completeOne")}</p>`; verdict(t("sweep.completeShort")); return; }
+    const verdict = (html) => syncHTML($("sweepVerdict"), html);
+    const data = tracking ? tracking.destinationRun : state.many.data;
+    if (!data || (data.type === "playoffs") !== playoffs) { syncHTML(box, `<p class="muted">${t(tracking ? "tracking.updating" : "common.waiting")}</p>`); verdict(""); return; }
+    const stats = playoffs ? App.playoffSweepStats(data) : sweepStats(data);
+    if (!stats.cards.length) { syncHTML(box, `<p class="muted">${t("sweep.completeOne")}</p>`); verdict(t("sweep.completeShort")); return; }
     verdict(stats.cards.length > 1 ? sweepSummary(stats)
       : (() => { const v = stats.cols.slice(0, SWEEP.length).map((c) => c.values[0]); const lo = Math.min(...v), hi = Math.max(...v);
         return th("sweep.range", { card: stats.cards[0].card.name, range: state.sweepMetric === "p" ? pct(lo, 0) + "–" + pct(hi, 0) : fmtNum(lo) + "–" + fmtNum(hi) }); })());
@@ -320,11 +619,12 @@
     const leadRow = stats.cards.length > 1 ? `<tr class="leadrow"><th scope="row">${t("sweep.leader")}</th>${stats.cols.map((col) => col.leader.tied
       ? `<td class="${String(col.view) === String(state.many.view) ? "sel" : ""}" title="${t("sweep.tieTitle", { gap: byP ? t("sweep.pts", { x: fmtNum(col.leader.margin * 100, 2) }) : fmtNum(col.leader.margin, 3) })}">${t("sweep.tie")}</td>`
       : `<td class="${String(col.view) === String(state.many.view) ? "sel" : ""}"><i class="swatch-dot" style="background:${color(col.leader.k)}"></i>${byP ? "+" + fmtNum(col.leader.margin * 100, 1) : "+" + fmtNum(col.leader.margin)}</td>`).join("")}</tr>` : "";
-    box.innerHTML = `${svg}<div class="sweepside"><table class="data sweeptable"><thead><tr><th class="left">${t("sweep.weightCol")}</th>${head}</tr></thead>
-      <tbody>${rows}${leadRow}</tbody></table><p class="sweepsum">${sweepSummary(stats)}</p></div>`;
+    const focusView = box.contains(document.activeElement) ? document.activeElement.dataset.view : null;
+    syncHTML(box, `${svg}<div class="sweepside"><table class="data sweeptable"><thead><tr><th class="left">${t("sweep.weightCol")}</th>${head}</tr></thead>
+      <tbody>${rows}${leadRow}</tbody></table><p class="sweepsum">${sweepSummary(stats)}</p></div>`);
+    if (focusView != null && !box.contains(document.activeElement)) box.querySelector(`[data-view="${focusView}"]`)?.focus({ preventScroll: true });
   }
 
-  function updateAllCards() { renderPickem(); App.renderScenario(); }
 
   /** Applies a drop. Returns true when the cards changed. */
   function applyDrop(src, target) {
@@ -435,7 +735,7 @@
 
     // Click-to-place (also what keyboard activation uses)
     root.addEventListener("click", async (e) => {
-      if (drag.justDragged) return;
+      if (drag.justDragged || root.classList.contains("mode-tracking")) return;
       const keyboard = e.detail === 0;
       const removeBtn = e.target.closest(".remove");
       if (removeBtn) {
@@ -480,7 +780,7 @@
       }
     }, true);
     root.addEventListener("keydown", (e) => {
-      if ((e.key === "Enter" || e.key === " ") && e.target.matches(".tile, .slot")) { e.preventDefault(); e.target.click(); }
+      if (!root.classList.contains("mode-tracking") && (e.key === "Enter" || e.key === " ") && e.target.matches(".tile, .slot")) { e.preventDefault(); e.target.click(); }
     });
 
     $("poolMetric").addEventListener("click", (e) => {
@@ -541,29 +841,38 @@
     const c = +btn.closest(".pcard").dataset.card, card = state.cards[c];
     const act = btn.dataset.act;
     selected = null;
-    if (act === "clear") { card.slots = [[-1, -1], new Array(6).fill(-1), [-1, -1]]; commit(true); return; }
+    if (act === "clear") {
+      App.clearHeldCardPicks?.(card);
+      card.slots = [[-1, -1], new Array(6).fill(-1), [-1, -1]];
+      commit(true); return;
+    }
     if (act === "delete") {
       state.cards.splice(c, 1);
       $("addCard").disabled = false;
       commit(true); return;
     }
     // Maximize only knows what a player knew when picks locked: start-of-stage simulations.
+    if (!App.modelReady()) return;
+    const stage = state.stage;
+    const current = () => App.modelReady() && state.stage === stage && state.cards.includes(card);
     const label0 = btn.textContent;
     btn.disabled = true; btn.textContent = t("common.simulating");
     const data = await App.lockViewData();
     btn.disabled = false; btn.textContent = label0;
-    if (!data) return;
+    if (!data || !current()) return;
     const best = S.bestExpectedCard(S.slotProbabilities(data.counts, data.count));
     if (act === "max" && state.maxGoal === "exp") card.slots = best;
     else {
       const label = btn.textContent;
       btn.disabled = true; btn.textContent = t("common.optimizing");
       await new Promise((r) => setTimeout(r, 30));
+      btn.disabled = false; btn.textContent = label;
+      if (!current()) return;
       const extra = S.isCardValid(card.slots) ? [card.slots.map((x) => [...x])] : [];
       card.slots = S.optimizeCard(data.codes, N, data.count, best, state.target, 250000, extra);
     }
     commit(true);
   }
 
-  Object.assign(App, { slotName, cardButtonsHTML, atPointText, activeCard, setActiveCard, renderMode, animateHeadlines, ZONES, drag, slotProbs, tileHTML, ICON_ERASER, ICON_TRASH, maximizeHTML, sourceKey, renderPickem, memo, slotsKey, scenarioScore, cardStatsHTML, sweepStats, sweepSummary, renderSweep, updateAllCards, applyDrop, commit, targetFromElement, sourceFromTile, endDrag, bindPickem, runCardAction });
+  Object.assign(App, { trackingTicket: { updateCards: updateTrackingCards, updateHeaders: updateTrackingHeaders, statsHTML: trackingStatsHTML, updateStats: updateTrackingStats, decisionHTML, updateTile: updateTrackingTile, runForView, pointLabel: trackingPointLabel, setText, setAttr }, swissForecast, slotName, cardButtonsHTML, heldPicksHTML, atPointText, activeCard, setActiveCard, renderMode, animateHeadlines, ZONES, drag, slotProbs, tileHTML, ICON_ERASER, ICON_TRASH, maximizeHTML, sourceKey, renderPickem, memo, slotsKey, scenarioScore, cardStatsHTML, sweepStats, sweepSummary, renderSweep, applyDrop, commit, targetFromElement, sourceFromTile, endDrag, bindPickem, runCardAction });
 })();

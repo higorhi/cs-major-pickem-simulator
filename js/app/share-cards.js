@@ -3,19 +3,11 @@
   "use strict";
 
   const App = window.App;
-  const { S, $, esc, t, th, state, save, store } = App;
+  const { S, $, esc, t, th, state } = App;
 
-  /** Cards of every stage of the current event, by team key (current stage from memory, others from storage). */
-  function allStageCards() {
-    const out = {};
-    for (const st of state.event.stages) {
-      if (st.id === state.stage.id && state.stage.keys) out[st.id] = S.cardsToKeys(state.cards, state.stage.keys);
-      else out[st.id] = ((store.readStage(state.event.id, st.id) || {}).cards) || [];
-    }
-    return out;
-  }
+  const allStageCards = () => Object.fromEntries(state.event.stages.map(({ id }) => [id, App.canonicalStageCards(id)]));
   const filled = (c) => (c.picks || c.slots.flat()).filter((k) => k != null).length;
-  const stageLabel = (id) => { const st = state.event.stages.find((s) => s.id === id); return st ? App.stageName(st) : id; };
+  const stageLabel = (id) => { const st = App.resolveStage(state.event, id); return st ? App.stageName(st) : id; };
   /** Import problems, worded from the codes parseCardsImport returns. */
   const errorText = (parsed) => t("import.error." + parsed.error, parsed.values);
   const warningText = (w) => t("import.warn." + w.code, { ...w.values, stage: stageLabel(w.values.stage) });
@@ -91,21 +83,14 @@
   }
 
   function applyImport(parsed, mode) {
-    const current = allStageCards(), report = [];
+    const entries = {}, report = [];
     for (const [stageId, incoming] of Object.entries(parsed.stages)) {
-      const merged = S.mergeCards(current[stageId] || [], incoming, mode, App.MAX_CARDS);
-      if (stageId === state.stage.id && state.stage.keys) {
-        state.cards = S.cardsFromKeys(merged.cards, state.stage.keys);
-        state.activeCard = null;
-      } else {
-        const saved = store.readStage(state.event.id, stageId) || {};
-        store.writeStage(state.event.id, stageId, { ...saved, cards: merged.cards });
-      }
+      const merged = S.mergeCards(App.canonicalStageCards(stageId), incoming, mode, App.MAX_CARDS);
+      entries[stageId] = merged.cards;
       report.push(th("import.added", { stage: stageLabel(stageId), n: merged.added }) +
         (merged.skipped ? th("import.skipped", { n: merged.skipped, max: App.MAX_CARDS }) : ""));
     }
-    save();
-    App.renderPickem(); App.renderScenario();
+    App.installStageCards(entries);
     openDialog(`<h2>${t("import.doneTitle")}</h2><ul class="dlg-list">${report.map((r) => `<li>${r}</li>`).join("")}</ul>
       <div class="dlg-actions"><button class="btn primary" data-dlg-close>${t("common.done")}</button></div>`);
   }

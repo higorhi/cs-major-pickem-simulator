@@ -8,11 +8,13 @@
   // ------------------------------------------------------------ real results
 
   const seriesRule = () => state.stage.series;
+  const neutralProb = () => state.teams.map(() => state.teams.map(() => 0.5));
+  const scenarioScores = (i) => App.modelReady() ? scoresHTML(i) : "";
 
   /** Drops real results whose pairing is no longer settled; returns how many were removed. */
   function settleResults() {
     const { kept, removed, openRound } = state.stage.type === "playoffs" ? S.settleBracket(state.results)
-      : S.settleFixed(state.teams.map(() => state.teams.map(() => 0.5)), state.results, seriesRule());
+      : S.settleFixed(neutralProb(), state.results, seriesRule());
     state.results = kept;
     state.single.openRound = openRound;
     return removed;
@@ -32,9 +34,12 @@
   const isPlayoffs = () => state.stage.type === "playoffs";
   const scenarioRoundName = (round) => isPlayoffs() ? t(playoffRoundKeys[round - 1]) : t("round.n", { n: round });
   const realEntry = () => state.single.entry === "real";
+  const realOpenRound = () => state.single.openRound ?? App.completeRounds() + 1;
 
   function runBracketView(fixed, forced, projected = false) {
-    const prob = state.model.prob;
+    const rated = App.modelReady();
+    const prob = rated ? state.model.prob : neutralProb();
+    projected &&= rated;
     if (isPlayoffs()) {
       const run = projected ? S.runBracketScenario : S.runPartialBracketScenario;
       return run(prob, { fixed, forced, rounds: state.stage.rounds, mode: "chalk" });
@@ -46,7 +51,7 @@
   function bracketView() {
     const s = state.single, fixed = activeResults(), forced = realEntry() ? null : s.forced;
     const manual = runBracketView(fixed, forced);
-    const res = s.projected && !realEntry() ? runBracketView(fixed, forced, true) : manual;
+    const res = App.modelReady() && s.projected && !realEntry() ? runBracketView(fixed, forced, true) : manual;
     s.result = res;
     return { res, manual, manualKeys: new Set(manual.trace.map((m) => m.key)) };
   }
@@ -54,7 +59,7 @@
   /** External callers reconcile an installed model; local edits never reconcile a replay. */
   function reconcileBracketPins({ modelCommit = true } = {}) {
     const s = state.single;
-    if ((!modelCommit && state.replay != null) || !state.model || !s.forced.size) return 0;
+    if ((!modelCommit && state.replay != null) || !s.forced.size) return 0;
     const trace = runBracketView(state.results, s.forced, true).trace;
     // Every pin excluded by this trace was unused (absent or superseded by a real result).
     // Removing those pins cannot change any of the winners that produced the trace.
@@ -73,23 +78,23 @@
   }
 
   function setRealResult(key, team) {
-    const s = state.single;
     if (state.replay != null || state.shippedResults.has(key)) return;
     const match = runBracketView(state.results, null).trace.find((m) => m.key === key);
-    if (!match || match.round > s.openRound || (match.a !== team && match.b !== team)) return;
+    if (!match || match.round > realOpenRound() || (match.a !== team && match.b !== team)) return;
     if (state.results.get(key) === team) state.results.delete(key); else state.results.set(key, team);
     updateRealResults();
   }
 
-  function updateRealResults() {
+  function updateRealResults(animate = true) {
     const removed = settleResults();
     state.single.notice = removed ? notice("notice.cleared", { n: removed }) : "";
     state.single.pinNotice = null;
     reconcileBracketPins({ modelCommit: false });
     save();
-    renderScenario();
+    App.refreshResolvedEvent?.();
+    renderScenario(animate);
     App.renderPickem();
-    requestMany(0);
+    if (App.modelReady()) requestMany(0);
   }
 
   function editBracketMatch(btn) {
@@ -104,35 +109,82 @@
     updatePins();
   }
 
-  function updatePins() {
+  function updatePins(animate = true) {
     state.single.notice = "";
     state.single.pinNotice = null;
     if (!reconcileBracketPins({ modelCommit: false })) App.saveBracketDraft();
-    renderScenario();
+    renderScenario(animate);
   }
 
-  function scenarioSide(m, i, seed = "") {
+  function scenarioSide(m, i, seed = "", reveal = "") {
     const { a, key, round, winner, chance, fixed } = m;
     const name = state.teams[i].name, won = winner === i;
     const kind = !won ? "" : fixed ? "real" : state.single.forced.get(key) === i ? "pin" : "projected";
     const markerKey = { real: "bracket.realMarker", pin: "bracket.pickMarker", projected: "bracket.projectionMarker" }[kind];
     const marker = kind ? t(markerKey) : "";
-    const unsettled = realEntry() && round > state.single.openRound;
+    const unsettled = realEntry() && round > realOpenRound();
     const official = fixed && state.shippedResults.has(key);
     const title = state.replay != null ? t("bracket.replayReadOnly") : official ? t("drawer.officialTitle")
-      : realEntry() ? (unsettled ? t(isPlayoffs() ? "bracket.unsettledPo" : "bracket.unsettledSwiss", { round, open: state.single.openRound })
+      : realEntry() ? (unsettled ? t(isPlayoffs() ? "bracket.unsettledPo" : "bracket.unsettledSwiss", { round, open: realOpenRound() })
         : t(won ? "bracket.removeReal" : "bracket.markReal", { team: name }))
       : fixed ? t("bracket.realWon", { team: state.teams[winner].name })
       : t(kind === "pin" ? "bracket.unpin" : "bracket.pin", { team: name });
-    const odds = fixed ? "" : pct(i === a ? chance : 1 - chance, 0);
+    const rated = App.modelReady();
+    const odds = fixed || !rated ? "" : pct(i === a ? chance : 1 - chance, 0);
     const cls = [kind && `winner-${kind}`, fixed && !won && "real-lost", unsettled && "unsettled"].filter(Boolean).join(" ");
     return `<button type="button" data-key="${key}" data-team="${i}" data-round="${round}" class="${cls}"
+      ${reveal ? `data-bracket-reveal="${esc(reveal)}" data-bracket-ready` : ""}
       ${state.replay != null || official || unsettled || (fixed && !realEntry()) ? "disabled" : ""}
       aria-pressed="${won && (kind === "pin" || kind === "real")}" aria-label="${esc([name, odds, marker].filter(Boolean).join(" · "))}"
-      title="${esc([marker, title].filter(Boolean).join(" · "))}">${seed}${teamChip(i)}<span class="odds">${odds}</span>${scoresHTML(i)}${kind ? '<span class="bracket-winner-icon" aria-hidden="true"></span>' : ""}</button>`;
+      title="${esc([marker, title].filter(Boolean).join(" · "))}">${seed}${teamChip(i)}${rated ? `<span class="odds">${odds}</span>` : ""}${scenarioScores(i)}${kind ? '<span class="bracket-winner-icon" aria-hidden="true"></span>' : ""}</button>`;
   }
 
   // ------------------------------------------------------------ scenario (single bracket)
+
+  // [wins, losses, matches] in display order. Pairings aren't known until the prior round settles.
+  const SWISS_LAYOUT = [
+    [[0, 0, 8]], [[1, 0, 4], [0, 1, 4]], [[2, 0, 2], [1, 1, 4], [0, 2, 2]],
+    [[2, 1, 3], [1, 2, 3]], [[2, 2, 3]],
+  ];
+  const FINISH_SLOTS = [2, 3, 3, 3, 3, 2]; // indexed by S.FINISHES
+  const EMPTY_TEAM = '<div class="endpoint bracket-empty-team" aria-hidden="true"></div>';
+  const EMPTY_MATCH = `<div class="match bracket-empty-match" aria-hidden="true">${EMPTY_TEAM}${EMPTY_TEAM}</div>`;
+
+  const bracketAnimations = new Set();
+  const revealSelector = "[data-bracket-reveal]";
+
+  function prepareBracketMotion(bracket, interactive, box = bracket) {
+    const canAnimate = interactive && box.animate && !App.reducedMotion();
+    const from = canAnimate ? box.getBoundingClientRect().height : 0;
+    bracketAnimations.forEach((animation) => animation.cancel());
+    bracketAnimations.clear();
+    if (!from) return () => {};
+
+    const previous = new Map([...bracket.querySelectorAll(revealSelector)]
+      .map((node) => [node.dataset.bracketReveal, node.hasAttribute("data-bracket-ready")]));
+    return () => {
+      const to = box.getBoundingClientRect().height;
+      if (!to || !previous.size) return;
+      const play = (node, frames) => {
+        const animation = node.animate(frames, { duration: 950, easing: "cubic-bezier(.22, .61, .36, 1)" });
+        bracketAnimations.add(animation);
+        animation.onfinish = () => bracketAnimations.delete(animation);
+      };
+      if (Math.abs(to - from) > 1) {
+        // The Swiss board's ResizeObserver keeps its canvas sized to the animation.
+        play(box, [from, to].map((height) => ({ height: `${height}px`, overflow: "clip" })));
+      }
+      for (const node of bracket.querySelectorAll(revealSelector)) {
+        const wasReady = previous.get(node.dataset.bracketReveal);
+        if (wasReady !== undefined && (wasReady || !node.hasAttribute("data-bracket-ready"))) continue;
+        // Leave shells (and Swiss flow anchors) stationary while their contents appear.
+        const targets = node.matches(".match, .endpoint, .champion") ? node.children : [node];
+        for (const target of targets) play(target, [
+          { opacity: 0, transform: "translateY(5px)" }, { opacity: 1, transform: "translateY(0)" },
+        ]);
+      }
+    };
+  }
 
   function cardBadgesFor(team, finish) {
     return state.cards.map((card) => {
@@ -143,38 +195,44 @@
     }).join("");
   }
 
-  function renderScenario() {
-    if (state.stage.type === "playoffs") { App.renderPlayoffScenario(); return; }
+  function renderScenario(animate = false) {
+    if (isPlayoffs()) { App.renderPlayoffScenario(animate); return; }
     const s = state.single;
     const bracket = $("bracket"), restoreFocus = preserveBracketFocus(bracket);
+    const reveal = prepareBracketMotion(bracket, animate, $("board"));
     const { res, manual, manualKeys } = bracketView();
     const { trace, finish, wins, losses } = res;
-    const blocker = res === manual && manual.openRound < 5 ? manual.openRound : null;
-    const newest = Math.min(manual.openRound, 5);
-    const unlocked = s.lastUnlocked > 0 && newest > s.lastUnlocked ? newest : null;
-    s.lastUnlocked = newest;
+    const blocker = res === manual && manual.openRound <= SWISS_LAYOUT.length ? manual.openRound : null;
+    const bestOf = S.SERIES_RULES[seriesRule()];
 
-    const rounds = [1, 2, 3, 4, 5].map((round) => {
+    const rounds = SWISS_LAYOUT.map((groups, index) => {
+      const round = index + 1;
       const matches = trace.filter((m) => m.round === round);
-      const records = [...new Set(matches.map((m) => m.record))];
       const picked = matches.filter((m) => m.fixed || s.forced.get(m.key) === m.winner).length;
       const blocked = blocker != null && round === blocker + 1;
       const waiting = blocked ? t("bracket.waitSwiss", { n: trace.filter((m) => m.round === blocker && m.winner === null).length, round: scenarioRoundName(round) }) : "";
       const progress = matches.length ? ` <span class="num">${App.fmtInt(picked)}/${App.fmtInt(matches.length)}</span>` : "";
-      return `<div class="round ${unlocked === round ? "bracket-new-round" : ""}" data-round-column="${round}"><h3 tabindex="-1" data-round-focus="${round}">${scenarioRoundName(round)}${progress}</h3>
-        ${waiting ? `<p class="bracket-round-hint">${esc(waiting)}</p>` : ""}<div class="groups">${records.map((record) => {
+      return `<div class="round" data-round-column="${round}"><h3 tabindex="-1" data-round-focus="${round}">${scenarioRoundName(round)}${progress}</h3>
+        ${waiting ? `<p class="bracket-round-hint">${esc(waiting)}</p>` : ""}<div class="groups">${groups.map(([w, l, count]) => {
+        const record = `${w}–${l}`, bo = bestOf(w, l);
         const inGroup = matches.filter((m) => m.record === record);
-        return `<div class="group"><h4>${record}<small class="${inGroup[0].bo3 ? "bo3" : ""}">${t("common.bo", { n: inGroup[0].bo })}</small></h4>${inGroup.map((m) =>
-          `<div class="match ${m.fixed ? "is-real" : ""} ${manualKeys.has(m.key) ? "" : "projected-fixture"}">${scenarioSide(m, m.a)}${scenarioSide(m, m.b)}</div>`).join("")}</div>`;
+        return `<div class="group"><h4>${record}<small class="${bo > 1 ? "bo3" : ""}">${t("common.bo", { n: bo })}</small></h4>${inGroup.map((m) =>
+          `<div class="match ${m.fixed ? "is-real" : ""} ${manualKeys.has(m.key) ? "" : "projected-fixture"}" data-bracket-reveal="match:${m.key}">${scenarioSide(m, m.a)}${scenarioSide(m, m.b)}</div>`).join("")}${EMPTY_MATCH.repeat(Math.max(0, count - inGroup.length))}</div>`;
       }).join("")}</div></div>`;
     }).join("");
 
     const byFinish = S.FINISHES.map(() => []);
     const decidedFinish = finish ?? Array.from(wins, (w, team) => w === 3 ? losses[team] : losses[team] === 3 ? 5 - w : null);
     decidedFinish.forEach((code, team) => { if (code !== null) byFinish[code].push(team); });
-    const results = `<div class="round"><h3 tabindex="-1" data-round-focus="6">${t("bracket.result")}</h3><div class="groups">${S.FINISHES.map((label, code) =>
-      `<div class="group ${code < 3 ? "qualified" : "eliminated"}"><h4>${label}<small>${t(code < 3 ? "bracket.qualified" : "bracket.out")}</small></h4><div class="eps">${byFinish[code].map((i) =>
-        `<div class="endpoint" tabindex="0" data-team="${i}" data-round="6">${teamChip(i)}${scoresHTML(i)}<span class="pickbadges">${cardBadgesFor(i, decidedFinish)}</span></div>`).join("")}</div></div>`).join("")}</div></div>`;
+    const results = `<div class="round" data-round-column="6"><h3 tabindex="-1" data-round-focus="6">${t("bracket.result")}</h3>
+      <div class="groups">${S.FINISHES.map((label, code) => {
+        const teams = byFinish[code];
+        const endpoints = teams.map((i) => `<div class="endpoint" tabindex="0" data-team="${i}" data-round="6" data-bracket-reveal="finish:${code}:${i}">
+          ${teamChip(i)}${scenarioScores(i)}<span class="pickbadges">${cardBadgesFor(i, decidedFinish)}</span></div>`).join("");
+        const empty = EMPTY_TEAM.repeat(Math.max(0, FINISH_SLOTS[code] - teams.length));
+        return `<div class="group ${code < 3 ? "qualified" : "eliminated"}"><h4>${label}<small>${t(code < 3 ? "bracket.qualified" : "bracket.out")}</small></h4>
+          <div class="eps">${endpoints}${empty}</div></div>`;
+      }).join("")}</div></div>`;
     bracket.innerHTML = rounds + results;
     bracket.classList.remove("tracing");
     s.focused = null;
@@ -197,6 +255,7 @@
     renderScenarioToolbar(bracket, blocker);
     renderWhatIf();
     restoreFocus();
+    reveal();
   }
 
   /** Each card's score on the bracket shown (what-if), on the Bracket page. */
@@ -251,8 +310,11 @@
   function renderScenarioToolbar(bracketEl, blocker = null, feeder = null) {
     const s = state.single, realMode = realEntry(), replay = state.replay != null;
     const lastRound = isPlayoffs() ? 3 : 5;
-    $("showProjected").checked = !realMode && !!s.projected;
-    $("showProjected").disabled = realMode;
+    const rated = App.modelReady();
+    $("scenarioLede").textContent = t(rated ? (isPlayoffs() ? "bracket.ledePlayoffs" : "bracket.ledeSwiss")
+      : (isPlayoffs() ? "bracket.manualPlayoffs" : "bracket.manualSwiss"));
+    $("showProjected").checked = rated && !realMode && !!s.projected;
+    $("showProjected").disabled = !rated || realMode;
     $("clearPins").hidden = replay || realMode;
     $("clearPins").disabled = !s.forced.size;
     $("undoPins").hidden = replay || realMode || !s.undoPins;
@@ -275,7 +337,7 @@
     latest.classList.add("btn", "small");
     latest.textContent = t("timeline.backToLatest");
     latest.hidden = !replay;
-    note.textContent = [replay ? t("bracket.replayReadOnly") : realMode ? App.roundT("bracket.realHint", Math.min(s.openRound, lastRound)) : "", App.noticeText(s.notice), pinNotice].filter(Boolean).join(" ");
+    note.textContent = [replay ? t("bracket.replayReadOnly") : realMode ? App.roundT("bracket.realHint", Math.min(realOpenRound(), lastRound)) : "", App.noticeText(s.notice), pinNotice].filter(Boolean).join(" ");
     note.append(" ", latest);
     $("dataWarnings").hidden = !state.dataWarnings.length;
     $("dataWarnings").innerHTML = state.dataWarnings.map((w) => `<div>⚠ ${esc(dataWarningText(w))}</div>`).join("");
@@ -371,7 +433,7 @@
     b.addEventListener("click", (e) => editBracketMatch(e.target.closest("button[data-key]")));
     new ResizeObserver(drawFlow).observe($("board"));
     $("showProjected").addEventListener("change", (e) => {
-      if (realEntry()) return;
+      if (!App.modelReady() || realEntry()) return;
       state.single.projected = e.target.checked;
       renderScenario();
     });
@@ -380,7 +442,7 @@
       if (state.replay != null || realEntry() || !s.forced.size) return;
       s.undoPins = new Map(s.forced);
       s.forced.clear();
-      updatePins();
+      updatePins(false);
     });
     $("undoPins").addEventListener("click", () => {
       const s = state.single;
@@ -401,9 +463,9 @@
       const own = App.ownResults().size;
       if (state.replay != null || !own || !confirm(t("bracket.confirmClear", { n: own }))) return;
       state.results = new Map(state.shippedResults);
-      updateRealResults();
+      updateRealResults(false);
     });
   }
 
-  Object.assign(App, { notice, dataWarningText, seriesRule, renderWhatIf, renderScenarioToolbar, settleResults, realRecords, setRealResult, cardBadgesFor, renderScenario, drawRibbon, drawFlow, highlightTeam, bindScenarioControls, reconcileBracketPins, bracketView, scenarioSide, scenarioRoundName, editBracketMatch, preserveBracketFocus, jumpToBlocker });
+  Object.assign(App, { notice, dataWarningText, seriesRule, renderWhatIf, renderScenarioToolbar, settleResults, realRecords, setRealResult, cardBadgesFor, renderScenario, drawRibbon, drawFlow, highlightTeam, bindScenarioControls, reconcileBracketPins, bracketView, scenarioSide, scenarioScores, scenarioRoundName, editBracketMatch, preserveBracketFocus, prepareBracketMotion, jumpToBlocker });
 })();

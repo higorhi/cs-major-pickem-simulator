@@ -49,6 +49,9 @@
     sweepMetric: "p",
     maxGoal: "p",
     cards: [],
+    heldCards: new Map(), // card object -> inactive keyed picks
+    heldResults: [],     // canonical results outside the current real fixture path
+    heldPins: [],        // canonical pins outside the current manual fixture path
     target: 5,
     poolMetric: 1,
     hideScores: false,
@@ -68,11 +71,12 @@
 
   // ------------------------------------------------------------ shared helpers
 
-  const scoresHTML = (i, cls = "scores") => `<span class="${cls}"><span><i>VRS</i><b class="num">${state.teams[i].vrs}</b></span><span><i>HLTV</i><b class="num">${state.teams[i].hltv}</b></span></span>`;
+  const scoresHTML = (i, cls = "scores") => modelReady() ? `<span class="${cls}"><span><i>VRS</i><b class="num">${state.teams[i].vrs}</b></span><span><i>HLTV</i><b class="num">${state.teams[i].hltv}</b></span></span>` : "";
 
   function teamChip(i) {
     const t = state.teams[i];
-    return `<span class="team" title="${esc(t.name)} · VRS ${t.vrs} · HLTV ${t.hltv}"><img class="logo" src="${esc(t.logo)}" alt="" decoding="async" draggable="false" referrerpolicy="no-referrer">` +
+    const ratings = modelReady() ? ` · VRS ${t.vrs} · HLTV ${t.hltv}` : "";
+    return `<span class="team" title="${esc(t.name)}${ratings}"><img class="logo" src="${esc(t.logo)}" alt="" decoding="async" draggable="false" referrerpolicy="no-referrer">` +
       `<span class="mono">${esc(t.name.slice(0, 2).toUpperCase())}</span><span class="name">${esc(t.name)}</span></span>`;
   }
   const teamLogo = (i) => {
@@ -101,18 +105,60 @@
     } catch { return null; }
   }
   const store = S.createStore(storageBackend(), LEGACY_KEYS);
-  const unsavedDrafts = new Map();
-  const draftScope = () => JSON.stringify([state.event.id, state.stage.id]);
+  const stageSaves = new Map(), draftSaves = new Map();
+  const scopeFor = (eventId, stageId) => JSON.stringify([eventId, stageId]);
 
-  /** Persists the active stage's explicit pins, retaining a stable-key snapshot on failure. */
+  function readStageSave(eventId, stageId) {
+    const scope = scopeFor(eventId, stageId), cached = stageSaves.get(scope);
+    if (cached?.pending) return cached.data;
+    const data = store.readStage(eventId, stageId);
+    if (data) stageSaves.set(scope, { data });
+    return data || cached?.data || {};
+  }
+
+  function writeStageSave(eventId, stageId, data) {
+    const saved = store.writeStage(eventId, stageId, data);
+    stageSaves.set(scopeFor(eventId, stageId), { data, pending: !saved });
+    return saved;
+  }
+
+  function readDraft(eventId, stageId) {
+    const scope = scopeFor(eventId, stageId), cached = draftSaves.get(scope);
+    const stored = store.readBracketDraftKeys(eventId, stageId);
+    if (stored === null) return { pins: cached?.pins || [], unavailable: true, unknown: cached?.unknown ?? !cached };
+    if (cached?.pending) {
+      // A draft we couldn't initially read may contain pins we have never projected or edited.
+      const pins = cached.unknown ? S.mergeStageResults(cached.pins, stored) : cached.pins;
+      draftSaves.set(scope, { pins, pending: true });
+      return { pins, unavailable: true };
+    }
+    draftSaves.set(scope, { pins: stored });
+    return { pins: stored, unavailable: false };
+  }
+
+  const canonicalPins = () => S.mergeStageResults(S.resultsToKeys(state.single.forced, state.stage.keys), state.heldPins);
+
+  /** Persists explicit pins and retains inactive entries and failed writes by stable identity. */
   function saveBracketDraft() {
     if (!simulatable(state.stage)) return false;
-    const { forced } = state.single, { id, keys } = state.stage;
-    const saved = store.writeBracketDraft(state.event.id, id, forced, keys);
-    const scope = draftScope();
-    if (saved) unsavedDrafts.delete(scope);
-    else unsavedDrafts.set(scope, S.resultsToKeys(forced, keys));
+    const { id, keys } = state.stage, eventId = state.event.id;
+    const scope = scopeFor(eventId, id), cached = draftSaves.get(scope);
+    const keyOf = fixtureKeyFor(keys);
+    state.heldPins = state.heldPins.filter((pin) => !state.single.forced.has(keyOf(pin)));
+    let pins = canonicalPins();
+    let unknown = cached?.unknown ?? !cached;
+    if (unknown || state.single.draftUnavailable) {
+      const stored = store.readBracketDraftKeys(eventId, id);
+      if (stored !== null && unknown) {
+        pins = S.mergeStageResults(pins, stored);
+        unknown = false;
+        installPins(pins);
+      }
+    }
+    const saved = store.writeBracketDraftKeys(eventId, id, pins);
+    draftSaves.set(scope, { pins, pending: !saved, unknown });
     state.single.draftUnavailable = !saved;
+    renderInactive();
     return saved;
   }
 
@@ -127,11 +173,12 @@
     const keys = state.stage.keys;
     store.writeShared({ settings: state.settings, count: state.many.count, seed: state.many.seed });
     store.writeEvent(state.event.id, { adjusts: state.eventAdjusts });
-    store.writeStage(state.event.id, state.stage.id, {
-      cards: S.cardsToKeys(state.cards, keys), target: state.target, view: state.many.view,
-      results: S.resultsToKeys(ownResults(), keys), overrides: state.overrides,
+    writeStageSave(state.event.id, state.stage.id, {
+      cards: S.mergeStageCards(state.cards, state.heldCards, keys), target: state.target, view: state.many.view,
+      results: S.mergeStageResults(S.resultsToKeys(ownResults(), keys), state.heldResults), overrides: state.overrides,
     });
     if (!store.available) state.single.draftUnavailable = true;
+    renderInactive();
   }
 
   /** Effective manual adjustment per team in the current stage: stage override, else event-wide value, else event file default. */
@@ -145,9 +192,13 @@
   const LEGACY_PAGES = { scenario: "bracket", lab: "model" };
   /** Starter cards from the event file; their "Card A"-style names follow the language they are created in. */
   const defaultCards = (view) => view.cards.map((c) => ({
-    name: c.name.replace(/^Card ([A-H])$/, (_, letter) => defaultCardName(letter)), slots: c.slots.map((s) => [...s]),
+    name: c.name.replace(/^Card ([A-H])$/, (_, letter) => defaultCardName(letter)),
+    ...(c.picks ? { picks: [...c.picks] } : { slots: c.slots.map((s) => [...s]) }),
   }));
   const simulatable = (view) => !!view && !!view.teams && (view.type === "swiss" || view.type === "playoffs");
+  const modelReady = (view = state.stage) => simulatable(view) && view.ratingReady !== false;
+  const fieldSignature = (view) => JSON.stringify([view?.type, view?.keys ?? view?.teams?.map((t) => t.key),
+    view?.series, view?.rounds, modelReady(view), view?.ratingsAsOf, view?.teams?.map((t) => [t.vrs, t.hltv, t.adjust])]);
   /** Stage label in the current language (event data may give { en, "pt-BR" }). */
   const stageName = (stage) => I18N.pick(stage.label);
   /** A stage view whose `label` follows the current language. */
@@ -156,14 +207,108 @@
     return Object.defineProperty(view, "label", { get: () => I18N.pick(raw), enumerable: true, configurable: true });
   }
 
-  /** Status of any stage of the current event, counting shipped and saved results. */
+  const resolvedEvents = new WeakMap();
+  function resolveEvent(event) {
+    const views = S.resolveEvent(event, (id) => readStageSave(event.id, id).results);
+    resolvedEvents.set(event, views);
+    return views;
+  }
+
+  function resolveStage(event, stageId) {
+    return (resolvedEvents.get(event) || resolveEvent(event)).get(stageId);
+  }
+
+  /** Status of any stage from the same settled view used for qualification and routing. */
   function stageStatusOf(event, stageId) {
-    const view = S.stageView(event, stageId);
-    if (!view.teams) return "unset";
-    if (state.stage && state.event === event && state.stage.id === stageId && simulatable(view)) return S.stageStatus(view, state.results.size);
-    const saved = store.readStage(event.id, stageId);
-    const entered = S.resultsFromKeys(saved && saved.results, view.keys);
-    return S.stageStatus(view, S.mergeResults(S.checkShippedResults(view).kept, entered).merged.size);
+    const view = resolveStage(event, stageId);
+    return S.stageStatus(view, view.results.size);
+  }
+
+  const heldCardPicks = (card) => state.heldCards.get(card)?.length || 0;
+  const clearHeldCardPicks = (card) => state.heldCards.delete(card);
+
+  function installCards(entries, view) {
+    const playoffs = view.type === "playoffs";
+    const { cards, held } = S.partitionStageCards(entries, view.keys || [], playoffs, S.QUARTERFINALS);
+    state.heldCards = held;
+    state.cards = cards;
+    if (!simulatable(view) || cards.length) return;
+    state.cards = defaultCards(view);
+    if (!state.cards.length) state.cards = [playoffs ? App.emptyPlayoffCard(defaultCardName("A"))
+      : { name: defaultCardName("A"), slots: [[-1, -1], new Array(6).fill(-1), [-1, -1]] }];
+  }
+
+  function canonicalStageCards(stageId) {
+    if (state.stage?.id === stageId && simulatable(state.stage)) {
+      return S.mergeStageCards(state.cards, new Map(state.heldCards), state.stage.keys);
+    }
+    return readStageSave(state.event.id, stageId).cards || [];
+  }
+
+  /** Installs final keyed card lists (after the share caller's add/replace merge). */
+  function installStageCards(entries) {
+    const byStage = Array.isArray(entries) ? { [state.stage.id]: entries } : entries;
+    const eventId = state.event.id;
+    for (const [id, cards] of Object.entries(byStage)) {
+      if (!resolveStage(state.event, id) || !Array.isArray(cards)) continue;
+      writeStageSave(eventId, id, { ...readStageSave(eventId, id), cards });
+      if (id !== state.stage.id) continue;
+      installCards(cards, state.stage);
+      state.activeCard = null;
+      renderInactive();
+      if (simulatable(state.stage)) { App.renderPickem(); App.renderScenario(); }
+    }
+  }
+
+  function fixtureKeyFor(keys) {
+    const index = new Map(keys.map((key, i) => [key, i]));
+    return ({ round, a, b }) => index.has(a) && index.has(b) ? S.matchKey(round, index.get(a), index.get(b)) : null;
+  }
+
+  function walkFixtures(fixed, forced = null, prob = null) {
+    const { type, series, rounds } = state.stage;
+    const matrix = prob || state.teams.map(() => state.teams.map(() => 0.5));
+    const walk = type === "playoffs" ? (prob ? S.runBracketScenario : S.runPartialBracketScenario)
+      : (prob ? S.runScenario : S.runPartialScenario);
+    return walk(matrix, { fixed, forced, rounds, series, mode: "chalk" });
+  }
+
+  function installPins(entries) {
+    const keys = state.stage.keys || [];
+    const fieldPins = S.partitionStageResults(entries, keys).active;
+    const valid = new Set(fieldPins.length ? walkFixtures(state.results, S.resultsFromKeys(fieldPins, keys), state.model?.prob)
+      .trace.filter((m) => m.key != null && !m.fixed).map((m) => m.key) : []);
+    const keyOf = fixtureKeyFor(keys);
+    const { active, held } = S.partitionStageResults(entries, keys, (r) => valid.has(keyOf(r)));
+    state.single.forced = S.resultsFromKeys(active, keys);
+    state.heldPins = held;
+  }
+
+  function installResolvedResults(view) {
+    state.shippedResults = new Map(view.shippedResults);
+    state.results = new Map(view.results);
+    state.heldResults = view.inactiveResults.slice();
+    state.dataWarnings = [...view.warnings];
+    if (store.newerData) state.dataWarnings.push({ code: "newerData", values: {} });
+    if (simulatable(view)) state.single.openRound = (view.type === "playoffs"
+      ? S.settleBracket(state.results) : walkFixtures(state.results)).openRound;
+    if (view.replaced.length) state.single.notice = { key: "notice.replacedByOfficial", values: { n: view.replaced.length } };
+  }
+
+  /** After a committed real-result save, update all descendants without changing the active route. */
+  function refreshResolvedEvent() {
+    if (!state.event || !state.stage) return;
+    const view = resolveEvent(state.event).get(state.stage.id);
+    if (fieldSignature(view) !== fieldSignature(state.stage)) {
+      loadStage(state.event.id, state.stage.id);
+      return;
+    }
+    const pins = simulatable(view) ? canonicalPins() : state.heldPins;
+    state.stage = localizedView({ ...view });
+    installResolvedResults(view);
+    installPins(pins);
+    renderStageBar();
+    renderStageTexts();
   }
 
   /** First live stage, else the first upcoming stage with teams, else the last stage. */
@@ -176,63 +321,45 @@
   function loadStage(eventId, stageId) {
     const event = events.find((e) => e.id === eventId) || events[0];
     if (!event.stages.some((st) => st.id === stageId)) stageId = defaultStageId(event);
-    const view = localizedView(S.stageView(event, stageId));
+    const view = localizedView({ ...resolveStage(event, stageId) });
+    if (App.resultsDrawerOpen?.() && (state.event !== event || state.stage?.id !== stageId || !simulatable(view))) App.closeResults();
     state.event = event;
     state.stage = view;
+    state.teams = view.teams || [];
     state.eventAdjusts = { ...((store.readEvent(event.id) || {}).adjusts || {}) };
     state.replay = null;
+    state.activeCard = null;
+    state.matchup = { a: 0, b: 1 };
+    state.countLast = {};
+    resetRuns();
     document.body.classList.toggle("stage-unset", !simulatable(view));
     document.body.classList.toggle("stage-playoffs", view.type === "playoffs");
-    if (!simulatable(view)) {
-      state.single = newSingle();
-      renderStageBar();
-      renderStageTexts();
-      App.renderTimeline();
-      clearTimeout(state.many.timer);
-      state.many.token++;
-      return;
-    }
+    document.body.classList.toggle("stage-no-odds", simulatable(view) && !modelReady(view));
 
-    const saved = store.readStage(event.id, stageId) || {};
-    state.teams = view.teams;
+    const saved = readStageSave(event.id, stageId);
+    const draft = readDraft(event.id, stageId);
+    state.single = newSingle(new Map(), draft.unavailable);
     state.overrides = { ...(saved.overrides || {}) };
-    computeAdjusts();
-    const cards = S.cardsFromKeys(saved.cards, view.keys);
-    state.cards = cards.length ? cards : defaultCards(view);
-    if (view.type === "playoffs") state.cards = state.cards.filter((c) => c.picks);
-    if (!state.cards.length) state.cards = [view.type === "playoffs" ? App.emptyPlayoffCard(defaultCardName("A")) : { name: defaultCardName("A"), slots: [[-1, -1], new Array(6).fill(-1), [-1, -1]] }];
     state.target = saved.target || 5;
-    state.many.view = saved.view === "avg" || Number.isInteger(saved.view) ? saved.view : "avg";
-    const unsaved = unsavedDrafts.get(draftScope());
-    const forced = unsaved ? S.resultsFromKeys(unsaved, view.keys) : store.readBracketDraft(event.id, stageId, view.keys);
-    state.single = newSingle(forced, !!unsaved || !store.available);
-    state.many.data = null;
-    state.many.pendingKey = null;
-    state.matchup = { a: 0, b: 1 };
-    state.activeCard = null;
-
-    const shipped = S.checkShippedResults(view);
-    const { merged, replaced } = S.mergeResults(shipped.kept, S.resultsFromKeys(saved.results, view.keys));
-    state.shippedResults = shipped.kept;
-    state.results = merged;
-    state.dataWarnings = shipped.warnings;
-    if (replaced.length) state.single.notice = { key: "notice.replacedByOfficial", values: { n: replaced.length } };
+    state.many.view = Number.isInteger(saved.view) && SWEEP[saved.view] != null ? saved.view : "avg";
+    computeAdjusts();
     updateModel();
-    App.settleResults();
-    // Evaluate restored pins against settled real results and the newly loaded model.
-    App.reconcileBracketPins();
-    save();
-    if (store.newerData) state.dataWarnings = [...state.dataWarnings, { code: "newerData", values: {} }];
+    installCards(saved.cards, view);
+    installResolvedResults(view);
+    installPins(draft.pins);
 
+    renderStageBar();
     renderStageTexts();
     App.renderTimeline();
-    App.renderPickem();
-    App.buildRatingsTable();
-    App.renderAbout();
-    App.syncControls();
     $("oddsView").value = $("oddsViewLab").value = String(state.many.view);
     $("rankChipLabel").textContent = state.many.view === "avg" ? t("common.blendAll") : weightLabel(SWEEP[state.many.view]);
+    if (!simulatable(view)) return;
+    App.renderPickem();
+    App.renderAbout();
+    App.syncControls();
+    if (modelReady(view)) App.buildRatingsTable();
     renderModel(true);
+    if (App.resultsDrawerOpen?.()) App.renderResultsDrawer();
   }
 
   /** Titles and notes that depend on the stage type, in the current language. */
@@ -246,19 +373,49 @@
     $("sensTitle").textContent = t(po ? "odds.sensTitlePlayoffs" : "odds.sensTitleSwiss");
     $("sensMetric").textContent = t(po ? "odds.sensMetricPlayoffs" : "odds.sensMetricSwiss");
     if (!simulatable(view)) {
-      $("stageEmpty").innerHTML = view.teams
-        ? `<h2>${esc(view.label)}</h2><p class="lede">${t("stage.unsupported")}</p>`
-        : `<h2>${th("stage.unsetTitle", { stage: view.label })}</h2><p class="lede">${th("stage.unsetText", { stage: view.label })}</p>`;
+      const qualification = view.qualification;
+      const source = qualification && resolveStage(event, qualification.from);
+      const detail = view.teams ? t("stage.unsupported")
+        : qualification?.reason === "invite-collision" ? t("stage.qualificationCollision")
+        : source ? th("stage.qualificationWaiting", { stage: stageName(source), n: source.results.size, total: source.totalMatches })
+        : th("stage.unsetText", { stage: view.label });
+      $("stageEmpty").innerHTML = `<h2>${th("stage.unsetTitle", { stage: view.label })}</h2><p class="lede">${detail}</p>`;
     }
+    renderNoOdds();
+    renderInactive();
   }
 
+  function renderNoOdds(page = currentPage()) {
+    const box = $("stageNoOdds");
+    if (!box) return;
+    box.hidden = !simulatable(state.stage) || modelReady() || (page !== "odds" && page !== "model");
+    box.textContent = t("stage.noOdds");
+  }
+
+  function renderInactive() {
+    const box = $("stageInactive");
+    if (!box) return;
+    const n = state.heldResults.length + state.heldPins.length + state.cards.reduce((total, card) => total + heldCardPicks(card), 0);
+    box.hidden = !n;
+    const text = n ? t("stage.inactive", { n }) : "";
+    if (box.textContent !== text) box.textContent = text;
+  }
+
+  let barEvent;
   function renderStageBar() {
-    $("stageBar").innerHTML = state.event.stages.map((st) => {
-      const status = stageStatusOf(state.event, st.id);
-      const current = st.id === state.stage.id;
-      return `<button class="stage-btn ${status}" data-stage="${esc(st.id)}" aria-current="${current ? "page" : "false"}">
-        <span class="stage-name">${esc(stageName(st))}</span><span class="stage-badge">${t("stage.status." + status)}</span></button>`;
-    }).join("");
+    const bar = $("stageBar"), { event, stage } = state;
+    if (barEvent !== event) {
+      bar.innerHTML = event.stages.map((st) => `<button class="stage-btn" data-stage="${esc(st.id)}">
+        <span class="stage-name"></span><span class="stage-badge"></span></button>`).join("");
+      barEvent = event;
+    }
+    event.stages.forEach((st, i) => {
+      const button = bar.children[i], status = stageStatusOf(event, st.id);
+      button.className = `stage-btn ${status}`;
+      button.setAttribute("aria-current", st.id === stage.id ? "page" : "false");
+      button.firstElementChild.textContent = stageName(st);
+      button.lastElementChild.textContent = t("stage.status." + status);
+    });
   }
 
   // ------------------------------------------------------------ motion helpers
@@ -339,32 +496,35 @@
       if (!sec.hidden && changed) { sec.classList.remove("entering"); void sec.offsetWidth; sec.classList.add("entering"); }
     });
     writeRoute(name);
+    renderNoOdds(name);
+    App.renderTimeline();
     if (name === "bracket") requestAnimationFrame(App.drawFlow);
+    if (name === "picks" && changed && simulatable(state.stage)) App.renderPickem();
   }
 
   // ------------------------------------------------------------ model
 
   function updateModel() {
-    state.model = S.buildModel(state.teams, state.settings, state.adjusts);
+    state.model = modelReady() ? S.buildModel(state.teams, state.settings, state.adjusts) : null;
   }
 
   function renderModel(immediate) {
+    App.renderScenario();
+    if (!modelReady()) return;
     App.updateModelLabels();
     App.updateRatings();
     App.renderMatchup();
     App.renderMatrix();
-    App.renderScenario();
     App.renderSweep();
     App.renderBacktest();
     requestMany(immediate ? 0 : 350);
-    renderStageBar();
   }
 
   function recompute(immediate = false, { commit = true } = {}) {
     if (!simulatable(state.stage)) return;
     updateModel();
     if (commit) {
-      App.reconcileBracketPins();
+      installPins(canonicalPins());
       save();
     }
     renderModel(immediate);
@@ -381,31 +541,83 @@
   const RUN_CACHE_SIZE = 8;
   const runCache = new Map(), inflight = new Map();
   /** Everything a run depends on except the fixed results. The VRS weight is not part of it: runs cover every SWEEP weight. */
-  const baseKey = () => JSON.stringify([state.event.id, state.stage.id, state.settings.vrsScale, state.settings.hltvScaleMode,
-    state.settings.hltvScaleManual, state.adjusts, state.many.count, state.many.seed]);
+  const baseKey = () => JSON.stringify([state.event?.id, state.stage?.id, fieldSignature(state.stage), state.settings.vrsScale,
+    state.settings.hltvScaleMode, state.settings.hltvScaleManual, state.adjusts, state.many.count, state.many.seed]);
   const runKeyFor = (fixed) => baseKey() + "|" + JSON.stringify([...fixed].sort());
   const sweepKey = () => runKeyFor(activeResults());
-  const cachedRun = (fixed) => runCache.get(runKeyFor(fixed)) || null;
+  const cachedRun = (fixed) => (modelReady() && runCache.get(runKeyFor(fixed))) || null;
+
+  function resetRuns() {
+    const m = state.many;
+    clearTimeout(m.timer);
+    Object.assign(m, { timer: 0, token: m.token + 1, running: false, data: null, pendingKey: null, status: null });
+    trackingRequest = null;
+    document.body.classList.remove("simulating");
+    $("run").disabled = !modelReady();
+    $("progress").style.width = "0";
+    renderStatus();
+  }
 
   /** The run for a set of fixed results: from the cache, from a run already in flight, or simulated now. */
   function getRun(fixed, onProgress = null) {
-    const key = runKeyFor(fixed), base = baseKey();
+    if (!modelReady()) return Promise.resolve(null);
+    const base = baseKey(), key = base + "|" + JSON.stringify([...fixed].sort());
     if (runCache.has(key)) { const d = runCache.get(key); runCache.delete(key); runCache.set(key, d); return Promise.resolve(d); }
     if (inflight.has(key)) return inflight.get(key);
     const job = simulateSweep({ fixed, count: state.many.count, seed: state.many.seed, onProgress, isStale: () => baseKey() !== base })
       .then((data) => {
-        inflight.delete(key);
         if (data) {
           runCache.set(key, data);
           while (runCache.size > RUN_CACHE_SIZE) runCache.delete(runCache.keys().next().value);
         }
         return data;
-      });
+      })
+      .finally(() => inflight.delete(key));
     inflight.set(key, job);
     return job;
   }
 
+  function trackingSelection() {
+    const endpoints = S.trackingEndpoints({
+      range: App.timelineRange?.(), point: App.viewingPoint(), completed: App.completeRounds(),
+      replay: state.replay, results: state.results,
+    });
+    const { baseRound, endRound, live, baseline, destination } = endpoints;
+    const baselineKey = baseline == null ? null : runKeyFor(baseline), destinationKey = runKeyFor(destination);
+    // Raw sweeps are independent of card layout, target and the odds weight selected for display.
+    return { endpoints, baselineKey, destinationKey, identity: JSON.stringify([baseRound, endRound, live, baselineKey, destinationKey]) };
+  }
+
+  let trackingRequest;
+  /** Tracking renderers read only exact endpoint sweeps, scheduling cache misses on the visible Picks page. */
+  function trackingContext() {
+    if (!simulatable(state.stage)) return null;
+    const { endpoints, baselineKey, destinationKey, identity } = trackingSelection();
+    if (!modelReady()) return { ...endpoints, baselineRun: null, destinationRun: null, identity };
+    const baselineRun = runCache.get(baselineKey) || null, destinationRun = runCache.get(destinationKey) || null;
+    if (currentPage() === "picks") {
+      if (trackingRequest?.identity !== identity) trackingRequest = { identity, pending: new Set() };
+      const request = trackingRequest;
+      const load = (key, fixed) => {
+        if (request.pending.has(key)) return;
+        request.pending.add(key);
+        getRun(fixed).then((data) => {
+          request.pending.delete(key);
+          if (data && trackingRequest === request && modelReady() && currentPage() === "picks"
+              && runCache.has(key) && trackingSelection().identity === identity && !isEditing()) App.renderPickem();
+        }, (error) => {
+          request.pending.delete(key);
+          console.error(error);
+        });
+      };
+      if (!destinationRun) load(destinationKey, endpoints.destination);
+      if (baselineKey != null && !baselineRun) load(baselineKey, endpoints.baseline);
+    }
+    return { ...endpoints, baselineRun, destinationRun, identity };
+  }
+
   function requestMany(delay) {
+    if (!modelReady()) return;
     const key = sweepKey();
     if (key === state.many.pendingKey) return;
     state.many.pendingKey = key;
@@ -424,14 +636,14 @@
     m.status = { count: m.count, ms };
     renderStatus();
     App.renderMany();
-    App.updateAllCards();
-    if (App.scheduleTrend) App.scheduleTrend();
+    App.renderPickem();
+    if (modelReady()) App.scheduleTrend?.();
   }
 
   /** Simulation results behind the odds shown in the Pick'Em panel and finish table: one weight, or all weights pooled. */
   function viewData() {
     const d = state.many.data;
-    if (!d) return null;
+    if (!modelReady() || !d) return null;
     return state.many.view === "avg" ? d.pooled : d.runs[state.many.view];
   }
   /** Simulation status line: the last finished run, or "Simulating…" while one is in progress. */
@@ -457,8 +669,8 @@
     state.many.view = view;
     $("oddsView").value = $("oddsViewLab").value = String(view);
     $("rankChipLabel").textContent = view === "avg" ? t("common.blendAll") : weightLabel(SWEEP[view]);
-    App.renderMany();
-    App.renderPickem();
+    if (modelReady()) App.renderMany();
+    if (simulatable(state.stage)) App.renderPickem();
     save();
   }
 
@@ -467,8 +679,9 @@
    * Resolves to { count, type, cache, runs: [{ codes, count, counts }], pooled }, or null when `isStale()` turns true.
    */
   async function simulateSweep({ fixed, count, seed, onProgress = null, isStale = () => false }) {
+    if (!modelReady()) return null;
     const probs = SWEEP.map((w) => S.buildModel(state.teams, { ...state.settings, vrsWeight: w }, state.adjusts).prob);
-    const playoffs = state.stage.type === "playoffs", n = state.teams.length;
+    const { type } = state.stage, playoffs = type === "playoffs", n = state.teams.length;
     const play = { fixed: new Map(fixed), series: App.seriesRule(), rounds: state.stage.rounds };
     const simulate = playoffs ? S.simulateBracket : S.simulateBatch;
     const tally = playoffs ? (codes, total) => S.tallyReach(codes, total) : (codes, total) => S.tally(codes, n, total);
@@ -493,13 +706,14 @@
       for (let k = 0; k < SWEEP.length; k++) pooled.set(runs[k].subarray(s * n, (s + 1) * n), (s * SWEEP.length + k) * n);
     }
     return {
-      count, cache: new Map(), type: state.stage.type,
+      count, cache: new Map(), type,
       runs: runs.map((codes) => ({ codes, count, counts: tally(codes, count) })),
       pooled: { codes: pooled, count: total, counts: tally(pooled, total) },
     };
   }
 
   async function runMany() {
+    if (!modelReady()) return;
     const m = state.many;
     const token = ++m.token;
     const key = m.pendingKey;
@@ -507,10 +721,11 @@
     m.running = true;
     $("run").disabled = true;
     renderStatus();
-    const data = await getRun(activeResults(), (f) => { $("progress").style.width = (100 * f) + "%"; });
-    if (!data || token !== m.token) return; // superseded; the run stays cached for later
+    const current = () => token === m.token && key === m.pendingKey;
+    const data = await getRun(activeResults(), (f) => { if (current()) $("progress").style.width = (100 * f) + "%"; });
+    if (!data || !current() || key !== sweepKey()) return; // superseded; the run stays cached for later
     applyRun(data, key, Math.round(performance.now() - started));
-    setTimeout(() => ($("progress").style.width = "0"), 400);
+    setTimeout(() => { if (token === m.token) $("progress").style.width = "0"; }, 400);
   }
 
   // ------------------------------------------------------------ picks lock
@@ -533,8 +748,8 @@
   const lockData = () => getRun(new Map());
   /** The lock run's data for the current odds view. */
   async function lockViewData() {
-    const d = await lockData();
-    return d && (state.many.view === "avg" ? d.pooled : d.runs[state.many.view]);
+    const base = baseKey(), d = await lockData();
+    return d && modelReady() && base === baseKey() ? (state.many.view === "avg" ? d.pooled : d.runs[state.many.view]) : null;
   }
 
   // ------------------------------------------------------------ view mode (logos only)
@@ -596,8 +811,10 @@
     App.renderTimeline();
     if (!simulatable(state.stage)) return;
     renderStatus();
-    App.buildRatingsTable(); App.updateRatings(); App.renderAbout(); App.syncControls();
-    App.renderMatchup(); App.renderMatrix(); App.renderScenario(); App.renderPickem(); App.renderBacktest(); App.renderMany();
+    App.renderAbout(); App.syncControls(); App.renderScenario(); App.renderPickem();
+    if (modelReady()) {
+      App.buildRatingsTable(); App.updateRatings(); App.renderMatchup(); App.renderMatrix(); App.renderBacktest(); App.renderMany();
+    }
     if (App.resultsDrawerOpen()) App.renderResultsDrawer();
   }
 
@@ -656,6 +873,6 @@
     if (events.length > 1) select.value = state.event.id;
   }
 
-  Object.assign(App, { I18N, t, th, fmtNum, fmtInt, fmtDate, noticeText, stageName, defaultCardName, renderStageTexts, renderStatus, renderOddsOptions, applyStatic, setLanguage, relocalize, MAX_CARDS, cardTag, cardNameInput, cardComplete, isEditing, simulateSweep, getRun, cachedRun, lockData, lockViewData, stageLocked, cardModeNow, todayISO, reducedMotion, animateHeight, durationFor, countTo, S, N, DEFAULT_SEED, $, esc, pct, signed, events, SWEEP, MAX_PER_WEIGHT, CARD_COLORS, state, scoresHTML, teamChip, teamLogo, store, save, saveBracketDraft, computeAdjusts, ownResults, activeResults, defaultCards, defaultStageId, stageStatusOf, loadStage, renderStageBar, writeRoute, openRoute, showPage, simulatable, recompute, sweepKey, requestMany, viewData, weightLabel, viewLabel, setView, runMany, applyViewMode, bindViewMode, bindTabs, boot });
+  Object.assign(App, { I18N, t, th, fmtNum, fmtInt, fmtDate, noticeText, stageName, defaultCardName, renderStageTexts, renderStatus, renderOddsOptions, applyStatic, setLanguage, relocalize, MAX_CARDS, cardTag, cardNameInput, cardComplete, isEditing, simulateSweep, getRun, cachedRun, trackingContext, lockData, lockViewData, stageLocked, cardModeNow, todayISO, reducedMotion, animateHeight, durationFor, countTo, S, N, DEFAULT_SEED, $, esc, pct, signed, events, SWEEP, MAX_PER_WEIGHT, CARD_COLORS, state, scoresHTML, teamChip, teamLogo, store, save, saveBracketDraft, computeAdjusts, ownResults, activeResults, defaultCards, defaultStageId, stageStatusOf, loadStage, renderStageBar, writeRoute, openRoute, showPage, simulatable, modelReady, resolveStage, refreshResolvedEvent, heldCardPicks, clearHeldCardPicks, canonicalStageCards, installStageCards, recompute, sweepKey, requestMany, viewData, weightLabel, viewLabel, setView, runMany, applyViewMode, bindViewMode, bindTabs, boot });
   document.addEventListener("DOMContentLoaded", boot);
 })();

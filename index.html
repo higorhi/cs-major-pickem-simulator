@@ -68,6 +68,8 @@
 
 <main>
   <section class="panel stage-empty" id="stageEmpty"></section>
+  <p class="panel" id="stageNoOdds" data-i18n="stage.noOdds" hidden></p>
+  <p class="panel" id="stageInactive" role="status" hidden></p>
 
   <!-- ===================================================== MY PICKS -->
   <section class="tab" id="tab-picks" role="tabpanel">
@@ -104,8 +106,8 @@
           <div class="sweep-head">
             <div class="sweep-title">
               <p class="note" data-i18n="sweep.note"></p>
-              <div class="pop" id="biasPop"><button class="tipicon" aria-expanded="false" aria-controls="biasBox" data-i18n-title="bias.title">?</button>
-              <div class="popbox biases" id="biasBox" role="dialog" data-i18n-aria-label="bias.title" hidden><b class="poptitle" data-i18n="bias.heading"></b>
+              <div class="pop" id="biasPop"><button type="button" class="tipicon" popovertarget="biasBox" aria-haspopup="dialog" aria-expanded="false" aria-controls="biasBox" data-i18n-aria-label="bias.title">?</button>
+              <div class="popbox biases bias-popover" id="biasBox" popover="auto" role="dialog" tabindex="-1" autofocus data-i18n-aria-label="bias.title"><b class="poptitle" data-i18n="bias.heading"></b>
             <h4 data-i18n="bias.recency"></h4>
             <p data-i18n-html="bias.recencyHltv"></p>
             <p data-i18n-html="bias.recencyVrs"></p>
@@ -156,7 +158,7 @@
         <button type="button" class="btn" id="clearPins" data-i18n="bracket.clearPins"></button>
         <button type="button" class="btn" id="undoPins" data-i18n="bracket.undoPins" hidden></button>
         <button type="button" class="btn" id="bracketNext" hidden></button>
-        <label class="field inline-field" data-i18n-title="bracket.weightTitle"><span data-i18n="header.model"></span>
+        <label class="field inline-field bracket-model-only" data-i18n-title="bracket.weightTitle"><span data-i18n="header.model"></span>
           <input type="range" id="scenarioWeight" min="0" max="100" step="5" data-i18n-aria-label="bracket.weightLabel">
           <span class="num readout-sm" id="scenarioWeightReadout"></span>
         </label>
@@ -182,14 +184,16 @@
         <span><i class="swatch loss"></i><span data-i18n="legend.losers"></span></span>
         <span data-i18n="legend.width"></span>
 
-        <span>↯ <span data-i18n="legend.upset"></span></span>
+        <span class="bracket-model-only">↯ <span data-i18n="legend.upset"></span></span>
         <span data-i18n="legend.badges"></span>
         <span data-i18n="legend.trace"></span>
       </div>
       <div class="bracket-scroll" tabindex="0" data-i18n-aria-label="bracket.scrollLabel">
         <div class="board" id="board"><canvas class="flow" id="flow" aria-hidden="true"></canvas><div class="rounds" id="bracket"></div></div>
       </div>
-      <div class="pbracket" id="pbracket" data-i18n-aria-label="bracket.playoffLabel"></div>
+      <div class="playoff-scroll" role="region" tabindex="0" data-i18n-aria-label="bracket.playoffLabel">
+        <div class="pbracket" id="pbracket"></div>
+      </div>
     </div>
   </section>
 
@@ -360,6 +364,7 @@
 <script src="js/storage.js"></script>
 <script src="js/backtest.js"></script>
 <script src="js/playoffs.js"></script>
+<script src="js/tracking.js"></script>
 <script src="js/i18n.js"></script>
 <script src="js/i18n/en.js"></script>
 <script src="js/i18n/pt-BR.js"></script>

@@ -26,6 +26,7 @@
     document.querySelectorAll("#countPresets button").forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.count === state.many.count)));
     const gap100 = S.logistic(100 * Math.LN10 * S.GLICKO_G / s.vrsScale);
     $("upsetsReadout").textContent = t(s.vrsScale === 400 ? "upsets.valve" : s.vrsScale < 400 ? "upsets.fewer" : "upsets.more");
+    if (!App.modelReady()) return;
     let fav = 0;
     const n = state.teams.length;
     const pairs = state.stage.type === "playoffs" ? S.QUARTERFINALS : [...Array(n / 2).keys()].map((i) => [i, i + n / 2]);
@@ -98,18 +99,8 @@
       document.querySelectorAll("#matrixFormat button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
       renderMatrix();
     });
-    const pop = $("biasPop"), box = $("biasBox"), popBtn = pop.querySelector("button");
-    const setPop = (open) => { box.hidden = !open; popBtn.setAttribute("aria-expanded", String(open)); };
-    popBtn.addEventListener("click", () => setPop(box.hidden));
-    document.addEventListener("click", (e) => { if (!box.hidden && !pop.contains(e.target) && !e.target.closest("[data-open-bias]")) setPop(false); });
-    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !box.hidden) { setPop(false); popBtn.focus(); } });
+    bindRankingPopover();
     document.addEventListener("click", (e) => {
-      if (e.target.closest("[data-open-bias]")) {
-        App.showPage("picks");
-        $("sweep").open = true;
-        $("sweep").scrollIntoView({ behavior: "smooth", block: "start" });
-        setPop(true);
-      }
       const sc = e.target.closest("[data-scroll]");
       if (sc) $(sc.dataset.scroll).scrollIntoView({ behavior: "smooth", block: "start" });
     });
@@ -121,9 +112,79 @@
     });
   }
 
+  function bindRankingPopover() {
+    const btn = $("biasPop").querySelector("button"), box = $("biasBox");
+    if (typeof box.showPopover !== "function") { btn.hidden = box.hidden = true; return; }
+    const sweep = $("sweep"), picks = $("tab-picks"), vv = window.visualViewport;
+    const open = () => box.matches(":popover-open");
+    const close = () => { if (open()) box.hidePopover(); };
+    const visible = () => App.modelReady() && sweep.open && !picks.hidden && btn.getClientRects().length;
+    // Inline geometry overrides the shared, absolutely positioned .popbox styles.
+    Object.assign(box.style, { position: "fixed", inset: "auto", margin: "0" });
+
+    function position() {
+      if (!visible()) { close(); return; }
+      const anchor = btn.getBoundingClientRect(), root = document.documentElement;
+      const x = vv?.offsetLeft ?? 0, y = vv?.offsetTop ?? 0;
+      const width = vv?.width ?? root.clientWidth, height = vv?.height ?? root.clientHeight;
+      if (anchor.bottom <= y || anchor.top >= y + height || anchor.right <= x || anchor.left >= x + width) {
+        close();
+        return;
+      }
+      const gap = 8, right = x + width - gap, bottom = y + height - gap;
+      const below = bottom - anchor.bottom - gap, above = anchor.top - gap - (y + gap);
+      box.style.maxWidth = `${Math.max(0, width - 2 * gap)}px`;
+      const naturalHeight = box.scrollHeight + box.offsetHeight - box.clientHeight;
+      const placeBelow = naturalHeight <= below || below >= above;
+      const space = placeBelow ? below : above;
+      // If neither side has useful space, let the dialog overlap the trigger rather than crush its text.
+      box.style.maxHeight = `${Math.max(0, Math.min(640, height - 2 * gap, space >= 120 ? space : height))}px`;
+      const left = Math.max(x + gap, Math.min(anchor.left, right - box.offsetWidth));
+      const top = Math.max(y + gap, Math.min(placeBelow ? anchor.bottom + gap : anchor.top - gap - box.offsetHeight,
+        bottom - box.offsetHeight));
+      box.style.left = `${left}px`;
+      box.style.top = `${top}px`;
+    }
+
+    let frame = 0;
+    function schedulePosition() {
+      if (!frame) frame = requestAnimationFrame(() => { frame = 0; if (open()) position(); });
+    }
+    const repositionIfOpen = () => { if (open()) schedulePosition(); };
+    box.addEventListener("beforetoggle", (e) => {
+      const opening = e.newState === "open";
+      if (opening && !visible()) { e.preventDefault(); return; }
+      btn.setAttribute("aria-expanded", String(opening));
+      if (opening) schedulePosition();
+    });
+    window.addEventListener("scroll", repositionIfOpen, { capture: true, passive: true });
+    window.addEventListener("resize", repositionIfOpen);
+    vv?.addEventListener("scroll", repositionIfOpen);
+    vv?.addEventListener("resize", repositionIfOpen);
+    const resize = new ResizeObserver(repositionIfOpen);
+    resize.observe(sweep);
+    resize.observe($("pickemPanel"));
+    const visibility = new MutationObserver(() => { if (open() && !visible()) close(); });
+    visibility.observe(sweep, { attributes: true, attributeFilter: ["open", "hidden"] });
+    visibility.observe(picks, { attributes: true, attributeFilter: ["hidden"] });
+    visibility.observe(document.body, { attributes: true, attributeFilter: ["class"] });
+    // Close at the start of the exit animation, before <details> actually loses its open attribute.
+    sweep.querySelector("summary").addEventListener("click", close);
+
+    document.addEventListener("click", (e) => {
+      if (!App.modelReady() || !e.target.closest("[data-open-bias]")) return;
+      App.showPage("picks");
+      sweep.open = true;
+      btn.scrollIntoView({ behavior: "instant", block: "center" });
+      btn.focus({ preventScroll: true });
+      box.showPopover({ source: btn });
+    });
+  }
+
   // ------------------------------------------------------------ model tab views
 
   function buildRatingsTable() {
+    if (!App.modelReady()) return;
     $("ratingsTable").innerHTML = `<thead><tr><th>#</th><th>${t("common.team")}</th><th>VRS</th><th>HLTV</th>
       <th title="${t("ratings.signalTitle", { rank: "VRS" })}">${t("ratings.signal", { rank: "VRS" })}</th><th title="${t("ratings.signalTitle", { rank: "HLTV" })}">${t("ratings.signal", { rank: "HLTV" })}</th></tr></thead><tbody>` +
       state.teams.map((t, i) => `<tr><td class="seed num">${i + 1}</td><td>${teamChip(i)}</td><td class="num">${t.vrs}</td><td class="num">${t.hltv}</td>
@@ -147,6 +208,7 @@
   }
 
   function updateRatings() {
+    if (!App.modelReady()) return;
     const m = state.model;
     state.teams.forEach((_, i) => {
       $("rv" + i).textContent = signed(S.natsToElo(m.vrsNats[i]));
@@ -155,6 +217,7 @@
   }
 
   function renderMatchup() {
+    if (!App.modelReady()) return;
     const { a, b } = state.matchup, m = state.model;
     const grid = (side, chosen, other) => state.teams.map((tm, i) => `<button class="logobtn ${i === chosen ? "sel" : ""} ${i === other ? "taken" : ""}" data-side="${side}" data-team="${i}"
       aria-pressed="${i === chosen}" title="${esc(tm.name)} · VRS ${tm.vrs} · HLTV ${tm.hltv}" aria-label="${esc(tm.name)}">${teamLogo(i)}</button>`).join("");
@@ -177,6 +240,7 @@
   }
 
   function renderMatrix() {
+    if (!App.modelReady()) return;
     const m = state.model, bo3 = state.matrixFmt === "bo3";
     const head = state.teams.map((tm, i) => `<th title="${esc(tm.name)}">${teamLogo(i)}</th>`).join("");
     const body = state.teams.map((tm, a) => `<tr><th class="rowh" scope="row">${teamChip(a)}</th>` +
@@ -189,6 +253,7 @@
   }
 
   function renderAbout() {
+    if (!App.modelReady()) return;
     const sources = (state.stage.sources || []).map((s) => `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.label)}</a>`).join(" · ");
     const asOf = state.stage.ratingsAsOf || {};
     const chip = (cls, key) => `<span class="chip ${cls}">${t("about.chip." + key)}</span>`;
@@ -234,7 +299,7 @@
   }
 
   function renderMany() {
-    if (!state.many.data) return;
+    if (!App.modelReady() || !state.many.data) return;
     $("finishLede").innerHTML = th("odds.lede", { view: viewLabel() });
     if (state.many.data.type === "playoffs") { renderPlayoffOdds(); renderSensitivity(); return; }
     const rows = teamRows();

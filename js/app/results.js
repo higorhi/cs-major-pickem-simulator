@@ -11,11 +11,11 @@
   /** Matches of every round whose pairing is known, from a deterministic play-through with all real results fixed. */
   function knownMatches() {
     const flat = state.teams.map(() => state.teams.map(() => 0.5));
-    const trace = [];
-    if (state.stage.type === "playoffs") S.playBracket(flat, () => 0.5, { fixed: state.results, trace, rounds: state.stage.rounds });
-    else S.playSwiss(flat, () => 0.5, { fixed: state.results, trace, series: state.stage.series });
+    const { trace } = state.stage.type === "playoffs"
+      ? S.runPartialBracketScenario(flat, { fixed: state.results, rounds: state.stage.rounds })
+      : S.runPartialScenario(flat, { fixed: state.results, series: state.stage.series });
     const open = App.completeRounds() + 1;
-    return { open, rounds: [...new Set(trace.map((m) => m.round))].filter((r) => r <= open).map((r) => ({ r, matches: trace.filter((m) => m.round === r) })) };
+    return { open, rounds: [...new Set(trace.map((m) => m.round))].filter((r) => r <= open).map((r) => ({ r, matches: trace.filter((m) => m.round === r && m.key != null) })) };
   }
 
   function matchRow(m) {
@@ -30,7 +30,9 @@
   }
 
   function renderResultsDrawer() {
-    if (!state.stage || !state.teams.length) return;
+    if (!App.simulatable(state.stage)) return;
+    const body = $("drawerBody"), focused = body.contains(document.activeElement) ? document.activeElement : null;
+    const expanded = new Set([...body.querySelectorAll("details[open]")].map((el) => el.dataset.round));
     const { open, rounds } = knownMatches();
     const last = state.stage.type === "playoffs" ? 3 : 5;
     const finished = open > last;
@@ -42,10 +44,17 @@
       state.single.notice ? `<b>${esc(App.noticeText(state.single.notice))}</b>` : "",
     ].filter(Boolean).join(" ");
     const earlier = rounds.filter((x) => x.r < open).reverse();
-    $("drawerBody").innerHTML =
+    body.innerHTML =
       (current ? `<div class="rs-round current">${current.matches.map(matchRow).join("")}</div>` : "") +
-      earlier.map((x) => `<details class="rs-past"><summary>${roundTitle(x.r)} <span class="muted">${x.matches.length}/${x.matches.length}</span></summary>
+      earlier.map((x) => `<details class="rs-past" data-round="${x.r}" ${expanded.has(String(x.r)) ? "open" : ""}><summary>${roundTitle(x.r)} <span class="muted">${x.matches.length}/${x.matches.length}</span></summary>
         <div class="collapse-body rs-round">${x.matches.map(matchRow).join("")}</div></details>`).join("");
+    if (focused) {
+      const { key, team } = focused.dataset, round = focused.closest("details")?.dataset.round;
+      const same = key ? body.querySelector(`button[data-key="${key}"][data-team="${team}"]:not(:disabled)`)
+        : round ? body.querySelector(`details[data-round="${round}"] > summary`) : null;
+      if (same?.matches("button") && same.closest("details")) same.closest("details").open = true;
+      (same ?? body.querySelector(".current button:not(:disabled)") ?? $("drawerClose")).focus({ preventScroll: true });
+    }
   }
 
   function openResults() {
@@ -73,9 +82,7 @@
     $("drawerBody").addEventListener("click", (e) => {
       const btn = e.target.closest("button[data-key]"); if (!btn || btn.disabled) return;
       const key = btn.dataset.key, team = +btn.dataset.team;
-      App.setRealResult(key, team);
-      renderResultsDrawer();
-      $("drawerBody").querySelector(`button[data-key="${key}"][data-team="${team}"]`)?.focus({ preventScroll: true });
+      App.setRealResult(key, team); // Refreshes qualification and repaints the open drawer after a committed edit.
     });
   }
 
