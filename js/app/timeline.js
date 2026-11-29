@@ -42,14 +42,18 @@
         ${Array.from({ length: last + 1 }, (_, r) => `<button type="button" class="tl-pt${r === 0 ? " lock" : ""}" data-point="${r}"><i aria-hidden="true"></i><span></span></button>`).join("")}
       </div>
       <button type="button" class="btn" data-results-open></button>
-      <div class="tl-summary"><b class="tl-view"></b><span class="tl-progress"></span><button type="button" class="linkbtn" data-live></button></div>
-      <div class="tl-compare">
-        <div class="tl-actions">
-          <button type="button" class="btn small" data-compare aria-describedby="tl-guidance"></button>
-          <button type="button" class="btn small" data-clear-range></button>
-          <p class="tl-selection" role="status"><span class="tl-range-label"></span><span class="tl-prompt"></span></p>
+      <div class="tl-summary">
+        <b class="tl-view"></b><span class="tl-progress"></span><button type="button" class="linkbtn" data-live></button>
+        <div class="tl-compare" inert>
+          <div class="tl-compare-clip"><div class="tl-compare-body">
+            <div class="tl-actions">
+              <button type="button" class="btn small" data-compare aria-describedby="tl-guidance"></button>
+              <button type="button" class="btn small" data-clear-range></button>
+              <p class="tl-selection" role="status"><span class="tl-range-label"></span><span class="tl-prompt"></span></p>
+            </div>
+            <p class="note" id="tl-guidance"></p>
+          </div></div>
         </div>
-        <p class="note" id="tl-guidance"></p>
       </div>`;
     const find = (selector) => box.querySelector(selector);
     return {
@@ -68,7 +72,7 @@
     const dragging = gesture?.dragging;
     const start = dragging ? gesture.start : null;
     const end = dragging ? gesture.end ?? start : null;
-    const bounds = dragging ? [Math.min(start, end), Math.max(start, end)] : (ui.comparison.hidden ? null : range);
+    const bounds = dragging ? [Math.min(start, end), Math.max(start, end)] : (ui.comparison.inert ? null : range);
     ui.points.forEach((point, r) => {
       point.classList.toggle("in-range", !!bounds && r >= bounds[0] && r < bounds[1]);
       point.classList.toggle("range-end", !!bounds && (r === bounds[0] || r === bounds[1]));
@@ -127,7 +131,7 @@
     text(ui.progress, ` · ${progress}${simulated}`);
     text(ui.live, t("timeline.backToLatest"));
     ui.live.hidden = live;
-    ui.comparison.hidden = !compare;
+    ui.comparison.inert = !compare;
     ui.compare.disabled = !compare || done < 1;
     text(ui.compare, t("timeline.compare"));
     text(ui.clear, t("timeline.clearComparison"));
@@ -170,6 +174,8 @@
 
   function bindTimeline() {
     const box = $("timeline");
+    const compact = window.matchMedia("(max-width: 600px)");
+    compact.addEventListener("change", (e) => { if (e.matches) cancelGesture(); });
     const pointOf = (node) => node?.closest(".tl-pt[data-point]");
     const reached = (point) => point && box.contains(point) && point.classList.contains("reached");
     const hit = (e) => {
@@ -181,11 +187,11 @@
       point.classList.remove("nudge"); void point.offsetWidth; point.classList.add("nudge");
     };
 
-    // Mouse only: touch keeps native scrolling and uses the same buttons as the keyboard.
+    // Wide mouse only: compact and touch users share the native button path with the keyboard.
     window.addEventListener("pointerdown", () => { suppressClick = false; }, true);
     box.addEventListener("pointerdown", (e) => {
       const point = pointOf(e.target);
-      if (!e.isPrimary || e.pointerType !== "mouse" || e.button !== 0 || !reached(point) || !onPicks() || ui.compare.disabled) return;
+      if (compact.matches || !e.isPrimary || e.pointerType !== "mouse" || e.button !== 0 || !reached(point) || !onPicks() || ui.compare.disabled) return;
       gesture = { point, id: e.pointerId, start: +point.dataset.point, x: e.clientX, y: e.clientY, dragging: false, end: null };
     });
     window.addEventListener("pointermove", (e) => {
@@ -222,9 +228,11 @@
     document.addEventListener("keydown", (e) => {
       if (e.key !== "Escape" || (!selecting && !gesture)) return;
       e.preventDefault();
+      const returnFocus = compact.matches && selecting && ui.points.includes(document.activeElement);
       cancelGesture();
       selecting = false; first = null;
       paintComparison();
+      if (returnFocus) ui.compare.focus();
     });
     box.addEventListener("click", (e) => {
       const pt = pointOf(e.target), picks = onPicks();
@@ -240,9 +248,10 @@
       if (e.target.closest("[data-live]")) {
         setViewingPoint(completeRounds());
         ui.points[viewingPoint()].focus({ preventScroll: true });
-      } else if (picks && App.modelReady() && e.target.closest("[data-compare]")) {
+      } else if (picks && e.target.closest("[data-compare]") && !ui.compare.disabled) {
         selecting = !selecting; first = null;
         paintComparison();
+        if (compact.matches && selecting && e.detail === 0) ui.points[0].focus();
       } else if (picks && App.modelReady() && e.target.closest("[data-clear-range]")) {
         range = null; selecting = false; first = null;
         paintComparison();

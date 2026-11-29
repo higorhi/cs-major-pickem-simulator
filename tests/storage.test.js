@@ -40,12 +40,12 @@ test("legacy single-stage data migrates to shared, event and stage keys (copy-on
 
   const st = store.readStage("singapore-2026", "stage-2");
   assert.equal(st.target, 6);
-  assert.deepEqual(st.cards[0].slots, [["the-mongolz", "fut"], ["navi", "nemiga", "g2", "parivision", "1win", "liquid"], ["lynn-vision", null]]);
+  assert.deepEqual(st.cards[0].slots, [["fut", "the-mongolz"], ["1win", "g2", "liquid", "navi", "nemiga", "parivision"], ["lynn-vision"]]);
   assert.deepEqual(st.results, [{ round: 1, a: "navi", b: "parivision", winner: "parivision" }, { round: 1, a: "fut", b: "flyquest", winner: "fut" }]);
   assert.equal(store.readStage("singapore-2026", "stage-1"), null);
 
   // Back to the in-memory shape
-  assert.deepEqual(storage.cardsFromKeys(st.cards, keys)[0].slots, [[6, 0], [4, 1, 2, 12, 3, 10], [14, -1]]);
+  assert.deepEqual(storage.cardsFromKeys(st.cards, keys)[0].slots, [[0, 6], [3, 2, 10, 4, 1, 12], [14, -1]]);
   assert.deepEqual([...storage.resultsFromKeys(st.results, keys)], [["1:4:12", 12], ["1:0:8", 0]]);
 
   // Running again changes nothing
@@ -199,15 +199,15 @@ test("Swiss card edits retain inactive keys across replacement, reorder and relo
   const { cards, held } = storage.partitionStageCards(keyed, changedKeys, false);
   const [first, second] = cards;
   assert.deepEqual(first.slots, [[1, -1], [2, -1, -1, -1, -1, -1], [-1, -1]]);
-  assert.deepEqual(held.get(first), [{ slot: 0, pos: 1, key: "b" }]);
-  assert.deepEqual(held.get(second), [{ slot: 2, pos: 1, key: "b" }]);
+  assert.deepEqual(held.get(first), [{ slot: 0, key: "b" }]);
+  assert.deepEqual(held.get(second), [{ slot: 2, key: "b" }]);
 
   first.name = "Renamed";
   first.slots[1][1] = 3;
   const added = { name: "Same", slots: [[-1, -1], [-1, -1, -1, -1, -1, -1], [-1, -1]] };
   const saved = storage.mergeStageCards([second, added, first], held, changedKeys);
-  assert.deepEqual(saved, [keyed[1], { ...added, slots: added.slots.map((s) => s.map(() => null)) },
-    { name: "Renamed", slots: [["a", "b"], ["c", "e", null, null, null, null], [null, null]] }]);
+  assert.deepEqual(saved, [{ name: "Same", slots: [["d"], [], ["b"]] }, { name: "Same", slots: [[], [], []] },
+    { name: "Renamed", slots: [["a", "b"], ["c", "e"], []] }]);
   assert.equal(store.writeStage(event.id, "stage-3", { cards: saved }), true);
 
   const reloaded = storage.createStore(be).readStage(event.id, "stage-3");
@@ -215,7 +215,7 @@ test("Swiss card edits retain inactive keys across replacement, reorder and relo
   const restored = storage.partitionStageCards(reloaded.cards, ["b", "a", "c", "d", "e"], false);
   assert.equal(restored.held.size, 0);
   assert.deepEqual(restored.cards.map((c) => c.slots), [
-    [[3, -1], [-1, -1, -1, -1, -1, -1], [-1, 0]], added.slots, [[1, 0], [2, 4, -1, -1, -1, -1], [-1, -1]],
+    [[3, -1], [-1, -1, -1, -1, -1, -1], [0, -1]], added.slots, [[1, 0], [2, 4, -1, -1, -1, -1], [-1, -1]],
   ]);
 });
 
@@ -226,16 +226,16 @@ test("card replacement picks, explicit clears and deletion consume only the inte
   const keys = ["c"];
   const { cards, held } = storage.partitionStageCards(keyed, keys, false);
   const [edit, clear, remove] = cards;
-  edit.slots[0][0] = 0;                      // replaces held a, but not held b
+  edit.slots[0][0] = 0;                      // only one held pick can still fit in this group
   held.delete(clear);                         // clear even though the projection already looks empty
   cards.splice(cards.indexOf(remove), 1);      // removal uses the object, not its duplicate name
   const merged = storage.mergeStageCards(cards, held, keys);
-  assert.deepEqual(merged.map((c) => c.slots[0]), [["c", "b"], [null, null]]);
-  assert.deepEqual([...held], [[edit, [{ slot: 0, pos: 1, key: "b" }]]]);
+  assert.deepEqual(merged.map((c) => c.slots[0]), [["a", "c"], []]);
+  assert.deepEqual([...held], [[edit, [{ slot: 0, key: "a" }]]]);
   edit.slots[0][0] = -1;
-  assert.deepEqual(storage.mergeStageCards(cards, held, keys)[0].slots[0], [null, "b"], "an overwritten key never revives");
+  assert.deepEqual(storage.mergeStageCards(cards, held, keys)[0].slots[0], ["a"], "an overwritten key never revives");
   held.delete(edit); // explicit clear of remaining inactive work
-  assert.deepEqual(storage.mergeStageCards(cards, held, keys)[0].slots[0], [null, null]);
+  assert.deepEqual(storage.mergeStageCards(cards, held, keys)[0].slots[0], []);
 });
 
 test("playoff cards keep their slots and require a reachable feeder path", () => {
@@ -331,41 +331,96 @@ test("keyed draft saves guard newer data and cannot replace a draft after failed
 
 // ------------------------------------------------------------------ card export / import
 
-test("cards export round-trips through a share code and a file", () => {
+test("cards export round-trips through compressed and legacy share codes and a JSON file", async () => {
   const s2 = [{ name: "Higor", slots: [["the-mongolz", "fut"], ["navi", "nemiga", "g2", "parivision", "1win", "liquid"], ["lynn-vision", null]] }];
   const obj = storage.exportCards(event, { "stage-2": s2, "stage-3": [] }, new Date("2026-11-27T22:00:00Z"));
   assert.deepEqual(Object.keys(obj.stages), ["stage-2"]);
-  const code = storage.toShareCode(obj);
-  assert.match(code, /^USCG1:[A-Za-z0-9_-]+$/);
-  for (const text of [code, JSON.stringify(obj, null, 2)]) {
-    const r = storage.parseCardsImport(text, event);
+  const code = await storage.toShareCode(obj);
+  const legacy = `USCG1:${Buffer.from(JSON.stringify(obj)).toString("base64url")}`;
+  assert.match(code, /^USCG2:[A-Za-z0-9_-]+$/);
+  assert.ok(code.length < legacy.length);
+  for (const text of [code, legacy, JSON.stringify(obj, null, 2)]) {
+    const r = await storage.parseCardsImport(text, event);
     assert.equal(r.ok, true);
     assert.equal(r.count, 1);
-    assert.deepEqual(r.stages["stage-2"], s2);
+    assert.deepEqual(r.stages["stage-2"], [{ ...s2[0], slots: s2[0].slots.map((group) => group.filter(Boolean).sort()) }]);
   }
   // Non-ASCII names survive the share code.
   const joao = storage.exportCards(event, { "stage-2": [{ ...s2[0], name: "João ✓" }] });
-  assert.equal(storage.parseCardsImport(storage.toShareCode(joao), event).stages["stage-2"][0].name, "João ✓");
+  assert.equal((await storage.parseCardsImport(await storage.toShareCode(joao), event)).stages["stage-2"][0].name, "João ✓");
 });
 
-test("cards import rejects foreign or broken input and cleans bad teams", () => {
-  assert.equal(storage.parseCardsImport("", event).ok, false);
-  assert.equal(storage.parseCardsImport("", event).error, "empty");
-  assert.equal(storage.parseCardsImport("hello", event).error, "unreadable");
-  assert.equal(storage.parseCardsImport(JSON.stringify({ kind: "other" }), event).error, "notCards");
-  const other = storage.parseCardsImport(JSON.stringify({ kind: storage.CARDS_KIND, event: "cologne-2026", eventName: "IEM Cologne 2026", stages: {} }), event);
+test("Swiss storage and codes ignore slot permutations while playoff positions stay intact", async () => {
+  const teams = [{ key: "a", name: "Zulu" }, { key: "z", name: "Alpha" }];
+  const a = { name: "Swiss", slots: [[0, 1], [], [-1, -1]] };
+  const b = { ...a, slots: [[1, 0], [], []] };
+  assert.deepEqual(storage.sortSwissSlots(a.slots, teams)[0], [1, 0]);
+  assert.deepEqual(storage.cardsToKeys([a], ["a", "z"]), storage.cardsToKeys([b], ["a", "z"]));
+  const data = (slots) => storage.exportCards(event, {
+    "stage-2": [{ name: "Swiss", slots }], playoffs: [{ name: "Playoff", picks: ["navi", null, "fut", null, "navi", "fut", "navi"] }],
+  });
+  const first = data([["navi", "fut"], [], []]), second = data([["fut", "navi"], [], []]);
+  const code = await storage.toShareCode(first);
+  assert.equal(code, await storage.toShareCode(second));
+  const imported = await storage.parseCardsImport(code, event);
+  assert.deepEqual(imported.stages.playoffs[0].picks, first.stages.playoffs[0].picks);
+});
+
+test("USCG3 packs rounds and names and selects compression only when it saves bytes", async () => {
+  const swiss = { name: "Card A", slots: [keys.slice(0, 2), keys.slice(2, 8), keys.slice(8, 10)] };
+  const playoff = { name: "João ✓", picks: ["fut", null, "mouz", null, "fut", "mouz", "fut"] };
+  const single = storage.exportCards(event, { "stage-2": [swiss] });
+  const small = await storage.toShareCode(single, event);
+  assert.match(small, /^USCG3:[\w-]+$/);
+  assert.ok(small.length <= 24);
+  assert.equal(Buffer.from(small.slice(6), "base64url")[0] & 128, 0);
+  const multi = storage.exportCards(event, { "stage-2": Array(8).fill(swiss), playoffs: [playoff] });
+  const code = await storage.toShareCode(multi, event);
+  assert.ok(code.length < (await storage.toShareCode(multi)).length / 2);
+  assert.ok(Buffer.from(code.slice(6), "base64url")[0] & 128);
+  const reordered = { ...event, teams: Object.fromEntries(Object.entries(event.teams).reverse()), stages: [...event.stages].reverse() };
+  const result = await storage.parseCardsImport(code, reordered);
+  assert.deepEqual(result.stages["stage-2"], multi.stages["stage-2"]);
+  assert.deepEqual(result.stages.playoffs, [playoff]);
+  assert.equal((await storage.parseCardsImport(small.slice(0, -2), event)).error, "unreadable");
+  const other = { ...event, id: "different-event", shareCodebook: { ...event.shareCodebook, id: 2 } };
+  assert.equal((await storage.parseCardsImport(small, other)).error, "otherEvent");
+});
+
+test("events without a team codebook entry can still export portable USCG2 codes", async () => {
+  const extraTeam = "future-team";
+  const changed = { ...event, teams: { ...event.teams, [extraTeam]: { name: "Future" } } };
+  const data = storage.exportCards(changed, { "stage-3": [{ name: "Card A", slots: [[extraTeam], [], []] }] });
+  const code = await storage.toShareCode(data, changed);
+  assert.match(code, /^USCG2:/);
+  assert.deepEqual((await storage.parseCardsImport(code, changed)).stages["stage-3"][0].slots, [[extraTeam], [], []]);
+});
+
+test("compressed shares reject oversized decompressed payloads", async () => {
+  const { gzipSync } = require("node:zlib");
+  const code = `USCG2:${gzipSync(JSON.stringify({ payload: "x".repeat(300_000) })).toString("base64url")}`;
+  assert.equal((await storage.parseCardsImport(code, event)).error, "unreadable");
+});
+
+test("cards import rejects foreign or broken input and cleans bad teams", async () => {
+  assert.equal((await storage.parseCardsImport("", event)).ok, false);
+  assert.equal((await storage.parseCardsImport("", event)).error, "empty");
+  assert.equal((await storage.parseCardsImport("hello", event)).error, "unreadable");
+  assert.equal((await storage.parseCardsImport("USCG2:abc", event)).error, "unreadable");
+  assert.equal((await storage.parseCardsImport(JSON.stringify({ kind: "other" }), event)).error, "notCards");
+  const other = await storage.parseCardsImport(JSON.stringify({ kind: storage.CARDS_KIND, event: "cologne-2026", eventName: "IEM Cologne 2026", stages: {} }), event);
   assert.deepEqual([other.error, other.values], ["otherEvent", { other: "IEM Cologne 2026" }]);
   const messy = { kind: storage.CARDS_KIND, version: 1, event: "singapore-2026", stages: {
     "stage-2": [{ name: "  A very long friend name that keeps going ", slots: [["navi", "vitality"], ["navi", "g2", "fut", "1win", "liquid", "nip"], [null, null]] }, { name: "bad", slots: [["navi"]] }],
     "stage-9": [{ name: "x", slots: [] }],
   } };
-  const r = storage.parseCardsImport(JSON.stringify(messy), event);
+  const r = await storage.parseCardsImport(JSON.stringify(messy), event);
   assert.equal(r.ok, true);
   assert.equal(r.count, 1);
   const c = r.stages["stage-2"][0];
   assert.equal(c.name.length, 24);
-  assert.deepEqual(c.slots[0], ["navi", null], "Vitality is not in Stage 2");
-  assert.equal(c.slots[1][0], null, "a team can only be used once per card");
+  assert.deepEqual(c.slots[0], ["navi"], "Vitality is not in Stage 2");
+  assert.ok(!c.slots[1].includes("navi"), "a team can only be used once per card");
   assert.deepEqual(r.warnings, [
     { code: "unknownTeam", values: { stage: "stage-2", team: "vitality" } },
     { code: "malformed", values: { stage: "stage-2" } },

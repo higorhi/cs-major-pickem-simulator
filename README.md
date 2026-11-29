@@ -5,7 +5,9 @@
 - **Stage, then moment, then page.** Pick a stage at the top; its **timeline** (Picks lock → after each round → Final) shows how far the real stage has gone. By default, **Live** includes every entered result, even in an unfinished round. On **My picks**, choose a reached point for an exact snapshot. **Back to live** restores the live view even when you’re on the latest completed snapshot.
 - **My picks**: build cards before the stage locks (drag and drop, or Maximize, which always uses the odds at picks lock, as in the game). After the lock, cards become tickets: the chance of reaching your target at the viewing point, a trend line from picks lock to now, and each pick marked right, wrong or still open. Playoff cards are 7-pick brackets scored on Valve’s three goals. “Does my card depend on which ranking you trust?” compares cards across 0–100% VRS.
   - By default, **After R4** compares with **After R3**, and **After SF** compares with **After QF**, regardless of where you were before. Picks lock has no earlier point. To compare a longer interval, choose **Compare** and activate any two reached points (by mouse, touch or keyboard), or drag between them with a mouse. The earlier point is always the baseline. **Clear comparison** keeps the later snapshot selected and restores the default comparison; clicking another point also exits the range.
-- **Share cards**: Export gives a share code (paste it in Discord) or a file with your cards only; Import adds a friend’s cards to yours (or replaces them).
+  - Teams sort alphabetically within each Swiss pick group after placement. Their order within a group does not affect scoring or sharing. Playoff picks stay in bracket order.
+  - **Copy picks as image** captures the current card layout, including the artwork, glass tiles, visible stats and charts, as one high-resolution PNG. All cards are included, even below the fold. If clipboard image writes are blocked, use the download link.
+- **Share cards**: Export gives a compact `USCG3:` share code for supported events, or a JSON file with your cards only. Import also accepts older `USCG2:` and `USCG1:` codes. Use the JSON file when sharing with someone on an older version.
 - **Enter results** from the timeline: a short list of the round’s matches; simulations and cards update right away. Shipped results (finished stages) are read-only; a model check scores each ranking blend against them.
 - **Bracket**: pick winners to reveal later matches, or turn on **Show projected results** to preview how the favorites would advance. What-if picks are saved per event and stage in this browser, not in the HTML file. Historical replay is read-only.
 - **Odds**: finish (or round) odds, insights, whose fate depends on the ranking, and the model check.
@@ -13,6 +15,8 @@
 - Glass interface with the CS2 logo and a blurred backdrop; liquid refraction in Chromium; motion respects “reduce motion”.
 
 ## Run
+
+[Open the simulator on GitHub Pages](https://higorhi.github.io/cs-major-pickem-simulator/). Saved cards are specific to the browser and site; use Export and Import to move cards from a local copy.
 
 Open `index.html` directly (no build, no server needed), or `npm start` and visit http://localhost:8080.
 `npm run bundle` writes a single shareable file to `dist/pickem-simulator.html`.

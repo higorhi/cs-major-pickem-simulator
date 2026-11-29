@@ -33,8 +33,40 @@
   const playoffRoundKeys = ["round.qfs", "round.sfs", "round.final"];
   const isPlayoffs = () => state.stage.type === "playoffs";
   const scenarioRoundName = (round) => isPlayoffs() ? t(playoffRoundKeys[round - 1]) : t("round.n", { n: round });
-  const realEntry = () => state.single.entry === "real";
+  const compactBracket = matchMedia("(max-width: 600px)");
+  const realEntry = () => !compactBracket.matches && state.single.entry === "real";
   const realOpenRound = () => state.single.openRound ?? App.completeRounds() + 1;
+  const bracketLayout = () => (state.single.bracketLayout ??= { round: null, overview: false });
+  const roundList = () => compactBracket.matches && !bracketLayout().overview;
+  const currentBracket = () => $(isPlayoffs() ? "pbracket" : "bracket");
+
+  function applyBracketPresentation(bracket) {
+    const list = roundList(), compact = compactBracket.matches;
+    const { round } = bracketLayout();
+    $("tab-bracket").classList.toggle("is-round-list", list);
+    $("bracketPhone").hidden = !compact;
+    const select = $("bracketRound");
+    select.hidden = !list;
+    select.value = round ?? "";
+    const view = $("bracketViewSwitch");
+    view.textContent = t(list ? "bracket.fullOverview" : "bracket.roundList");
+    [select, view].forEach((el) => el.setAttribute("aria-controls", bracket.id));
+    bracket.querySelectorAll("[data-round-column]").forEach((el) => { el.hidden = list && +el.dataset.roundColumn !== round; });
+    bracket.querySelectorAll("[data-round-list-only]").forEach((el) => { el.hidden = !list; });
+    $("flow").hidden = list;
+    if (!isPlayoffs()) {
+      if (list) highlightTeam(null);
+      else drawFlow();
+    }
+  }
+
+  function renderBracketPresentation(bracket, initialRound, roundNames) {
+    if (compactBracket.matches) bracketLayout().round ??= initialRound;
+    const select = $("bracketRound");
+    select.setAttribute("aria-label", t("bracket.selectRound"));
+    select.replaceChildren(...roundNames.map((label, i) => new Option(label, i + 1)));
+    applyBracketPresentation(bracket);
+  }
 
   function runBracketView(fixed, forced, projected = false) {
     const rated = App.modelReady();
@@ -100,7 +132,10 @@
   function editBracketMatch(btn) {
     if (!btn || btn.disabled || state.replay != null) return;
     const { key, team: index } = btn.dataset, team = +index;
-    if (realEntry()) { setRealResult(key, team); return; }
+    // Ignore a stale control if the viewport changed before the bracket was repainted.
+    const realMode = realEntry();
+    if (realMode !== !!btn.closest(".real-entry")) return;
+    if (realMode) { setRealResult(key, team); return; }
     const s = state.single;
     const match = s.result?.trace.find((m) => m.key === key);
     if (!match || match.fixed || (match.a !== team && match.b !== team)) return;
@@ -127,7 +162,7 @@
     const title = state.replay != null ? t("bracket.replayReadOnly") : official ? t("drawer.officialTitle")
       : realEntry() ? (unsettled ? t(isPlayoffs() ? "bracket.unsettledPo" : "bracket.unsettledSwiss", { round, open: realOpenRound() })
         : t(won ? "bracket.removeReal" : "bracket.markReal", { team: name }))
-      : fixed ? t("bracket.realWon", { team: state.teams[winner].name })
+      : fixed ? (compactBracket.matches ? "" : t("bracket.realWon", { team: state.teams[winner].name }))
       : t(kind === "pin" ? "bracket.unpin" : "bracket.pin", { team: name });
     const rated = App.modelReady();
     const odds = fixed || !rated ? "" : pct(i === a ? chance : 1 - chance, 0);
@@ -204,16 +239,18 @@
     const { trace, finish, wins, losses } = res;
     const blocker = res === manual && manual.openRound <= SWISS_LAYOUT.length ? manual.openRound : null;
     const bestOf = S.SERIES_RULES[seriesRule()];
+    const unresolved = blocker == null ? 0 : trace.filter((m) => m.round === blocker && m.winner === null).length;
 
     const rounds = SWISS_LAYOUT.map((groups, index) => {
       const round = index + 1;
       const matches = trace.filter((m) => m.round === round);
       const picked = matches.filter((m) => m.fixed || s.forced.get(m.key) === m.winner).length;
-      const blocked = blocker != null && round === blocker + 1;
-      const waiting = blocked ? t("bracket.waitSwiss", { n: trace.filter((m) => m.round === blocker && m.winner === null).length, round: scenarioRoundName(round) }) : "";
+      const blocked = blocker != null && round > blocker;
+      const waiting = blocked ? t("bracket.waitSwiss", { n: unresolved, round: scenarioRoundName(round) }) : "";
+      const jump = blocked ? `<button type="button" class="btn small bracket-round-jump" data-round-jump="${blocker}" data-round-list-only hidden>${esc(t("bracket.goRound", { round: scenarioRoundName(blocker) }))}</button>` : "";
       const progress = matches.length ? ` <span class="num">${App.fmtInt(picked)}/${App.fmtInt(matches.length)}</span>` : "";
       return `<div class="round" data-round-column="${round}"><h3 tabindex="-1" data-round-focus="${round}">${scenarioRoundName(round)}${progress}</h3>
-        ${waiting ? `<p class="bracket-round-hint">${esc(waiting)}</p>` : ""}<div class="groups">${groups.map(([w, l, count]) => {
+        ${waiting ? `<p class="bracket-round-hint" ${round > blocker + 1 ? `data-round-list-only hidden` : ""}>${esc(waiting)}</p>${jump}` : ""}<div class="groups">${groups.map(([w, l, count]) => {
         const record = `${w}–${l}`, bo = bestOf(w, l);
         const inGroup = matches.filter((m) => m.record === record);
         return `<div class="group"><h4>${record}<small class="${bo > 1 ? "bo3" : ""}">${t("common.bo", { n: bo })}</small></h4>${inGroup.map((m) =>
@@ -250,8 +287,8 @@
       if (found) found.count++; else ribbons.push({ from: g1, to: g2, win, count: 1 });
     }
     s.ribbons = ribbons;
-    drawFlow();
-
+    renderBracketPresentation(bracket, blocker ?? Math.min(realOpenRound(), SWISS_LAYOUT.length),
+      [...SWISS_LAYOUT.map((_, i) => scenarioRoundName(i + 1)), t("bracket.result")]);
     renderScenarioToolbar(bracket, blocker);
     renderWhatIf();
     restoreFocus();
@@ -282,26 +319,29 @@
   function preserveBracketFocus(bracket) {
     const prev = document.activeElement;
     const inside = bracket.contains(prev);
-    const toolbar = ["showProjected", "clearPins", "undoPins", "clearReal", "bracketLatest", "bracketNext"].includes(prev?.id)
+    const toolbar = ["showProjected", "clearPins", "undoPins", "clearReal", "bracketLatest", "bracketNext", "bracketRound", "bracketViewSwitch", "bracketRealResults"].includes(prev?.id)
       || $("entryMode").contains(prev);
-    const { key, team, round, roundFocus, feederFocus, feederJump } = prev?.dataset ?? {};
+    const { key, team, round, roundFocus, feederFocus, feederJump, roundJump } = prev?.dataset ?? {};
+    const containingRound = (el) => el?.closest("[data-round-column]")?.dataset.roundColumn;
+    const currentRound = round ?? containingRound(prev) ?? String(bracketLayout().round ?? "");
     const usable = (el) => el && !el.disabled && !el.closest("[hidden]");
     return () => {
       if (!inside && !toolbar) return;
       if (document.activeElement === prev && usable(prev)) return;
       const items = (selector) => [...bracket.querySelectorAll(selector)];
-      const same = inside ? items("[data-team], [data-round-focus], [data-feeder-focus], [data-feeder-jump]").find((el) => {
+      const same = inside ? items("[data-team], [data-round-focus], [data-feeder-focus], [data-feeder-jump], [data-round-jump]").find((el) => {
         const d = el.dataset;
         if (team !== undefined) return d.team === team && d.key === key && d.round === round;
         if (roundFocus !== undefined) return d.roundFocus === roundFocus;
         if (feederFocus !== undefined) return d.feederFocus === feederFocus;
+        if (containingRound(el) !== currentRound) return false;
+        if (roundJump !== undefined) return d.roundJump === roundJump;
         return feederJump !== undefined && d.feederJump === feederJump;
       }) : prev.id ? $(prev.id) : null;
-      const currentRound = round ?? prev.closest("[data-round-column]")?.dataset.roundColumn;
       const nearby = items("button[data-round]:not(:disabled)").find((el) => el.dataset.round === currentRound);
       const heading = items("[data-round-focus]").find((el) => el.dataset.roundFocus === currentRound);
       const draftFallback = prev.id === "clearPins" ? $("undoPins") : prev.id === "undoPins" ? $("clearPins") : null;
-      [same, nearby, heading, draftFallback, $("bracketLatest"), $("showProjected"), $("entryMode").querySelector('button[aria-pressed="true"]'), $("scenarioWeight")]
+      [same, nearby, heading, draftFallback, $("bracketLatest"), $("bracketRound"), $("bracketViewSwitch"), $("showProjected"), $("entryMode").querySelector('button[aria-pressed="true"]'), $("scenarioWeight")]
         .find(usable)?.focus({ preventScroll: true });
     };
   }
@@ -324,6 +364,10 @@
     next.textContent = next.hidden ? "" : t("bracket.goRound", { round: feeder?.label ?? scenarioRoundName(blocker) });
     next.dataset.feederJump = feeder?.id ?? "";
     $("draftWarning").hidden = !s.draftUnavailable;
+    $("entryMode").hidden = compactBracket.matches;
+    const results = $("bracketRealResults");
+    results.textContent = t("bracket.entryReal");
+    results.hidden = replay;
     $("entryMode").querySelectorAll("button").forEach((b) => {
       b.setAttribute("aria-pressed", String(b.dataset.entry === s.entry));
       b.disabled = replay;
@@ -341,17 +385,21 @@
     note.append(" ", latest);
     $("dataWarnings").hidden = !state.dataWarnings.length;
     $("dataWarnings").innerHTML = state.dataWarnings.map((w) => `<div>⚠ ${esc(dataWarningText(w))}</div>`).join("");
-    $("clearReal").hidden = replay || !App.ownResults().size;
+    $("clearReal").hidden = compactBracket.matches || replay || !App.ownResults().size;
     bracketEl.classList.toggle("replaying", replay);
     App.renderTimeline();
     if (App.resultsDrawerOpen()) App.renderResultsDrawer();
   }
 
-  function jumpToBlocker(feeder) {
-    const bracket = $(isPlayoffs() ? "pbracket" : "bracket");
+  function jumpToBlocker(feeder, round = state.single.jumpRound) {
+    const bracket = currentBracket();
     const target = feeder ? bracket.querySelector(`[data-feeder-focus="${feeder}"]`)
-      : bracket.querySelector(`[data-round-focus="${state.single.jumpRound}"]`);
+      : bracket.querySelector(`[data-round-focus="${round}"]`);
     if (!target) return;
+    if (roundList()) {
+      bracketLayout().round = +target.closest("[data-round-column]").dataset.roundColumn;
+      applyBracketPresentation(bracket);
+    }
     target.scrollIntoView({ block: "nearest", inline: "nearest" });
     target.focus({ preventScroll: true });
   }
@@ -379,6 +427,7 @@
 
   function drawFlow() {
     const board = $("board"), canvas = $("flow");
+    if (canvas.hidden) return;
     const bounds = board.getBoundingClientRect();
     if (!bounds.width || !bounds.height) return;
     const density = window.devicePixelRatio || 1;
@@ -417,6 +466,7 @@
   }
 
   function highlightTeam(team) {
+    if (roundList()) team = null;
     if (team === state.single.focused) return;
     state.single.focused = team;
     $("bracket").classList.toggle("tracing", team !== null);
@@ -425,12 +475,42 @@
   }
 
   function bindScenarioControls() {
+    const phone = document.createElement("div");
+    phone.id = "bracketPhone";
+    phone.className = "toolbar bracket-phone";
+    phone.hidden = true;
+    phone.innerHTML = `<select id="bracketRound" class="btn"></select>
+      <button type="button" id="bracketViewSwitch" class="btn"></button>
+      <button type="button" id="bracketRealResults" class="btn" aria-controls="resultsDrawer"></button>`;
+    $("entryMode").closest(".results-bar").after(phone);
+    $("bracketRound").addEventListener("change", (e) => {
+      bracketLayout().round = +e.currentTarget.value;
+      applyBracketPresentation(currentBracket());
+    });
+    $("bracketViewSwitch").addEventListener("click", () => {
+      bracketLayout().overview = !bracketLayout().overview;
+      applyBracketPresentation(currentBracket());
+    });
+    $("bracketRealResults").addEventListener("click", (e) => {
+      if (state.replay == null) App.openResults(e.currentTarget);
+    });
+    compactBracket.addEventListener("change", () => {
+      if (!state.stage || !App.simulatable(state.stage)) return;
+      const bracket = currentBracket();
+      const activeRound = document.activeElement?.closest("[data-round-column]");
+      if (roundList() && bracket.contains(activeRound)) bracketLayout().round = +activeRound.dataset.roundColumn;
+      renderScenario();
+    });
     const b = $("bracket");
     b.addEventListener("pointerover", (e) => { const el = e.target.closest("[data-team]"); highlightTeam(el ? +el.dataset.team : null); });
     b.addEventListener("pointerleave", () => highlightTeam(null));
     b.addEventListener("focusin", (e) => { if (e.target.dataset.team !== undefined) highlightTeam(+e.target.dataset.team); });
     b.addEventListener("focusout", (e) => { if (!e.relatedTarget?.matches?.("[data-team]")) highlightTeam(null); });
-    b.addEventListener("click", (e) => editBracketMatch(e.target.closest("button[data-key]")));
+    b.addEventListener("click", (e) => {
+      const jump = e.target.closest("button[data-round-jump]");
+      if (jump) { jumpToBlocker(null, jump.dataset.roundJump); return; }
+      editBracketMatch(e.target.closest("button[data-key]"));
+    });
     new ResizeObserver(drawFlow).observe($("board"));
     $("showProjected").addEventListener("change", (e) => {
       if (!App.modelReady() || realEntry()) return;
@@ -456,7 +536,7 @@
     });
     $("bracketNext").addEventListener("click", (e) => jumpToBlocker(e.currentTarget.dataset.feederJump));
     $("entryMode").addEventListener("click", (e) => {
-      const btn = e.target.closest("button[data-entry]"); if (!btn || state.replay != null) return;
+      const btn = e.target.closest("button[data-entry]"); if (!btn || state.replay != null || compactBracket.matches) return;
       state.single.entry = btn.dataset.entry; state.single.notice = ""; renderScenario();
     });
     $("clearReal").addEventListener("click", () => {
@@ -467,5 +547,5 @@
     });
   }
 
-  Object.assign(App, { notice, dataWarningText, seriesRule, renderWhatIf, renderScenarioToolbar, settleResults, realRecords, setRealResult, cardBadgesFor, renderScenario, drawRibbon, drawFlow, highlightTeam, bindScenarioControls, reconcileBracketPins, bracketView, scenarioSide, scenarioScores, scenarioRoundName, editBracketMatch, preserveBracketFocus, prepareBracketMotion, jumpToBlocker });
+  Object.assign(App, { notice, dataWarningText, seriesRule, renderWhatIf, renderBracketPresentation, renderScenarioToolbar, settleResults, realRecords, setRealResult, cardBadgesFor, renderScenario, drawRibbon, drawFlow, highlightTeam, bindScenarioControls, reconcileBracketPins, bracketView, scenarioSide, scenarioScores, scenarioRoundName, editBracketMatch, preserveBracketFocus, prepareBracketMotion, jumpToBlocker });
 })();

@@ -25,16 +25,17 @@
 
   const chanceLabel = (slot, chance) => t("po.chanceTo" + ROUND_OF_SLOT[slot], { chance: pct(chance, 1) });
 
-  function optionTile(c, slot, team, picked, status, odds, tracking) {
+  function optionTile(c, slot, team, picked, status, odds, tracking, compact) {
     const name = esc(state.teams[team].name);
     const p = odds ? odds[team][ROUND_OF_SLOT[slot] - 1] : null;
     const mark = tracking ? App.trackingTicket.decisionHTML : picked && status !== "open" ? `<span class="pickmark ${status}">${status === "correct" ? "✓" : "✗"}</span>` : "";
-    return `<button class="potile ${picked ? "picked" : ""} ${picked && status !== "open" ? "pick-" + status : ""}" data-card="${c}" data-slot="${slot}" data-team="${team}"
-      aria-pressed="${picked}" ${tracking ? 'aria-disabled="true"' : ""} title="${name}${p !== null ? ` · ${chanceLabel(slot, p)}` : ""}">
-      <span class="tlogo">${teamLogo(team)}</span><span class="tprob num">${p !== null ? pct(p, 0) : "&nbsp;"}</span>${mark}</button>`;
+    const label = `${name}${p !== null ? ` · ${esc(chanceLabel(slot, p))}` : ""}`;
+    return `<button type="button" class="potile ${picked ? "picked" : ""} ${picked && status !== "open" ? "pick-" + status : ""}" data-card="${c}" data-slot="${slot}" data-team="${team}"
+      aria-pressed="${picked}" ${tracking ? 'aria-disabled="true"' : ""} ${compact ? `aria-label="${label}"` : ""} title="${label}">
+      <span class="tlogo" ${compact ? 'aria-hidden="true"' : ""}>${teamLogo(team)}</span>${compact ? `<span class="poteam-name">${name}</span>` : ""}${p !== null ? `<span class="tprob num">${pct(p, 0)}</span>` : compact ? "" : '<span class="tprob num">&nbsp;</span>'}${mark}</button>`;
   }
 
-  function cardHTML(card, c, total, odds, hist, tracking = false) {
+  function cardHTML(card, c, total, odds, hist, tracking = false, compact = false) {
     const picks = card.picks;
     const status = tracking ? [] : S.playoffPickStatus(picks, activeResults());
     const slotOptions = (slot) => {
@@ -46,7 +47,7 @@
     const need = (slot) => (slot < 4 ? "" : t(slot < 6 ? "po.needQf" : "po.needSf"));
     const row = (slot) => {
       const opts = slotOptions(slot);
-      return `<div class="porow">${opts.length === 2 ? opts.map((tm) => optionTile(c, slot, tm, picks[slot] === tm, status[slot] ?? "open", odds, tracking)).join(`<span class="povs">${t("common.vs")}</span>`)
+      return `<div class="porow">${opts.length === 2 ? opts.map((tm) => optionTile(c, slot, tm, picks[slot] === tm, status[slot] ?? "open", odds, tracking, compact)).join(`<span class="povs">${t("common.vs")}</span>`)
         : `<span class="poneed">${need(slot)}</span>`}</div>`;
     };
     const col = (title, slots) => `<div class="pocol"><h4>${title}</h4>${slots.map(row).join("")}</div>`;
@@ -54,7 +55,7 @@
     const valid = S.isPlayoffCardValid(picks);
     const stats = tracking ? App.trackingTicket.statsHTML(c) : builderStatsHTML(picks, status, hist, valid, placed);
     const goalSelect = `<select class="pogoal" aria-label="${t("max.goalLabel")}">${GOALS.map((v) => `<option value="${v}" ${state.maxGoalPlayoff === v ? "selected" : ""}>${t("po.goal." + v)}</option>`).join("")}</select>`;
-    return `<article class="pcard pocard" data-card="${c}">
+    return `<article class="pcard pocard${compact ? " compact-playoff" : ""}" data-card="${c}">
       <header>
         <h3><i class="swatch-dot" style="background:${CARD_COLORS[c % CARD_COLORS.length]}"></i>${App.cardNameInput(card, c)}${placed < 7 ? ` <small class="muted num">${placed}/7</small>` : ""}${App.heldPicksHTML(card)}</h3>
         <div class="cstats">${stats}</div>
@@ -129,7 +130,13 @@
         (el, card) => updatePlayoffCard(el, card, tracking, odds));
     } else {
       const odds = roundOdds(App.modelReady() && state.many.data?.type === "playoffs" ? viewData() : null), hist = currentHist();
-      $("cards").innerHTML = state.cards.map((card, c) => cardHTML(card, c, total, odds, hist)).join("");
+      const compact = App.compactPickBuilder(), active = App.activeCard(), root = $("cards");
+      const focusedTile = (compact || root.querySelector(".compact-playoff")) && root.querySelector(".potile:focus");
+      root.innerHTML = state.cards.map((card, c) => !compact || c === active ? cardHTML(card, c, total, odds, hist, false, compact) : "").join("");
+      if (focusedTile) {
+        const { card, slot, team } = focusedTile.dataset;
+        root.querySelector(`.potile[data-card="${card}"][data-slot="${slot}"][data-team="${team}"]`)?.focus({ preventScroll: true });
+      }
     }
     App.renderSweep(tracking);
   }

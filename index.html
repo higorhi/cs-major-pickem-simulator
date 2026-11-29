@@ -13,7 +13,7 @@
 <svg class="defs" aria-hidden="true" width="0" height="0">
   <filter id="header-refraction" filterUnits="userSpaceOnUse" x="0" y="0" color-interpolation-filters="sRGB">
     <feImage id="header-displacement-map" x="0" y="0" preserveAspectRatio="none" result="map"/>
-    <feGaussianBlur in="SourceGraphic" stdDeviation="0.65" result="backdrop"/>
+    <feGaussianBlur in="SourceGraphic" stdDeviation="0.95" result="backdrop"/>
     <feDisplacementMap in="backdrop" in2="map" scale="40" xChannelSelector="R" yChannelSelector="G"/>
   </filter>
 
@@ -87,7 +87,9 @@
         <button class="btn" id="addCard" data-i18n="picks.addCard"></button>
         <button class="btn" id="importCards" data-i18n="picks.import" data-i18n-title="picks.importTitle"></button>
         <button class="btn" id="exportCards" data-i18n="picks.export" data-i18n-title="picks.exportTitle"></button>
+        <button class="btn" id="copyPicksImage" data-i18n="picks.copyImage"></button>
         <button class="btn" id="editPicks" hidden></button>
+        <span class="status" id="picksImageStatus" role="status" hidden></span>
       </div>
       <div class="pickem-grid">
       <aside class="pool" id="pool" data-i18n-aria-label="picks.poolLabel">
@@ -387,6 +389,7 @@
 <script src="js/app/trend.js"></script>
 <script src="js/app/results.js"></script>
 <script src="js/app/share-cards.js"></script>
+<script src="js/app/picks-image.js"></script>
 <script src="js/app/lab.js"></script>
 <script src="js/app/backtest.js"></script>
 </body>

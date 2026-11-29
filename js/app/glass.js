@@ -72,13 +72,11 @@
     else window.addEventListener("resize", setMap);
   };
 
-  function bindTeamGlass(scene, ctx) {
+  function bindBackdropSurfaces(scene, ctx) {
     const selector = ".tile, .potile, .match button[data-team], .endpoint[data-team], .bracket-known-team, .champion[data-bracket-reveal]";
     const pages = document.querySelectorAll("#tab-picks, #tab-bracket");
-    const tiles = new WeakMap();
-    const refract = isChromium();
-    const blur = refract ? null : document.createElement("canvas");
-    const blurCtx = blur?.getContext("2d");
+    const surfaces = new WeakMap();
+    const header = document.querySelector(".header-glass");
     let source, generation = 0, frame, jobs = [];
     let dirty = true;
 
@@ -89,19 +87,20 @@
 
     function visibleJobs() {
       const base = scene.getBoundingClientRect();
-      return [...pages].filter((page) => !page.hidden).flatMap((page) =>
-        [...page.querySelectorAll(selector)].flatMap((tile) => {
-          const rect = tile.getBoundingClientRect();
-          const board = tile.closest(".bracket-scroll")?.getBoundingClientRect();
-          if (!rect.width || !rect.height || rect.bottom <= base.top || rect.top >= base.bottom ||
-              rect.right <= Math.max(base.left, board?.left ?? base.left) || rect.left >= Math.min(base.right, board?.right ?? base.right)) return [];
-          const x = Math.round(rect.left - base.left + tile.clientLeft), y = Math.round(rect.top - base.top + tile.clientTop);
-          const w = tile.clientWidth, h = tile.clientHeight;
-          if (!w || !h) return [];
-          const key = `${generation}:${x}:${y}:${w}:${h}`;
-          const previous = tiles.get(tile);
-          return previous?.key === key && previous.lens.parentElement === tile ? [] : [{ tile, x, y, w, h, key }];
-        }));
+      const candidates = [...pages].flatMap((page) => page.hidden ? [] : [...page.querySelectorAll(selector)]);
+      if (header && !header.classList.contains("native-header-lens")) candidates.unshift(header);
+      return candidates.flatMap((surface) => {
+        const rect = surface.getBoundingClientRect(), isHeader = surface === header;
+        const board = !isHeader && surface.closest(".bracket-scroll")?.getBoundingClientRect();
+        if (!rect.width || !rect.height || rect.bottom <= base.top || rect.top >= base.bottom ||
+            rect.right <= Math.max(base.left, board?.left ?? base.left) || rect.left >= Math.min(base.right, board?.right ?? base.right)) return [];
+        const x = Math.round(rect.left - base.left + surface.clientLeft), y = Math.round(rect.top - base.top + surface.clientTop);
+        const w = surface.clientWidth, h = surface.clientHeight;
+        if (!w || !h) return [];
+        const key = `${generation}:${x}:${y}:${w}:${h}`;
+        const previous = surfaces.get(surface);
+        return previous?.key === key && previous.lens.parentElement === surface ? [] : [{ surface, isHeader, x, y, w, h, key }];
+      });
     }
 
     function paint() {
@@ -110,37 +109,38 @@
       if (dirty) { jobs = visibleJobs(); dirty = false; }
       const until = performance.now() + 5;
       while (jobs.length) {
-        const { tile, x, y, w, h, key } = jobs.shift();
-        if (!tile.isConnected) continue;
-        let entry = tiles.get(tile);
+        const { surface, isHeader, x, y, w, h, key } = jobs.shift();
+        if (!surface.isConnected) continue;
+        let entry = surfaces.get(surface);
         if (!entry) {
           const lens = document.createElement("canvas"), out = lens.getContext("2d");
           if (!out) continue;
-          lens.className = "team-art-lens";
+          lens.className = isHeader ? "header-art-lens" : "team-art-lens";
           lens.setAttribute("aria-hidden", "true");
           entry = { lens, out };
-          tiles.set(tile, entry);
+          surfaces.set(surface, entry);
         }
         const { lens, out } = entry;
-        if (lens.parentElement !== tile) tile.append(lens);
-        // Tile lenses are small and soft-edged; half-resolution outputs keep a full bracket cheap.
+        if (lens.parentElement !== surface) surface.append(lens);
+        // Use half-resolution outputs to keep the full bracket and artwork-only header cheap.
         const width = Math.ceil(w / 2), height = Math.ceil(h / 2);
         if (lens.width !== width || lens.height !== height || !entry.image) {
           lens.width = width; lens.height = height;
           entry.image = out.createImageData(width, height);
           entry.pixels = new Uint32Array(entry.image.data.buffer);
         }
-        const mapKey = `team:${width}:${height}`;
-        if (refract && !lensMaps.has(mapKey)) {
+        const mapKey = `${isHeader ? "header" : "team"}:${width}:${height}`;
+        if (!lensMaps.has(mapKey)) {
           if (lensMaps.size >= 24) lensMaps.delete(lensMaps.keys().next().value);
-          lensMaps.set(mapKey, edgeOffsets(width, height, Math.min(4, width / 2, height / 2), 11, 12.5));
+          lensMaps.set(mapKey, edgeOffsets(width, height, Math.min(isHeader ? 9 : 4, width / 2, height / 2),
+            isHeader ? 7 : 11, isHeader ? 16 : 12.5));
         }
-        const offsets = refract ? lensMaps.get(mapKey) : null;
+        const offsets = lensMaps.get(mapKey);
         const { pixels, image } = entry;
         const sw = scene.width, sh = scene.height;
         for (let row = 0, i = 0; row < height; row++) for (let col = 0; col < width; col++, i++) {
-          const sx = Math.max(0, Math.min(sw - 1, Math.round(x + (col + (offsets?.[i * 2] ?? 0)) * 2)));
-          const sy = Math.max(0, Math.min(sh - 1, Math.round(y + (row + (offsets?.[i * 2 + 1] ?? 0)) * 2)));
+          const sx = Math.max(0, Math.min(sw - 1, Math.round(x + (col + offsets[i * 2]) * 2)));
+          const sy = Math.max(0, Math.min(sh - 1, Math.round(y + (row + offsets[i * 2 + 1]) * 2)));
           pixels[i] = source[sy * sw + sx];
         }
         out.putImageData(image, 0, 0);
@@ -169,19 +169,11 @@
       source = null;
       if (ready) {
         try {
-          let input = ctx;
-          if (blurCtx && "filter" in blurCtx) {
-            blur.width = scene.width; blur.height = scene.height;
-            blurCtx.drawImage(scene, 0, 0);
-            blurCtx.filter = "blur(5px)";
-            blurCtx.drawImage(scene, 0, 0);
-            input = blurCtx;
-          }
-          // Cache one readback per backdrop change, never one per tile or scroll frame.
-          source = new Uint32Array(input.getImageData(0, 0, scene.width, scene.height).data.buffer);
+          // Cache one readback per backdrop change, never one per surface or scroll frame.
+          source = new Uint32Array(ctx.getImageData(0, 0, scene.width, scene.height).data.buffer);
         } catch { /* Keep static tile styling if the snapshot cannot be read. */ }
       }
-      document.documentElement.classList.toggle("team-art-ready", !!source);
+      document.documentElement.classList.toggle("surface-art-ready", !!source);
       if (source) {
         generation++;
         schedule();
@@ -189,8 +181,8 @@
     };
   }
 
-  function paintArtLens(scene, ctx, lens, out, radius = 12, bend = tabBend, inwardRim = 0) {
-    const box = lens.getBoundingClientRect(), base = scene.getBoundingClientRect();
+  function paintArtLens(scene, ctx, lens, out, radius = 12, bend = tabBend, inwardRim = 0, sample) {
+    const box = sample || lens.getBoundingClientRect(), base = sample ? { left: 0, top: 0 } : scene.getBoundingClientRect();
     const w = Math.round(box.width), h = Math.round(box.height);
     const left = box.left - base.left, top = box.top - base.top;
     if (!w || !h || left >= scene.width || top >= scene.height || left + w <= 0 || top + h <= 0) return false;
@@ -271,8 +263,7 @@
     ctx.restore();
   }
 
-  function drawBackdrop(canvas, ctx, art) {
-    const w = canvas.clientWidth, h = canvas.clientHeight;
+  function drawBackdrop(canvas, ctx, art, w = canvas.clientWidth, h = canvas.clientHeight) {
     if (!w || !h) return false;
     canvas.width = w; canvas.height = h;
     ctx.fillStyle = "#06080d";
@@ -333,7 +324,7 @@
     const lens = pill.querySelector("canvas"), scene = document.getElementById("glassBackdrop");
     const ctx = scene.getContext("2d", { willReadFrequently: true }), out = lens.getContext("2d");
     const root = document.documentElement;
-    let frame, ready = false, positioned = false, updateTeamGlass;
+    let frame, ready = false, target, updateSurfaces;
     const paint = () => { if (ready) paintArtLens(scene, ctx, lens, out); };
     const track = () => {
       cancelAnimationFrame(frame);
@@ -348,14 +339,14 @@
     function position(animate) {
       const tab = bar.querySelector('[aria-selected="true"]');
       if (!tab?.offsetWidth) return;
-      pill.classList.toggle("pill-slide", positioned && animate && !App.reducedMotion());
       const item = tab.getBoundingClientRect(), box = bar.getBoundingClientRect();
-      Object.assign(pill.style, {
-        left: `${item.left - box.left - bar.clientLeft}px`, top: `${item.top - box.top - bar.clientTop}px`,
-        width: `${item.width}px`, height: `${item.height}px`,
-      });
+      const next = [item.left - box.left - bar.clientLeft, item.top - box.top - bar.clientTop, item.width, item.height];
+      // The timeline can move the whole tab bar without changing the pill’s target inside it.
+      if (target && next.every((value, i) => Math.abs(value - target[i]) < .5)) { paint(); return; }
+      pill.classList.toggle("pill-slide", !!target && animate && !App.reducedMotion());
+      target = next;
+      ["left", "top", "width", "height"].forEach((prop, i) => { pill.style[prop] = `${next[i]}px`; });
       bar.classList.add("has-tab-pill");
-      positioned = true;
       if (pill.classList.contains("pill-slide")) track();
       else {
         cancelAnimationFrame(frame);
@@ -375,15 +366,29 @@
     const artURL = getComputedStyle(document.body, "::before").backgroundImage.match(/^url\(["']?(.*?)["']?\)$/)?.[1];
     if (!blur || !ctx || !out || !("filter" in ctx) || !artURL) return;
     const art = new Image();
+    App.captureGlassBackdrop = async (w, h) => {
+      const scale = Math.min(1, 8192 / Math.max(w, h), Math.sqrt(16_000_000 / (w * h)));
+      const scene = document.createElement("canvas");
+      const context = scene.getContext("2d", { willReadFrequently: true });
+      try {
+        if (!ready) await art.decode();
+        if (!drawBackdrop(scene, context, art, Math.ceil(w * scale), Math.ceil(h * scale))) return null;
+      } catch { return null; }
+      const lens = document.createElement("canvas"), out = lens.getContext("2d");
+      return { scene, tile: ({ left, top, width, height }, radius) => {
+        const sample = { left: left * scale, top: top * scale, width: width * scale, height: height * scale };
+        return paintArtLens(scene, context, lens, out, radius * scale, 22 * scale, 25 * scale, sample) ? lens.toDataURL() : "";
+      } };
+    };
     function refresh() {
       try { ready = drawBackdrop(scene, ctx, art); }
       catch { ready = false; }
       root.classList.toggle("canvas-backdrop", ready);
       paint();
-      updateTeamGlass?.(ready);
+      updateSurfaces?.(ready);
     }
     art.onload = () => {
-      updateTeamGlass = bindTeamGlass(scene, ctx);
+      updateSurfaces = bindBackdropSurfaces(scene, ctx);
       refresh();
       if (!ready) return;
       (window.visualViewport || window).addEventListener("resize", refresh);

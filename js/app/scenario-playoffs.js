@@ -53,6 +53,7 @@
     bracket.innerHTML = cols + `<div class="pcol champ" data-round-column="4"><h3 tabindex="-1" data-round-focus="4">${t("round.champion")}</h3><div class="pmatches"><div class="champion" ${champ === null ? "" : `data-bracket-reveal="champion:${champ}"`}>
       ${champ === null ? feederPlaceholder(3, 0) : `${teamChip(champ)}${scenarioScores(champ)}`}</div></div></div>`;
     const blocker = res.trace.find((m) => m.key != null && m.winner === null);
+    App.renderBracketPresentation(bracket, blocker?.round ?? 3, [1, 2, 3].map(scenarioRoundName).concat(t("round.champion")));
     App.renderScenarioToolbar(bracket, blocker?.round, blocker && { id: feederId(blocker.round, blocker.slot), label: matchName(blocker.round, blocker.slot) });
     App.renderWhatIf();
     restoreFocus();

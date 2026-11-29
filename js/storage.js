@@ -17,7 +17,7 @@
 })(typeof self !== "undefined" ? self : this, function () {
   "use strict";
 
-  const STORE_VERSION = 2;
+  const STORE_VERSION = 3;
   const SHARED_KEY = "major-sim:settings";
   const SETTING_FIELDS = ["vrsWeight", "vrsScale", "hltvScaleMode", "hltvScaleManual"];
   const eventKey = (eventId) => `major-sim:${eventId}`;
@@ -65,24 +65,34 @@
 
   // Swiss cards have `slots` (2 / 6 / 2 teams); playoff cards have 7 bracket `picks`.
   const isPlayoffCard = (c) => Array.isArray(c?.picks) && c.picks.length === 7;
+  const SWISS_SIZES = [2, 6, 2];
   const isSwissCard = (c) => Array.isArray(c?.slots) && c.slots.length === 3
-    && [2, 6, 2].every((len, i) => Array.isArray(c.slots[i]) && c.slots[i].length === len);
+    && SWISS_SIZES.every((len, i) => Array.isArray(c.slots[i]) && c.slots[i].length <= len);
+  const pad = (group, length, empty) => Array.from({ length }, (_, i) => group[i] ?? empty);
+  const compactSwiss = (slots) => slots.map((group) => group.filter((key) => typeof key === "string").sort());
+  const byTeamName = new Intl.Collator("en", { sensitivity: "base", numeric: true });
+  function sortSwissSlots(slots, teams) {
+    const label = (i) => teams[i]?.name ?? teams[i]?.key ?? String(i);
+    return slots.map((group) => pad(group.filter((i) => i >= 0)
+      .sort((a, b) => byTeamName.compare(label(a), label(b)) || a - b), group.length, -1));
+  }
+  const canonicalCards = (cards) => cards.map((card) => isSwissCard(card) ? { ...card, slots: compactSwiss(card.slots) } : card);
   const toKey = (keys) => (t) => (t >= 0 ? keys[t] ?? null : null);
   const cardsToKeys = (cards, keys) => cards.map((c) => (c.picks
     ? { name: c.name, picks: c.picks.map(toKey(keys)) }
-    : { name: c.name, slots: c.slots.map((s) => s.map(toKey(keys))) }));
+    : { name: c.name, slots: compactSwiss(c.slots.map((s) => s.map(toKey(keys)))) }));
   function cardsFromKeys(cards, keys) {
     const index = Object.fromEntries(keys.map((k, i) => [k, i]));
     const fromKey = (k) => (k != null && Object.hasOwn(index, k) ? index[k] : -1);
     return (cards || []).flatMap((c) => {
       if (isPlayoffCard(c)) return [{ name: String(c.name), picks: c.picks.map(fromKey) }];
-      if (isSwissCard(c)) return [{ name: String(c.name), slots: c.slots.map((s) => s.map(fromKey)) }];
+      if (isSwissCard(c)) return [{ name: String(c.name), slots: c.slots.map((s, i) => pad(s.map(fromKey), SWISS_SIZES[i], -1)) }];
       return [];
     });
   }
 
   /** Project keyed cards for the current field. Pass the engine's QUARTERFINALS for playoffs.
-   * `held` maps active card objects to inactive { slot, pos?, key } picks; pos is Swiss-only.
+   * `held` maps active card objects to inactive { slot, key } picks.
    * Keep the card object when editing/renaming, or explicitly transfer its metadata on replacement.
    */
   function partitionStageCards(saved, keys, playoffs, quarterfinals = []) {
@@ -90,10 +100,10 @@
     const held = new Map();
     const cards = (Array.isArray(saved) ? saved : []).filter(playoffs ? isPlayoffCard : isSwissCard).map((c) => {
       const card = { name: String(c.name) }, inactive = [];
-      const project = (key, slot, pos, allowed) => {
+      const project = (key, slot, allowed) => {
         const team = index.get(key);
         if (team !== undefined && (!allowed || allowed.includes(team))) return team;
-        if (typeof key === "string") inactive.push(pos === undefined ? { slot, key } : { slot, pos, key });
+        if (typeof key === "string") inactive.push({ slot, key });
         return -1;
       };
       if (playoffs) {
@@ -101,11 +111,11 @@
         const feeders = [[0, 1], [2, 3], [4, 5]];
         for (let slot = 0; slot < 7; slot++) {
           const allowed = slot < 4 ? (quarterfinals[slot] || []) : feeders[slot - 4].map((i) => picks[i]);
-          picks[slot] = project(c.picks[slot], slot, undefined, allowed);
+          picks[slot] = project(c.picks[slot], slot, allowed);
         }
         card.picks = picks;
       } else {
-        card.slots = c.slots.map((group, slot) => group.map((key, pos) => project(key, slot, pos)));
+        card.slots = c.slots.map((group, slot) => pad(group.map((key) => project(key, slot)).filter((team) => team >= 0), SWISS_SIZES[slot], -1));
       }
       if (inactive.length) held.set(card, inactive);
       return card;
@@ -114,8 +124,8 @@
   }
 
   /** Rebuild canonical keyed cards and consume held entries overwritten by edits or removed cards.
-   * An active pick replaces a held pick in the same position. Untouched empty positions retain
-   * their held picks. Before merging, delete a card's held metadata for a clear-all, or filter
+   * Swiss active picks take priority over held picks in the same group. Playoffs retain positional
+   * slots. Before merging, delete a card's held metadata for a clear-all, or filter
    * its entries for a scoped clear that should also affect inactive picks.
    */
   function mergeStageCards(cards, held, keys) {
@@ -126,13 +136,19 @@
       const inactive = held.get(card);
       if (!inactive) return;
       const saved = keyed[i];
-      const remaining = inactive.filter(({ slot, pos, key }) => {
-        const row = pos === undefined ? saved.picks : saved.slots?.[slot];
-        const col = pos === undefined ? slot : pos;
-        if (!row || row[col] !== null) return false;
-        row[col] = key;
+      const remaining = inactive.filter(({ slot, key }) => {
+        if (saved.picks) {
+          if (saved.picks[slot] !== null) return false;
+          saved.picks[slot] = key;
+        } else {
+          if (saved.slots.some((group) => group.includes(key))) return false;
+          const group = saved.slots[slot];
+          if (group.length >= SWISS_SIZES[slot]) return false;
+          group.push(key);
+        }
         return true;
       });
+      saved.slots?.forEach((group) => group.sort());
       if (remaining.length) held.set(card, remaining);
       else held.delete(card);
     });
@@ -187,7 +203,8 @@
     store.readEvent = (eventId) => read(eventKey(eventId));
     store.writeEvent = (eventId, obj) => write(eventKey(eventId), obj);
     store.readStage = (eventId, stageId) => read(stageKey(eventId, stageId));
-    store.writeStage = (eventId, stageId, obj) => write(stageKey(eventId, stageId), obj);
+    store.writeStage = (eventId, stageId, obj) => write(stageKey(eventId, stageId),
+      Array.isArray(obj.cards) ? { ...obj, cards: canonicalCards(obj.cards) } : obj);
 
     const unreadDrafts = new Set(), unreadableDraft = Symbol();
     /** Read all valid keyed pins, including inactive ones. Null means unreadable; [] means no pins. */
@@ -244,29 +261,166 @@
   //
   // A cards file holds only Pick’Em cards (by team key) for the stages of one event:
   //   { kind: "uscg-pickem-cards", version: 1, event, eventName, exported, stages: { stageId: [{ name, slots } | { name, picks }] } }
-  // A share code is the same JSON, UTF-8 and base64url encoded, prefixed with "USCG1:" so it pastes cleanly in chat.
+  // USCG3 packs stable event, stage and team IDs. USCG2 is gzip JSON; USCG1 is plain JSON.
 
   const CARDS_KIND = "uscg-pickem-cards";
-  const SHARE_PREFIX = "USCG1:";
+  const LEGACY_SHARE_PREFIX = "USCG1:", SHARE_PREFIX = "USCG2:", PACKED_PREFIX = "USCG3:";
+  const MAX_SHARE_SIZE = 256 * 1024;
   const MAX_NAME = 24;
 
-  const toBase64Url = (text) => {
-    const bytes = new TextEncoder().encode(text);
+  const toBase64Url = (bytes) => {
     let bin = ""; bytes.forEach((b) => { bin += String.fromCharCode(b); });
     return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   };
   const fromBase64Url = (code) => {
     const bin = atob(code.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((code.length + 3) % 4));
-    return new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
+    return Uint8Array.from(bin, (c) => c.charCodeAt(0));
   };
+
+  async function inflateShare(bytes, format) {
+    const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream(format)).getReader();
+    const chunks = [];
+    let length = 0;
+    try {
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        length += value.byteLength;
+        if (length > MAX_SHARE_SIZE) { await reader.cancel(); throw new Error("Share code is too large"); }
+        chunks.push(value);
+      }
+    } finally { reader.releaseLock(); }
+    const result = new Uint8Array(length);
+    let offset = 0;
+    for (const chunk of chunks) { result.set(chunk, offset); offset += chunk.length; }
+    return result;
+  }
+
+  const NAME_TAGS = ["Card", "Cartela"].flatMap((label) => [..."ABCDEFGH"].map((letter) => `${label} ${letter}`));
+  const canZip = () => typeof CompressionStream === "function" && typeof DecompressionStream === "function";
+  async function zip(bytes, format) {
+    return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream(format))).arrayBuffer());
+  }
+
+  function shareBook(event) {
+    const book = event?.shareCodebook;
+    if (!book || !Number.isInteger(book.id) || book.id < 1 || book.id > 127) return null;
+    const valid = (list, max) => Array.isArray(list) && list.length <= max && new Set(list).size === list.length && list.every((key) => typeof key === "string");
+    return valid(book.teams, 63) && valid(book.stages, 16) ? book : null;
+  }
+
+  // USCG3: codebook ID (high bit = deflate), then stage index/card count nibbles.
+  // Each card has a name tag, Swiss group counts if applicable, and 6-bit team IDs (0 = empty playoff slot).
+  function packCards(obj, event, book) {
+    if (event.id !== obj.event) return null;
+    const out = [], enc = new TextEncoder();
+    const teamIds = new Map(book.teams.map((key, i) => [key, i + 1]));
+    const stages = Object.entries(obj.stages).map(([id, cards]) => [book.stages.indexOf(id), cards]).sort((a, b) => a[0] - b[0]);
+    for (const [stageIndex, cards] of stages) {
+      const stage = event.stages.find((st) => st.id === book.stages[stageIndex]);
+      if (!stage || !cards.length || cards.length > 8) return null;
+      out.push((stageIndex << 4) | cards.length);
+      for (const card of cards) {
+        let picks;
+        if (stage.type === "playoffs" && isPlayoffCard(card)) picks = card.picks;
+        else if (stage.type === "swiss" && isSwissCard(card)) picks = compactSwiss(card.slots);
+        else return null;
+        const tag = NAME_TAGS.indexOf(card.name);
+        if (tag >= 0) out.push(tag);
+        else {
+          const name = enc.encode(String(card.name));
+          if (name.length > 255 - NAME_TAGS.length) return null;
+          out.push(NAME_TAGS.length + name.length, ...name);
+        }
+        if (stage.type === "swiss") {
+          out.push((picks[0].length << 5) | (picks[1].length << 2) | picks[2].length);
+          picks = picks.flat();
+        }
+        let bits = 0, size = 0;
+        for (const key of picks) {
+          const id = key == null ? 0 : teamIds.get(key);
+          if (id == null) return null;
+          bits |= id << size; size += 6;
+          if (size >= 8) { out.push(bits & 255); bits >>>= 8; size -= 8; }
+        }
+        if (size) out.push(bits);
+      }
+    }
+    return Uint8Array.from(out);
+  }
+
+  function unpackCards(bytes, event, book) {
+    let cursor = 0;
+    const read = () => {
+      if (cursor >= bytes.length) throw new Error("Truncated share code");
+      return bytes[cursor++];
+    };
+    const dec = new TextDecoder("utf-8", { fatal: true });
+    const stages = Object.create(null);
+    while (cursor < bytes.length) {
+      const header = read(), count = header & 15;
+      const id = book.stages[header >> 4], stage = event.stages.find((st) => st.id === id);
+      if (!stage || !count || count > 8 || stages[id]) throw new Error("Invalid stage");
+      const playoffs = stage.type === "playoffs";
+      stages[id] = Array.from({ length: count }, () => {
+        const tag = read();
+        let name = NAME_TAGS[tag];
+        if (name === undefined) {
+          const end = cursor + tag - NAME_TAGS.length;
+          if (end > bytes.length) throw new Error("Truncated card name");
+          name = dec.decode(bytes.subarray(cursor, end)); cursor = end;
+        }
+        const counts = playoffs ? [7] : (() => { const n = read(); return [n >> 5, (n >> 2) & 7, n & 3]; })();
+        if (!playoffs && counts.some((n, i) => n > SWISS_SIZES[i])) throw new Error("Invalid Swiss group");
+        let bits = 0, size = 0;
+        const groups = counts.map((n) => Array.from({ length: n }, () => {
+          if (size < 6) { bits |= read() << size; size += 8; }
+          const index = bits & 63; bits >>>= 6; size -= 6;
+          if (index === 0 && playoffs) return null;
+          const key = book.teams[index - 1];
+          if (!key) throw new Error("Invalid team");
+          return key;
+        }));
+        if (bits) throw new Error("Invalid padding");
+        return playoffs ? { name, picks: groups[0] } : { name, slots: groups };
+      });
+    }
+    return { kind: CARDS_KIND, event: event.id, stages };
+  }
 
   /** Builds the export object from cards stored by team key, keeping only stages that have cards. */
   function exportCards(event, cardsByStage, now = new Date()) {
     const stages = {};
-    for (const st of event.stages) if (cardsByStage[st.id] && cardsByStage[st.id].length) stages[st.id] = cardsByStage[st.id];
+    for (const st of event.stages) if (cardsByStage[st.id]?.length) {
+      // Keep downloaded JSON readable by older versions, including the Swiss padding they expect.
+      stages[st.id] = canonicalCards(cardsByStage[st.id]).map((card) => isSwissCard(card)
+        ? { ...card, slots: card.slots.map((group, i) => pad(group, SWISS_SIZES[i], null)) } : card);
+    }
     return { kind: CARDS_KIND, version: 1, event: event.id, eventName: event.name, exported: now.toISOString(), stages };
   }
-  const toShareCode = (obj) => SHARE_PREFIX + toBase64Url(JSON.stringify(obj));
+  async function toShareCode(obj, event) {
+    const book = shareBook(event), packed = book && packCards(obj, event, book);
+    if (packed) {
+      let payload = packed, header = book.id;
+      if (canZip()) {
+        try {
+          const compressed = await zip(packed, "deflate");
+          if (compressed.length < packed.length) { payload = compressed; header |= 128; }
+        } catch { /* The uncompressed packed format does not need a stream. */ }
+      }
+      const bytes = new Uint8Array(payload.length + 1);
+      bytes[0] = header; bytes.set(payload, 1);
+      return PACKED_PREFIX + toBase64Url(bytes);
+    }
+    const encode = (value) => new TextEncoder().encode(JSON.stringify(value));
+    const legacy = () => LEGACY_SHARE_PREFIX + toBase64Url(encode(obj));
+    if (!canZip()) return legacy();
+    const stages = Object.fromEntries(Object.entries(obj.stages).map(([id, cards]) => [id, canonicalCards(cards)]));
+    const bytes = encode({ kind: CARDS_KIND, version: 2, event: obj.event, eventName: obj.eventName, stages });
+    try {
+      return SHARE_PREFIX + toBase64Url(await zip(bytes, "gzip"));
+    } catch { return legacy(); }
+  }
 
   /**
    * Reads a cards file or share code for an event. Teams not in a stage become empty picks (with a warning);
@@ -274,13 +428,25 @@
    * Errors and warnings are codes for the UI to word: errors "empty", "unreadable", "notCards", "otherEvent" ({ other }),
    * "noCards"; warnings { code: "unknownStage" | "unknownTeam" | "malformed", values: { stage, team? } }.
    */
-  function parseCardsImport(text, event) {
+  async function parseCardsImport(text, event) {
     let obj;
     const fail = (error, values = {}) => ({ ok: false, error, values });
     try {
       const t = String(text || "").trim();
       if (!t) return fail("empty");
-      obj = JSON.parse(t.startsWith(SHARE_PREFIX) ? fromBase64Url(t.slice(SHARE_PREFIX.length)) : t);
+      if (t.length > MAX_SHARE_SIZE * 2) return fail("unreadable");
+      const dec = new TextDecoder("utf-8", { fatal: true });
+      if (t.startsWith(PACKED_PREFIX)) {
+        const bytes = fromBase64Url(t.slice(PACKED_PREFIX.length)), book = shareBook(event);
+        if (bytes.length < 2 || !(bytes[0] & 127)) return fail("unreadable");
+        if (book?.id !== (bytes[0] & 127)) return fail("otherEvent", { other: `#${bytes[0] & 127}` });
+        const payload = bytes.subarray(1);
+        obj = unpackCards(bytes[0] & 128 ? await inflateShare(payload, "deflate") : payload, event, book);
+      } else {
+        const json = t.startsWith(SHARE_PREFIX) ? dec.decode(await inflateShare(fromBase64Url(t.slice(SHARE_PREFIX.length)), "gzip"))
+          : t.startsWith(LEGACY_SHARE_PREFIX) ? dec.decode(fromBase64Url(t.slice(LEGACY_SHARE_PREFIX.length))) : t;
+        obj = JSON.parse(json);
+      }
     } catch { return fail("unreadable"); }
     if (!obj || obj.kind !== CARDS_KIND) return fail("notCards");
     if (obj.event !== event.id) return fail("otherEvent", { other: String(obj.eventName || obj.event) });
@@ -299,10 +465,10 @@
       const out = [];
       for (const c of cards) {
         const name = String((c && c.name) || "Card").trim().slice(0, MAX_NAME) || "Card";
-        if (stage.type === "playoffs" && Array.isArray(c.picks) && c.picks.length === 7) out.push({ name, picks: c.picks.map(clean) });
-        else if (stage.type === "swiss" && Array.isArray(c.slots) && c.slots.map((x) => (Array.isArray(x) ? x.length : -1)).join() === "2,6,2") {
+        if (stage.type === "playoffs" && isPlayoffCard(c)) out.push({ name, picks: c.picks.map(clean) });
+        else if (stage.type === "swiss" && isSwissCard(c)) {
           const seen = new Set();
-          out.push({ name, slots: c.slots.map((slot) => slot.map((k) => { const v = clean(k); if (v && seen.has(v)) return null; if (v) seen.add(v); return v; })) });
+          out.push({ name, slots: compactSwiss(c.slots.map((slot) => slot.map((k) => { const v = clean(k); if (v && seen.has(v)) return null; if (v) seen.add(v); return v; }))) });
         } else warnings.push({ code: "malformed", values: { stage: stageId } });
       }
       if (out.length) { stages[stageId] = out; count += out.length; }
@@ -333,6 +499,6 @@
   return {
     STORE_VERSION, SETTING_FIELDS, createStore, CARDS_KIND, exportCards, toShareCode, parseCardsImport, mergeCards,
     mergeResults, resultsToKeys, resultsFromKeys, partitionStageResults, mergeStageResults,
-    cardsToKeys, cardsFromKeys, partitionStageCards, mergeStageCards,
+    cardsToKeys, cardsFromKeys, partitionStageCards, mergeStageCards, sortSwissSlots,
   };
 });

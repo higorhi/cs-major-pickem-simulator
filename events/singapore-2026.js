@@ -9,6 +9,15 @@
 (self.MajorEvents = self.MajorEvents || []).push({
   id: "singapore-2026",
   name: "PGL Major Singapore 2026",
+  // Stable IDs for compact shares. Never reuse this codebook ID or reorder these entries.
+  shareCodebook: {
+    id: 1,
+    stages: ["stage-1", "stage-2", "stage-3", "playoffs"],
+    teams: ["fut", "nemiga", "g2", "1win", "navi", "astralis", "the-mongolz", "mibr",
+      "flyquest", "nip", "liquid", "eternal-fire", "parivision", "imperial", "lynn-vision", "100-thieves",
+      "heroic", "faze", "9z", "m80", "dendele", "wildcard", "bc-game", "chinggis-warriors",
+      "mouz", "vitality", "aurora", "spirit", "betboom", "falcons", "furia", "legacy"],
+  },
   sources: [
     { label: "Valve Major supplemental rulebook", url: "https://github.com/ValveSoftware/counter-strike_rules_and_regs/blob/main/major-supplemental-rulebook.md" },
   ],

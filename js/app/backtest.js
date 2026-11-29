@@ -97,7 +97,7 @@
       runPreStage(key, probs);
     }
 
-    body.innerHTML = `<div class="bt-grid"><div>${scoreTable}</div><div>${outcomes}</div></div>${hindsight}
+    body.innerHTML = `<div class="bt-grid"><div>${scoreTable}</div><div>${outcomes}</div></div>${hindsight ? `<div class="table-wrap">${hindsight}</div>` : ""}
       <p class="note warn-note">${th("backtest.footnote", { n: matches.length, vrs: day(view.ratingsAsOf.vrs), hltv: day(view.ratingsAsOf.hltv) })}</p>`;
   }
 

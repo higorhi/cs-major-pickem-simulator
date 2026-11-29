@@ -247,10 +247,11 @@
     const { cards, held } = S.partitionStageCards(entries, view.keys || [], playoffs, S.QUARTERFINALS);
     state.heldCards = held;
     state.cards = cards;
-    if (!simulatable(view) || cards.length) return;
-    state.cards = defaultCards(view);
+    if (!simulatable(view)) return;
+    if (!state.cards.length) state.cards = defaultCards(view);
     if (!state.cards.length) state.cards = [playoffs ? App.emptyPlayoffCard(defaultCardName("A"))
       : { name: defaultCardName("A"), slots: [[-1, -1], new Array(6).fill(-1), [-1, -1]] }];
+    if (!playoffs) state.cards.forEach((card) => { card.slots = S.sortSwissSlots(card.slots, view.teams); });
   }
 
   function canonicalStageCards(stageId) {
@@ -503,9 +504,13 @@
     if (state.event !== event || !state.stage || state.stage.id !== stageId) loadStage(event.id, stageId);
     showPage(page);
   }
+  let pageRevision = 0;
   function showPage(name) {
     const changed = currentPage() !== name;
-    if (changed) App.cancelPickPlacement?.();
+    if (changed) {
+      pageRevision++;
+      App.cancelPickPlacement?.();
+    }
     document.querySelectorAll(".tab-btn").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === name)));
     document.querySelectorAll("main > .tab").forEach((sec) => {
       sec.hidden = sec.id !== "tab-" + name;
@@ -516,7 +521,13 @@
     App.renderTimeline();
     App.positionTabGlass?.(changed);
     if (name === "bracket") requestAnimationFrame(App.drawFlow);
-    if (name === "picks" && changed && simulatable(state.stage)) App.renderPickem();
+    if (name === "picks" && changed && modelReady() && cardModeNow() === "tracking") {
+      const revision = pageRevision, stage = state.stage;
+      // Let the tab paint before looking up or refreshing tracking forecasts.
+      requestAnimationFrame(() => setTimeout(() => {
+        if (pageRevision === revision && state.stage === stage) App.refreshPickemTracking();
+      }, 0));
+    }
   }
 
   // ------------------------------------------------------------ model
@@ -885,6 +896,7 @@
     renderOddsOptions();
     bindDetailsMotion();
     bindTabs(); App.bindTimeline(); App.bindResults(); App.bindShareCards(); App.bindModelControls(); App.bindScenarioControls(); App.bindPlayoffScenario(); App.bindManyControls(); App.bindPickem(); App.bindPlayoffCards(); bindViewMode();
+    App.bindPicksImage();
     openRoute();
     if (events.length > 1) select.value = state.event.id;
   }

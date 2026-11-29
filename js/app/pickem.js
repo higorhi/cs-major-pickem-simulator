@@ -13,6 +13,10 @@
   let selected = null;      // click-to-place source, same shape as drag.src
   let focusKey = null;      // restores keyboard focus after a re-render
   let clearPlacement = null;
+  const reorderAnimations = new Set();
+  const compactQuery = window.matchMedia?.("(max-width: 600px)");
+  const compactWidth = () => !!compactQuery?.matches;
+  let compactPicker;
 
   const slotProbs = () => {
     const d = App.modelReady() ? viewData() : null;
@@ -93,12 +97,29 @@
     return i < 0 ? 0 : i;
   }
   const setActiveCard = (c) => { if (Number.isInteger(c) && state.cards[c]) state.activeCard = c; };
+  const compactPickBuilder = () => $("pickemPanel").classList.contains("compact-builder");
+
+  function renderCardSwitcher(compact) {
+    const switcher = $("compactCardSwitcher"), select = $("compactActiveCard");
+    switcher.hidden = !compact;
+    if (!compact) return;
+    setText(switcher.querySelector("span"), t("picks.activeCard"));
+    syncHTML(select, state.cards.map((card, c) => `<option value="${c}">${esc(card.name)}</option>`).join(""));
+    select.value = String(activeCard());
+  }
 
   /** True while a card name is being typed: redraws wait until the field loses focus. */
   const renamingNow = () => !!document.activeElement?.matches?.("#cards input.card-name");
-  let deferredRender = false, builderField;
+  let deferredRender = false, builderField, lastTracking;
 
-  function renderPickem() {
+  function refreshPickemTracking() {
+    if (!App.modelReady() || App.cardModeNow() !== "tracking") return;
+    const tracking = App.trackingContext();
+    if (tracking.identity !== lastTracking?.identity || tracking.baselineRun !== lastTracking.baselineRun ||
+        tracking.destinationRun !== lastTracking.destinationRun) renderPickem(tracking);
+  }
+
+  function renderPickem(currentTracking) {
     const field = JSON.stringify([state.event.id, state.stage.id, state.stage.keys, App.modelReady()]);
     const changedField = builderField !== field;
     if (changedField) {
@@ -112,23 +133,43 @@
     const mode = App.cardModeNow();
     if (!changedField && renamingNow() && mode !== "tracking") { deferredRender = true; return; }
     cancelPlacement();
+    const wasCompact = compactPickBuilder();
+    const compact = compactWidth() && mode !== "tracking";
+    const focused = document.activeElement;
+    if (!changedField && mode !== "tracking" && (compact || wasCompact) && focused?.matches?.("#cards [data-pos][tabindex], #cards .compact-pick-slot")) {
+      const { card, slot, pos } = focused.dataset;
+      focusKey ??= `${card}:${slot}:${pos}`;
+    }
+    if (compactPicker && (changedField || !compact || !pickerIsCurrent(compactPicker))) {
+      const { card, slot, pos } = compactPicker.target;
+      if (!changedField && !compact && mode !== "tracking") focusKey = `${card}:${slot}:${pos}`;
+      closeCompactPicker(false);
+    }
+    $("pickemPanel").classList.toggle("compact-builder", compact);
     renderMode(mode);
-    const tracking = mode !== "tracking" ? null : App.modelReady() ? App.trackingContext() : {
+    const tracking = mode !== "tracking" ? null : App.modelReady() ? (currentTracking ?? App.trackingContext()) : {
       factual: true, destination: activeResults(), live: state.replay == null, endRound: App.viewingPoint(),
     };
+    lastTracking = tracking;
     if (!tracking) unmountTracking();
-    if (state.stage.type === "playoffs") { App.renderPlayoffCards(tracking); if (!tracking) App.renderTrend?.(null); return; }
-    if (!tracking) renderSwissPool(slotProbs());
+    if (state.stage.type === "playoffs") {
+      App.renderPlayoffCards(tracking);
+      renderCardSwitcher(compact);
+      if (!tracking) App.renderTrend?.(null);
+      if (!compact && focused === $("compactActiveCard") && !tracking) focusActiveCardName();
+      return;
+    }
+    renderCardSwitcher(compact);
+    if (!tracking && !compact) renderSwissPool(slotProbs());
     renderSwissCards(tracking);
     renderSweep(tracking);
     if (!tracking) { animateHeadlines(); App.renderTrend?.(null); }
 
     if (focusKey && !tracking) {
-      const el = document.querySelector(`#pickemPanel [data-card="${focusKey.split(":")[0]}"][data-slot="${focusKey.split(":")[1]}"][data-pos="${focusKey.split(":")[2]}"][tabindex]`)
-        || document.querySelector(`#pickemPanel .slot[data-card="${focusKey.split(":")[0]}"][data-slot="${focusKey.split(":")[1]}"][data-pos="${focusKey.split(":")[2]}"]`);
-      el?.focus();
-      focusKey = null;
-    }
+      const [card, slot, pos] = focusKey.split(":");
+      focusSwissSlot({ card, slot, pos });
+    } else if (!compact && focused === $("compactActiveCard") && !tracking) focusActiveCardName();
+    focusKey = null;
   }
 
   function renderSwissPool(P) {
@@ -156,13 +197,92 @@
 
   const ZCOLOR = ["--zc:var(--good)", "--zc:var(--accent)", "--zc:var(--bad)"];
 
+  function compactSlotLabel(card, { slot, pos }, team) {
+    const values = { card: card.name, zone: ZONES[slot].label, n: pos + 1 };
+    return team < 0 ? th("picks.emptySlot", values) : th("picks.filledSlot", { ...values, team: state.teams[team].name });
+  }
+
+  const compactTeamHTML = (team) => `<span class="tlogo" aria-hidden="true">${teamLogo(team)}</span><span class="compact-pick-name">${esc(state.teams[team].name)}</span>`;
+
+  function compactSlotHTML(card, target, team, prob, status) {
+    const filled = team >= 0;
+    const detail = status === "correct" ? t("picks.hit") : status === "wrong" ? t("picks.missed") : prob != null ? pct(prob, 0) : "";
+    const label = compactSlotLabel(card, target, team);
+    return `<button type="button" class="btn compact-pick-slot ${filled ? "filled" : ""} ${status === "open" ? "" : "pick-" + status}"
+      data-card="${target.card}" data-slot="${target.slot}" data-pos="${target.pos}" aria-haspopup="dialog" aria-label="${label}${detail ? ", " + esc(detail) : ""}">
+      ${filled ? compactTeamHTML(team) : `<span class="compact-pick-name">${t("picks.chooseTeam")}</span>`}
+      ${detail ? `<span class="compact-pick-detail num">${detail}</span>` : ""}</button>`;
+  }
+
+  function focusActiveCardName() {
+    $("cards").querySelector(`.pcard[data-card="${activeCard()}"] .card-name`)?.focus({ preventScroll: true });
+  }
+
+  function focusSwissSlot(target) {
+    const key = slotDataSelector(target);
+    const el = $("cards").querySelector(`.compact-pick-slot${key}, .tile${key}[tabindex], .slot${key}[tabindex]`);
+    if (el) el.focus(compactPickBuilder() ? { preventScroll: true } : undefined);
+    else if (compactPickBuilder()) $("compactActiveCard").focus({ preventScroll: true });
+  }
+
+  function pickerIsCurrent({ card, slots, stage, target }) {
+    return state.stage === stage && state.cards[target.card] === card && card.slots === slots && activeCard() === target.card;
+  }
+
+  function closeCompactPicker(restoreFocus = true) {
+    if (!compactPicker) return;
+    const { dialog, target } = compactPicker;
+    compactPicker = null;
+    dialog.close();
+    dialog.remove();
+    if (restoreFocus) focusSwissSlot(target);
+  }
+
+  function openCompactPicker(button) {
+    const target = { type: "slot", card: +button.dataset.card, slot: +button.dataset.slot, pos: +button.dataset.pos };
+    const card = state.cards[target.card], slots = card.slots, occupant = slots[target.slot][target.pos];
+    const P = slotProbs(), placed = new Set(slots.flat());
+    const order = state.teams.map((_, team) => team);
+    if (P) order.sort((a, b) => P[b][target.slot] - P[a][target.slot] || a - b);
+    const dialog = document.createElement("dialog");
+    dialog.className = "cards-dialog compact-pick-dialog";
+    dialog.setAttribute("aria-labelledby", "compactPickTitle");
+    dialog.setAttribute("aria-describedby", "compactPickContext");
+    dialog.innerHTML = `<div class="compact-pick-head">
+      <div><h2 id="compactPickTitle">${t("picks.chooseTeam")}</h2><p id="compactPickContext">${compactSlotLabel(card, target, occupant)}</p></div>
+      <button type="button" class="btn" data-pick-cancel>${t("common.cancel")}</button></div>
+      ${occupant >= 0 ? `<button type="button" class="btn compact-pick-remove" data-pick-remove aria-label="${th("picks.removeLabel", { team: state.teams[occupant].name })}">${t("picks.remove")}</button>` : ""}
+      <div class="compact-pick-options">${order.map((team) => `<button type="button" class="btn compact-pick-option" data-pick-team="${team}" ${team === occupant ? 'aria-current="true"' : ""}>
+        ${compactTeamHTML(team)}${team !== occupant && placed.has(team) ? `<span class="compact-pick-detail">${t(occupant < 0 ? "picks.moveTeam" : "picks.swapTeam")}</span>` : ""}
+        ${P ? `<span class="compact-pick-detail num">${pct(P[team][target.slot], 0)}</span>` : ""}</button>`).join("")}</div>`;
+    compactPicker = { dialog, target, card, slots, stage: state.stage };
+    dialog.addEventListener("cancel", (e) => { e.preventDefault(); closeCompactPicker(); });
+    dialog.addEventListener("click", (e) => {
+      const action = e.target.closest("button");
+      if (!action) return;
+      if (action.hasAttribute("data-pick-cancel")) { closeCompactPicker(); return; }
+      if (!compactWidth() || App.cardModeNow() === "tracking" || !pickerIsCurrent(compactPicker)) { renderPickem(); return; }
+      const remove = action.hasAttribute("data-pick-remove"), team = +action.dataset.pickTeam;
+      if (!remove && team === occupant) { closeCompactPicker(); return; }
+      closeCompactPicker(false);
+      const changed = remove ? applyDrop({ ...target, team: occupant }, { type: "pool" })
+        : applyDrop({ type: "pool", team }, target);
+      commit(changed, card);
+      focusSwissSlot({ ...target, pos: remove ? target.pos : card.slots[target.slot].indexOf(team) });
+    });
+    document.body.append(dialog);
+    dialog.showModal();
+  }
+
   function renderSwissCards(tracking) {
+    const compact = !tracking && compactPickBuilder(), active = activeCard();
     const total = state.cards.length;
     const P = tracking ? null : slotProbs();
     const rec = !tracking && activeResults().size ? App.realRecords() : null;
     $("addCard").disabled = total >= App.MAX_CARDS;
     $("cards").classList.toggle("has-sel", !tracking && !!selected);
     const markup = () => state.cards.map((card, c) => {
+      if (compact && c !== active) return "";
       const placed = card.slots.flat().filter((t) => t >= 0).length;
       const zones = ZONES.map(({ slot, label, cls }) => `<div class="zone ${cls}" data-card="${c}" data-slot="${slot}">
         <h4>${label} <em>${card.slots[slot].filter((t) => t >= 0).length}/${S.SLOT_SIZES[slot]}</em></h4>
@@ -170,6 +290,7 @@
           const key = `${c}:${slot}:${pos}`;
           const isSel = !tracking && selected && sourceKey(selected) === key;
           const status = team >= 0 && rec ? S.pickStatus(slot, rec.wins[team], rec.losses[team]) : "open";
+          if (compact) return compactSlotHTML(card, { card: c, slot, pos }, team, P?.[team]?.[slot], status);
           const mark = status === "open" ? "" : `<span class="pickmark ${status}" title="${t(status === "correct" ? "picks.alreadyCorrect" : "picks.alreadyWrong")}">${status === "correct" ? "✓" : "✗"}</span>`;
           const inner = team >= 0
             ? tileHTML(team, { prob: P ? P[team][slot] : null, decided: status, v: P ? Math.min(1, P[team][slot] / (slot === 0 ? 0.5 : 1)) : 0,
@@ -179,7 +300,7 @@
           return `<div class="slot ${team >= 0 ? "filled" : ""}" data-card="${c}" data-slot="${slot}" data-pos="${pos}"
             ${team < 0 && !tracking ? `tabindex="0" role="button" aria-label="${th("picks.emptySlot", { card: card.name, zone: label, n: pos + 1 })}"` : ""}>${inner}</div>`;
         }).join("")}</div></div>`).join("");
-      return `<article class="pcard ${c === activeCard() && total > 1 ? "active" : ""}" data-card="${c}">
+      return `<article class="pcard ${c === active && total > 1 ? "active" : ""}" data-card="${c}">
         <header>
           <h3><i class="swatch-dot" style="background:${CARD_COLORS[c % CARD_COLORS.length]}"></i>${App.cardNameInput(card, c)}${placed < 10 ? ` <small class="muted num">${placed}/10</small>` : ""}${heldPicksHTML(card)}</h3>
           <div class="cstats">${tracking ? trackingStatsHTML(c) : cardStatsHTML(c)}</div>
@@ -654,17 +775,46 @@
     return true;
   }
 
-  function commit(changed) {
+  function sortCard(card) { card.slots = S.sortSwissSlots(card.slots, state.teams); }
+
+  function commit(changed, swissCard = null) {
     if (!changed) return;
+    if (swissCard) sortCard(swissCard);
+    else if (state.stage.type === "swiss") state.cards.forEach(sortCard);
     save(); renderPickem(); App.renderScenario();
   }
 
-  const slotSelector = ({ card, slot, pos }) => `.slot[data-card="${card}"][data-slot="${slot}"][data-pos="${pos}"]`;
+  const slotDataSelector = ({ card, slot, pos }) => `[data-card="${card}"][data-slot="${slot}"][data-pos="${pos}"]`;
+  const slotSelector = (target) => `.slot${slotDataSelector(target)}`;
   const tileLogo = (tile) => tile?.querySelector(".tlogo > .logo:not([hidden]), .tlogo > .mono.show");
 
   function cancelPlacement() {
     clearPlacement?.();
     clearPlacement = null;
+    for (const animation of reorderAnimations) animation.cancel();
+    reorderAnimations.clear();
+  }
+
+  function captureReorder(card) {
+    if (card == null || App.reducedMotion()) return null;
+    const selector = `.tile[data-card="${card}"]`;
+    return { selector, positions: new Map([...$("cards").querySelectorAll(selector)].map((tile) => [tile.dataset.team, tile.getBoundingClientRect()])) };
+  }
+
+  function animateReorder(before, skip) {
+    if (!before) return;
+    for (const tile of $("cards").querySelectorAll(before.selector)) {
+      if (+tile.dataset.team === skip || !tile.animate) continue;
+      const from = before.positions.get(tile.dataset.team);
+      if (!from) continue;
+      const to = tile.getBoundingClientRect();
+      const x = from.left - to.left, y = from.top - to.top;
+      if (Math.abs(x) + Math.abs(y) < 2) continue;
+      const animation = tile.animate([{ translate: `${x}px ${y}px` }, { translate: "0 0" }],
+        { duration: 230, easing: "cubic-bezier(.16, 1, .3, 1)" });
+      reorderAnimations.add(animation);
+      animation.onfinish = () => reorderAnimations.delete(animation);
+    }
   }
 
   function showPlacement(src, target, origin, fromDrag) {
@@ -708,13 +858,19 @@
     animation.onfinish = settle;
   }
 
-  function placePick(src, target, origin, fromDrag = false) {
-    const row = target?.type === "slot" || target?.type === "zone" ? state.cards[target.card].slots[target.slot] : null;
-    const pos = target?.type === "zone" ? row.indexOf(-1) : target?.pos;
-    const changedSlot = row && pos >= 0 && row[pos] !== src.team;
+  function placePick(src, target, origin, fromDrag = false, keyboard = false) {
+    if (!target) return false;
+    const card = state.cards[target.card], row = card?.slots[target.slot];
+    const oldPos = row?.indexOf(src.team) ?? -1;
+    const before = captureReorder(target.card ?? src.card);
     if (!applyDrop(src, target)) return false;
+    if (card) sortCard(card);
+    const pos = card?.slots[target.slot].indexOf(src.team) ?? -1;
+    if (keyboard && pos >= 0) focusKey = `${target.card}:${target.slot}:${pos}`;
     commit(true);
-    if (changedSlot) showPlacement(src, { ...target, pos }, origin, fromDrag);
+    const moved = pos >= 0 && pos !== oldPos;
+    animateReorder(before, moved ? src.team : null);
+    if (moved) showPlacement(src, { ...target, pos }, origin, fromDrag);
     return true;
   }
 
@@ -744,6 +900,26 @@
 
   function bindPickem() {
     const root = $("pickemPanel");
+    const switcher = document.createElement("label");
+    switcher.id = "compactCardSwitcher";
+    switcher.className = "field compact-card-switcher";
+    switcher.hidden = true;
+    switcher.innerHTML = '<span></span><select id="compactActiveCard"></select>';
+    root.querySelector(".pickem-grid").before(switcher);
+    $("compactActiveCard").addEventListener("change", (e) => {
+      if (!compactPickBuilder() || App.cardModeNow() === "tracking") return;
+      setActiveCard(+e.target.value);
+      renderPickem();
+    });
+    const changeLayout = () => {
+      if (drag.src) endDrag();
+      selected = null;
+      if (App.simulatable(state.stage)) renderPickem();
+      else closeCompactPicker(false);
+    };
+    if (compactQuery?.addEventListener) compactQuery.addEventListener("change", changeLayout);
+    else compactQuery?.addListener(changeLayout);
+    window.addEventListener("hashchange", () => closeCompactPicker(false));
     const header = document.querySelector(".topbar");
     if (header) {
       const alignPool = () => root.style.setProperty("--pickem-header-height", `${header.offsetHeight}px`);
@@ -753,7 +929,7 @@
     }
 
     root.addEventListener("pointerdown", (e) => {
-      if (e.pointerType === "mouse" && e.button !== 0) return;
+      if (compactWidth() || (e.pointerType === "mouse" && e.button !== 0)) return;
       const tile = e.target.closest(".tile");
       if (!tile || e.target.closest(".remove") || root.classList.contains("mode-tracking")) return;
       Object.assign(drag, { src: sourceFromTile(tile), tile, startX: e.clientX, startY: e.clientY, pointerId: e.pointerId, active: false });
@@ -811,15 +987,22 @@
     // Click-to-place (also what keyboard activation uses)
     root.addEventListener("click", async (e) => {
       if (drag.justDragged || root.classList.contains("mode-tracking")) return;
+      const slotButton = e.target.closest(".compact-pick-slot");
+      if (slotButton) {
+        if (compactWidth() && App.cardModeNow() !== "tracking") openCompactPicker(slotButton);
+        return;
+      }
       const keyboard = e.detail === 0;
       const removeBtn = e.target.closest(".remove");
       if (removeBtn) {
         const t = removeBtn.closest(".tile");
+        const before = captureReorder(+t.dataset.card);
         state.cards[+t.dataset.card].slots[+t.dataset.slot][+t.dataset.pos] = -1;
-        selected = null; commit(true); return;
+        selected = null; commit(true); animateReorder(before); return;
       }
       const act = e.target.closest("button[data-act]");
       if (act) { await runCardAction(act); return; }
+      if (compactPickBuilder()) return;
 
       const tile = e.target.closest(".tile");
       const target = targetFromElement(e.target);
@@ -834,10 +1017,10 @@
         renderPickem(); return;
       }
       selected = null;
-      if (keyboard && target.type === "slot") focusKey = `${target.card}:${target.slot}:${target.pos}`;
+
       if (target.card != null) setActiveCard(target.card);
       const origin = !App.reducedMotion() && tileLogo(root.querySelector(".tile.selected"))?.getBoundingClientRect();
-      if (!placePick(src, target, origin)) renderPickem();
+      if (!placePick(src, target, origin, false, keyboard)) renderPickem();
     });
 
     root.addEventListener("change", (e) => {
@@ -849,6 +1032,7 @@
     try { state.maxGoal = localStorage.getItem("major-sim:maxGoal") === "exp" ? "exp" : "p"; } catch { /* ignore */ }
 
     root.addEventListener("pointerdown", (e) => {
+      if (compactPickBuilder()) return;
       const card = e.target.closest(".pcard");
       if (card && !root.classList.contains("mode-tracking") && +card.dataset.card !== activeCard()) {
         setActiveCard(+card.dataset.card);
@@ -907,13 +1091,19 @@
       state.cards.push(state.stage.type === "playoffs" ? App.emptyPlayoffCard(name)
         : { name, slots: [[-1, -1], new Array(6).fill(-1), [-1, -1]] });
       $("addCard").disabled = state.cards.length >= App.MAX_CARDS;
+      if (compactPickBuilder()) setActiveCard(state.cards.length - 1);
       commit(true);
+      if (compactPickBuilder()) $("compactActiveCard").focus({ preventScroll: true });
     });
   }
 
   async function runCardAction(btn) {
     setActiveCard(+btn.closest(".pcard").dataset.card);
-    if (state.stage.type === "playoffs") { App.playoffCardAction(btn); return; }
+    if (state.stage.type === "playoffs") {
+      App.playoffCardAction(btn);
+      if (compactPickBuilder() && btn.dataset.act === "delete") $("compactActiveCard").focus({ preventScroll: true });
+      return;
+    }
     const c = +btn.closest(".pcard").dataset.card, card = state.cards[c];
     const act = btn.dataset.act;
     selected = null;
@@ -925,7 +1115,9 @@
     if (act === "delete") {
       state.cards.splice(c, 1);
       $("addCard").disabled = false;
-      commit(true); return;
+      commit(true);
+      if (compactPickBuilder()) $("compactActiveCard").focus({ preventScroll: true });
+      return;
     }
     // Maximize only knows what a player knew when picks locked: start-of-stage simulations.
     if (!App.modelReady()) return;
@@ -951,5 +1143,5 @@
   }
 
   App.cancelPickPlacement = cancelPlacement;
-  Object.assign(App, { trackingTicket: { updateCards: updateTrackingCards, updateHeaders: updateTrackingHeaders, statsHTML: trackingStatsHTML, updateStats: updateTrackingStats, decisionHTML, updateTile: updateTrackingTile, runForView, pointLabel: trackingPointLabel, setText, setAttr }, swissForecast, slotName, cardButtonsHTML, heldPicksHTML, atPointText, activeCard, setActiveCard, renderMode, animateHeadlines, ZONES, drag, slotProbs, tileHTML, ICON_ERASER, ICON_TRASH, maximizeHTML, sourceKey, renderPickem, memo, slotsKey, scenarioScore, cardStatsHTML, sweepStats, sweepSummary, renderSweep, applyDrop, commit, targetFromElement, sourceFromTile, endDrag, bindPickem, runCardAction });
+  Object.assign(App, { trackingTicket: { updateCards: updateTrackingCards, updateHeaders: updateTrackingHeaders, statsHTML: trackingStatsHTML, updateStats: updateTrackingStats, decisionHTML, updateTile: updateTrackingTile, runForView, pointLabel: trackingPointLabel, setText, setAttr }, swissForecast, slotName, cardButtonsHTML, heldPicksHTML, atPointText, activeCard, setActiveCard, compactPickBuilder, renderMode, animateHeadlines, ZONES, drag, slotProbs, tileHTML, ICON_ERASER, ICON_TRASH, maximizeHTML, sourceKey, renderPickem, refreshPickemTracking, memo, slotsKey, scenarioScore, cardStatsHTML, sweepStats, sweepSummary, renderSweep, applyDrop, commit, targetFromElement, sourceFromTile, endDrag, bindPickem, runCardAction });
 })();
