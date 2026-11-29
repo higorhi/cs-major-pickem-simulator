@@ -23,6 +23,59 @@ const v1 = {
   results: [["1:4:12", 12], ["1:0:8", 0]],
 };
 
+test("results files round-trip all saved Swiss and playoff rows without other data", () => {
+  const swiss = { round: 5, a: keys[0], b: keys[1], winner: keys[1] };
+  const playoff = { round: 3, a: "future-team", b: keys[0], winner: keys[0] };
+  const saved = { "stage-2": [{ ...swiss, private: "discard" }], playoffs: [playoff], unrelated: [swiss] };
+  const data = storage.exportMatchResults(event, (id) => saved[id]);
+  assert.deepEqual(data.stages, { "stage-2": [swiss], playoffs: [playoff] });
+  assert.deepEqual(Object.keys(data), ["kind", "v", "event", "stages"]);
+  const parsed = storage.parseMatchResults(JSON.stringify(data), event);
+  assert.equal(parsed.ok, true);
+  assert.deepEqual({ ...parsed.stages }, data.stages);
+});
+
+test("results import rejects invalid files and duplicate fixtures without accepting partial data", () => {
+  const row = { round: 1, a: "a", b: "b", winner: "a" };
+  const data = storage.exportMatchResults(event, (id) => id === "stage-2" ? [row] : []);
+  const parse = (obj) => storage.parseMatchResults(JSON.stringify(obj), event);
+  assert.equal(storage.parseMatchResults("{", event).error, "unreadable");
+  assert.equal(parse(storage.exportCards(event, {})).error, "notResults");
+  assert.equal(parse({ ...data, v: 2 }).error, "version");
+  assert.equal(parse({ ...data, event: "other" }).error, "otherEvent");
+  assert.equal(parse({ ...data, stages: [] }).error, "invalid");
+  assert.equal(parse({ ...data, stages: {} }).error, "empty");
+  assert.equal(parse({ ...data, stages: { unrelated: [row] } }).error, "unknownStage");
+  for (const invalid of [{ ...row, winner: "c" }, { ...row, round: 0 }, { ...row, a: "", winner: "" }]) {
+    assert.equal(parse({ ...data, stages: { "stage-2": [row, invalid] } }).error, "invalidStage");
+  }
+  assert.equal(parse({ ...data, stages: { playoffs: [{ ...row, round: 4 }] } }).error, "invalidStage");
+  assert.equal(parse({ ...data, stages: { "stage-2": [row, { ...row, a: "b", b: "a", winner: "b" }] } }).error, "duplicate");
+});
+
+test("results-only writes preserve raw cards, stage preferences, drafts and settings", () => {
+  const id = "stage-2", key = `major-sim:${event.id}:${id}`;
+  const saved = { v: storage.STORE_VERSION, cards: [{ name: "A", slots: [[null, keys[0]], [], []] }], target: 6, view: 2, overrides: { [keys[0]]: 30 } };
+  const draft = JSON.stringify({ v: storage.STORE_VERSION, pins: [{ round: 1, a: keys[0], b: keys[1], winner: keys[1] }] });
+  const settings = JSON.stringify({ v: storage.STORE_VERSION, seed: 42 });
+  const be = fakeBackend({ [key]: JSON.stringify(saved), [`${key}:bracket-draft`]: draft, "major-sim:settings": settings });
+  const store = storage.createStore(be);
+  const rows = [{ round: 1, a: keys[0], b: keys[1], winner: keys[0] }];
+  assert.equal(store.writeStageResults(event.id, id, store.readStage(event.id, id), rows), "saved");
+  assert.deepEqual(store.readStage(event.id, id), { ...saved, results: rows });
+  assert.equal(be.getItem(`${key}:bracket-draft`), draft);
+  assert.equal(be.getItem("major-sim:settings"), settings);
+
+  const future = JSON.stringify({ ...saved, v: storage.STORE_VERSION + 1 });
+  be.setItem(key, future);
+  assert.equal(store.writeStageResults(event.id, id, saved, rows), "protected");
+  assert.equal(be.getItem(key), future);
+  assert.equal(store.newerData, true);
+  be.setItem = () => { throw new Error("storage blocked"); };
+  assert.equal(store.writeStageResults(event.id, "playoffs", {}, rows), "session");
+  assert.equal(storage.createStore(null).writeStageResults(event.id, id, saved, rows), "session");
+});
+
 test("legacy single-stage data migrates to shared, event and stage keys (copy-only)", () => {
   const be = fakeBackend({ "major-sim:singapore-2026-stage2": JSON.stringify(v1) });
   const store = storage.createStore(be, LEGACY);

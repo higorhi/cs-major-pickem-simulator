@@ -6,6 +6,7 @@ const { readFileSync } = require("node:fs");
 const { resolveEvent, stageView, validateEvent } = require("../js/events.js");
 const { matchKey, runPartialScenario, runScenario } = require("../js/engine.js");
 const { runPartialBracketScenario } = require("../js/playoffs.js");
+const { planMatchResults } = require("../js/storage.js");
 
 const context = { self: {} };
 runInNewContext(readFileSync(require.resolve("../events/singapore-2026.js"), "utf8"), context);
@@ -43,6 +44,41 @@ test("mixed rounds settle together and a valid shipped winner replaces only its 
   assert.equal(next.ratingReady, false);
   assert.equal(next.results.size, 0);
   assert.equal(resolved.get(finals.id).results.size, 0);
+});
+
+test("results import settles all stages at once and keeps official results authoritative", () => {
+  const [official, correction, untouched, ...rest] = stage1.results;
+  const event = withStages({ ...stage1, results: [official] }, target, finals);
+  const next = { round: 1, a: invites[0], b: expected[0], winner: expected[0] };
+  const held = { ...next, b: "not-in-this-build", winner: invites[0] };
+  const saved = { [stage1.id]: [flip(correction), null, untouched, ...rest] };
+  const incoming = { [stage1.id]: [reverse(flip(official)), reverse(correction)], [target.id]: [next, held] };
+  const plan = planMatchResults(event, (id) => saved[id], incoming, resolveEvent);
+  assert.deepEqual(plan.report, [
+    { id: stage1.id, added: 0, replaced: 1, official: 1, inactive: 0, unchanged: 0 },
+    { id: target.id, added: 2, replaced: 0, official: 0, inactive: 1, unchanged: 0 },
+  ]);
+  assert.deepEqual(saved[stage1.id][0], flip(correction), "preview did not modify saved rows");
+  const rows = (id) => plan.updates.get(id) || saved[id];
+  assert.deepEqual(rows(stage1.id), [reverse(correction), untouched, ...rest]);
+  const settled = resolveEvent(event, rows);
+  assert.deepEqual(settled.get(stage1.id).qualifiers, expected);
+  assert.equal(settled.get(target.id).results.size, 1);
+  assert.deepEqual(settled.get(target.id).inactiveResults, [held]);
+  assert.equal(planMatchResults(event, rows, incoming, resolveEvent).updates.size, 0);
+});
+
+test("results imports report unlisted downstream fixtures that become inactive without deleting them", () => {
+  const event = withStages({ ...stage1, results: [] }, target);
+  const first = stage1.results[0];
+  const next = { round: 1, a: invites[0], b: expected[0], winner: expected[0] };
+  const saved = { [stage1.id]: stage1.results, [target.id]: [next] };
+  const plan = planMatchResults(event, (id) => saved[id], { [stage1.id]: [flip(first)] }, resolveEvent);
+  assert.equal(plan.report.find(({ id }) => id === target.id).inactive, 1);
+  assert.equal(plan.updates.has(target.id), false);
+  const view = resolveEvent(event, (id) => plan.updates.get(id) || saved[id]).get(target.id);
+  assert.equal(view.results.size, 0);
+  assert.deepEqual(view.inactiveResults, [next]);
 });
 
 test("32 real fixtures are incomplete even with a hypothetical winner, a duplicate, or an invalid replacement", () => {

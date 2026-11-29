@@ -42,10 +42,100 @@
     }
     return out;
   }
+  const RESULTS_KIND = "uscg-match-results";
+  const RESULTS_VERSION = 1;
   const isKeyedResult = (r) => r && Number.isSafeInteger(r.round) && r.round > 0
     && typeof r.a === "string" && typeof r.b === "string" && r.a !== r.b
     && (r.winner === r.a || r.winner === r.b);
   const resultIdentity = ({ round, a, b }) => JSON.stringify(a < b ? [round, a, b] : [round, b, a]);
+
+  const cleanResult = ({ round, a, b, winner }) => ({ round, a, b, winner });
+  const validSharedResult = (r, stage) => isKeyedResult(r) && r.a && r.b
+    && r.round <= (stage.type === "playoffs" ? 3 : 5);
+
+  function exportMatchResults(event, readResults) {
+    const stages = Object.fromEntries(event.stages.flatMap((stage) => {
+      const unique = new Map();
+      for (const row of readResults(stage.id) || []) {
+        if (!validSharedResult(row, stage)) continue;
+        const key = resultIdentity(row);
+        if (!unique.has(key)) unique.set(key, cleanResult(row));
+      }
+      return unique.size ? [[stage.id, [...unique.values()]]] : [];
+    }));
+    return { kind: RESULTS_KIND, v: RESULTS_VERSION, event: event.id, stages };
+  }
+
+  function parseMatchResults(text, event) {
+    const fail = (error, values = {}) => ({ ok: false, error, values });
+    let data;
+    try { data = JSON.parse(text); } catch { return fail("unreadable"); }
+    if (data?.kind !== RESULTS_KIND) return fail("notResults");
+    if (data.v !== RESULTS_VERSION) return fail("version");
+    if (typeof data.event !== "string" || !data.event) return fail("invalid");
+    if (data.event !== event.id) return fail("otherEvent", { other: data.event });
+    if (!data.stages || typeof data.stages !== "object" || Array.isArray(data.stages)) return fail("invalid");
+    const stages = Object.create(null);
+    for (const [id, rows] of Object.entries(data.stages)) {
+      const stage = event.stages.find((s) => s.id === id);
+      if (!stage) return fail("unknownStage", { stage: id });
+      if (!Array.isArray(rows)) return fail("invalidStage", { stage: id });
+      const seen = new Set();
+      for (const row of rows) {
+        if (!validSharedResult(row, stage)) return fail("invalidStage", { stage: id });
+        const key = resultIdentity(row);
+        if (seen.has(key)) return fail("duplicate", { stage: id });
+        seen.add(key);
+      }
+      if (rows.length) stages[id] = rows.map(cleanResult);
+    }
+    if (!Object.keys(stages).length) return fail("empty");
+    return { ok: true, stages };
+  }
+
+  /** Plan an import across all stages before writing, since earlier results can unlock later fixtures. */
+  function planMatchResults(event, readResults, incoming, resolveEvent) {
+    const current = new Map(), proposed = new Map();
+    for (const { id } of event.stages) {
+      const saved = readResults(id) || [];
+      current.set(id, saved);
+      proposed.set(id, incoming[id]?.length ? mergeStageResults(incoming[id], saved) : saved);
+    }
+    const before = resolveEvent(event, (id) => current.get(id));
+    const after = resolveEvent(event, (id) => proposed.get(id));
+    const updates = new Map(), report = [];
+    const index = (rows) => new Map(rows.filter(isKeyedResult).map((row) => [resultIdentity(row), row]));
+    for (const { id } of event.stages) {
+      const view = after.get(id);
+      const saved = current.get(id);
+      // The resolver only marks bundled results official once their fixtures actually exist.
+      const official = index(resultsToKeys(view.shippedResults, view.keys));
+      const old = index(saved);
+      const candidates = incoming[id] || [];
+      const inactiveBefore = new Set(before.get(id).inactiveResults.map(resultIdentity));
+      const reviewed = new Set(candidates.map(resultIdentity));
+      const inactive = view.inactiveResults.filter((row) => {
+        const key = resultIdentity(row);
+        return reviewed.has(key) || !inactiveBefore.has(key);
+      }).length;
+      const summary = { id, added: 0, replaced: 0, official: 0, inactive, unchanged: 0 };
+      const edits = [];
+      for (const row of candidates) {
+        const key = resultIdentity(row), local = old.get(key), shipped = official.get(key);
+        if (shipped) {
+          if (shipped.winner === row.winner) summary.unchanged++;
+          else summary.official++;
+        } else if (local?.winner === row.winner) summary.unchanged++;
+        else {
+          summary[local ? "replaced" : "added"]++;
+          edits.push(row);
+        }
+      }
+      if (edits.length) updates.set(id, mergeStageResults(edits, saved));
+      if (candidates.length || inactive) report.push(summary);
+    }
+    return { updates, report };
+  }
 
   /** Both outputs stay keyed. The caller supplies fixture (not just field) compatibility. */
   function partitionStageResults(entries, keys, isCompatible = () => true) {
@@ -187,16 +277,17 @@
       if (obj && obj.v > STORE_VERSION) { store.newerData = true; return unreadable; }
       return obj;
     };
-    const write = (key, obj) => {
-      if (!backend) return false;
+    const writeStatus = (key, obj) => {
+      if (!backend) return "session";
       try {
         // If the backend can't read the existing value, we can't verify it's safe to replace.
         const existing = parse(backend.getItem(key));
-        if (existing && existing.v > STORE_VERSION) { store.newerData = true; return false; }
+        if (existing && existing.v > STORE_VERSION) { store.newerData = true; return "protected"; }
         backend.setItem(key, JSON.stringify({ ...obj, v: STORE_VERSION }));
-        return true;
-      } catch { store.available = false; return false; }
+        return "saved";
+      } catch { store.available = false; return "session"; }
     };
+    const write = (key, obj) => writeStatus(key, obj) === "saved";
 
     store.readShared = () => read(SHARED_KEY);
     store.writeShared = (obj) => write(SHARED_KEY, obj);
@@ -205,6 +296,9 @@
     store.readStage = (eventId, stageId) => read(stageKey(eventId, stageId));
     store.writeStage = (eventId, stageId, obj) => write(stageKey(eventId, stageId),
       Array.isArray(obj.cards) ? { ...obj, cards: canonicalCards(obj.cards) } : obj);
+    // An import changes only results; don't normalize existing card data as a side effect.
+    store.writeStageResults = (eventId, stageId, saved, results) =>
+      writeStatus(stageKey(eventId, stageId), { ...saved, results });
 
     const unreadDrafts = new Set(), unreadableDraft = Symbol();
     /** Read all valid keyed pins, including inactive ones. Null means unreadable; [] means no pins. */
@@ -499,6 +593,7 @@
   return {
     STORE_VERSION, SETTING_FIELDS, createStore, CARDS_KIND, exportCards, toShareCode, parseCardsImport, mergeCards,
     mergeResults, resultsToKeys, resultsFromKeys, partitionStageResults, mergeStageResults,
+    exportMatchResults, parseMatchResults, planMatchResults,
     cardsToKeys, cardsFromKeys, partitionStageCards, mergeStageCards, sortSwissSlots,
   };
 });

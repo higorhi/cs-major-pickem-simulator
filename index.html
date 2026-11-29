@@ -71,6 +71,10 @@
   <section class="stagezone glass" data-i18n-aria-label="stage.zoneLabel">
     <nav class="stagebar" id="stageBar" data-i18n-aria-label="stage.barLabel"></nav>
     <div class="timeline" id="timeline" data-i18n-aria-label="stage.timelineLabel"></div>
+    <div class="result-share-actions">
+      <button type="button" class="btn small" id="exportMatchResults" data-i18n="resultsShare.export"></button>
+      <button type="button" class="btn small" id="importMatchResults" data-i18n="resultsShare.import"></button>
+    </div>
   </section>
 
   <nav class="tabs glass" id="pageTabs" role="tablist" data-i18n-aria-label="tabs.label">
@@ -401,6 +405,7 @@
 </aside>
 <div class="scrim" id="scrim" hidden></div>
 <dialog class="cards-dialog glass" id="cardsDialog" data-i18n-aria-label="share.dialogLabel"><div id="cardsDialogBody"></div></dialog>
+<dialog class="cards-dialog glass" id="resultsShareDialog" aria-labelledby="resultsShareTitle"><div id="resultsShareBody"></div></dialog>
 
 <script src="js/engine.js"></script>
 <script src="js/model.js"></script>
@@ -426,6 +431,7 @@
 <script src="js/app/probability-history.js"></script>
 <script src="js/app/results.js"></script>
 <script src="js/app/share-cards.js"></script>
+<script src="js/app/share-results.js"></script>
 <script src="js/app/picks-image.js"></script>
 <script src="js/app/lab.js"></script>
 <script src="js/app/backtest.js"></script>
