@@ -37,6 +37,12 @@
   "header.model": "Modelo",
   "header.modelTitle": "Configurações do modelo",
   "header.language": "Idioma",
+  "header.background": "Plano de fundo",
+  "background.classic": "Clássico",
+  "background.crossfire": "Clássico · Fogo Cruzado",
+  "background.dust2": "Dust II · Bomb A",
+  "background.mirage": "Mirage · Bomb A",
+  "background.inferno": "Inferno · Bomb B",
 
   // ------------------------------------------------------------ stages and tabs
   "stage.zoneLabel": "Stage e linha do tempo",

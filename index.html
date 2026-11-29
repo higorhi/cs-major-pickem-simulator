@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-background="crossfire">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -50,6 +50,18 @@
         <button role="menuitemradio" data-lang="en" lang="en" aria-checked="true">English</button>
         <button role="menuitemradio" data-lang="pt-BR" lang="pt-BR" aria-checked="false">Português (Brasil)</button>
       </div>
+    </div>
+    <div class="chip-pop" id="backgroundChip">
+      <button type="button" class="chip-btn background-btn" aria-expanded="false" aria-controls="backgroundMenu" data-i18n-title="header.background" data-i18n-aria-label="header.background">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9" r="1.5"/><path d="m3 17 5-4 3 2.5 4-4 6 5.5"/></svg> ▾</button>
+      <fieldset class="chip-menu glass background-menu" id="backgroundMenu" data-i18n-aria-label="header.background" hidden>
+        <p aria-hidden="true" data-i18n="header.background"></p>
+        <label data-background="classic"><input type="radio" name="background" value="classic"><span class="background-swatch" aria-hidden="true"></span><span data-i18n="background.classic"></span></label>
+        <label data-background="crossfire"><input type="radio" name="background" value="crossfire" checked><span class="background-swatch" aria-hidden="true"></span><span data-i18n="background.crossfire"></span></label>
+        <label data-background="dust2"><input type="radio" name="background" value="dust2"><span class="background-swatch" aria-hidden="true"></span><span data-i18n="background.dust2"></span></label>
+        <label data-background="mirage"><input type="radio" name="background" value="mirage"><span class="background-swatch" aria-hidden="true"></span><span data-i18n="background.mirage"></span></label>
+        <label data-background="inferno"><input type="radio" name="background" value="inferno"><span class="background-swatch" aria-hidden="true"></span><span data-i18n="background.inferno"></span></label>
+      </fieldset>
     </div>
     </div>
   </div>

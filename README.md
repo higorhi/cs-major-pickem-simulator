@@ -135,9 +135,15 @@ To add a language: copy `js/i18n/en.js` to `js/i18n/<locale>.js`, translate ever
 
 Portuguese follows the community’s vocabulary: the Pick’Em is the **redondo** (a busted card is a **redondo esfolado**), cards are **cartelas**, picks are **palpites**, upsets are **zebras**, Bo3 is **MD3**; Stage, playoffs and Major stay as they are.
 
+## Backgrounds
+
+Open the picture icon in the header to choose Classic, Classic · Crossfire, or one of three CS map-inspired backdrops: Dust II’s A site at sunset, Mirage’s A site and Inferno’s B site. Classic · Crossfire is the default. The picker previews changes live and remembers your choice in this browser.
+
 ## Assets
 
 - `assets/logos/`: team logos from Liquipedia (CC-BY-SA 3.0), fetched with `npm run logos`.
 - `assets/brand/cs2-logo.svg`: Counter-Strike 2 wordmark (Wikimedia Commons, public domain).
-- `assets/brand/background.jpg`: generated backdrop.
+- `assets/brand/background.jpg`: original Classic backdrop.
+- `assets/brand/classic-crossfire.png`: blue-and-orange Classic variant.
+- `assets/brand/{dust-ii-a-site-sunset,mirage-a-site-dramatic,inferno-b-site}.png`: map-inspired backgrounds for the picker.
 - `assets/fonts/audiowide.woff2`: Audiowide by Astigmatic (SIL Open Font License), used for the USCG wordmark.

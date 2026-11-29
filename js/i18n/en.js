@@ -37,6 +37,12 @@
   "header.model": "Model",
   "header.modelTitle": "Model settings",
   "header.language": "Language",
+  "header.background": "Background",
+  "background.classic": "Classic",
+  "background.crossfire": "Classic · Crossfire",
+  "background.dust2": "Dust II · A Site",
+  "background.mirage": "Mirage · A Site",
+  "background.inferno": "Inferno · B Site",
 
   // ------------------------------------------------------------ stages and tabs
   "stage.zoneLabel": "Stage and timeline",

@@ -32,9 +32,17 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; background: var(--bg); color: var(--text); min-height: 100vh; }
-/* Generated backdrop, heavily blurred and darkened, plus a CS2 orange / blue glow. */
+/* The offline bundle inlines these URLs. Large images can exceed Chromium's CSS variable size limit. */
+body::before, [data-background="classic"] > .background-swatch { background-image: url("../assets/brand/background.jpg"); }
+:root[data-background="crossfire"] body::before, [data-background="crossfire"] > .background-swatch { background-image: url("../assets/brand/classic-crossfire.png"); }
+:root[data-background="dust2"] body::before, [data-background="dust2"] > .background-swatch { background-image: url("../assets/brand/dust-ii-a-site-sunset.png"); }
+:root[data-background="mirage"] body::before, [data-background="mirage"] > .background-swatch { background-image: url("../assets/brand/mirage-a-site-dramatic.png"); }
+:root[data-background="inferno"] body::before, [data-background="inferno"] > .background-swatch { background-image: url("../assets/brand/inferno-b-site.png"); }
+body::before, .background-swatch { background-position: center; background-size: cover; background-repeat: no-repeat; }
 body::before { content: ""; position: fixed; inset: -80px; z-index: -2; pointer-events: none;
-  background: url("../assets/brand/background.jpg") center / cover no-repeat; filter: blur(40px) saturate(1.25) brightness(.53); }
+  filter: blur(40px) saturate(1.25) brightness(.53); }
+:root[data-background]:not([data-background="classic"]) body::before { inset: 0; filter: none; }
+:root[data-background]:not([data-background="classic"]) body::after { content: none; }
 body::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
   background: radial-gradient(900px 520px at 8% -10%, rgba(255, 140, 50, .26), transparent 60%),
               radial-gradient(900px 620px at 100% 0%, rgba(70, 120, 255, .20), transparent 60%),
@@ -1043,6 +1051,22 @@ input.card-name:focus { outline: none; border-color: var(--accent); background: 
 .lang-menu button:hover { background: rgba(255,255,255,.08); }
 .lang-menu button[aria-checked="true"] { background: color-mix(in srgb, var(--accent) 22%, transparent); font-weight: 700; }
 .lang-menu button[aria-checked="true"]::after { content: " ✓"; color: var(--accent); }
+
+/* Background chip */
+.background-btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; }
+.chip-menu.background-menu { inline-size: 212px; min-inline-size: 0; margin: 0; padding: 8px; gap: 4px; }
+.background-menu p { padding: 2px 6px; color: var(--muted); font-size: .75rem; }
+.background-menu label { display: flex; align-items: center; gap: 7px; padding: 6px; border-radius: 9px; font-size: .84rem; cursor: pointer; }
+.background-menu label:hover { background: rgba(255,255,255,.08); }
+.background-menu label:has(:checked) { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.background-menu input { margin: 0; accent-color: var(--accent); }
+.background-swatch { flex: 0 0 42px; height: 26px; border-radius: 5px; border: 1px solid var(--line-2);
+  background-color: var(--bg); }
+@media (max-width: 600px) {
+  .top-actions { position: relative; }
+  #backgroundChip { position: static; }
+  .chip-menu.background-menu { inline-size: min(212px, 100%); }
+}
 
 /* Busted card: real results already rule it out */
 .bigstat b.busted-badge { display: block; width: max-content; font-size: .95rem; font-weight: 800; letter-spacing: .01em; line-height: 1; padding: 7px 12px; border-radius: 999px;

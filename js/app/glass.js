@@ -263,15 +263,19 @@
     ctx.restore();
   }
 
-  function drawBackdrop(canvas, ctx, art, w = canvas.clientWidth, h = canvas.clientHeight) {
+  function drawBackdrop(canvas, ctx, { art, classic }, w = canvas.clientWidth, h = canvas.clientHeight) {
     if (!w || !h) return false;
     canvas.width = w; canvas.height = h;
     ctx.fillStyle = "#06080d";
     ctx.fillRect(0, 0, w, h);
-    const scale = Math.max((w + 160) / art.naturalWidth, (h + 160) / art.naturalHeight);
+    const bleed = classic ? 160 : 0;
+    const scale = Math.max((w + bleed) / art.naturalWidth, (h + bleed) / art.naturalHeight);
     const aw = art.naturalWidth * scale, ah = art.naturalHeight * scale;
-    ctx.filter = "blur(18px) saturate(1.25) brightness(.57)";
+    if (classic) ctx.filter = "blur(18px) saturate(1.25) brightness(.57)";
     ctx.drawImage(art, (w - aw) / 2, (h - ah) / 2, aw, ah);
+    // A local file or an unavailable drawing API can leave the bitmap unreadable.
+    ctx.getImageData(0, 0, 1, 1);
+    if (!classic) return true;
     ctx.filter = "none";
     for (const [x, y, rx, ry, color] of [
       [w * .08, -h * .10, 540, 312, "rgba(255, 140, 50, .26)"],
@@ -314,8 +318,6 @@
     ctx.fillStyle = core;
     ctx.fillRect(0, 0, w, h);
     drawBackdropTracers(ctx, w, h, lightX);
-    // A local file or an unavailable drawing API can leave the bitmap unreadable.
-    ctx.getImageData(0, 0, 1, 1);
     return true;
   }
 
@@ -363,16 +365,17 @@
     } else window.addEventListener("resize", () => position(false));
 
     const blur = CSS.supports("backdrop-filter", "blur(1px)") || CSS.supports("-webkit-backdrop-filter", "blur(1px)");
-    const artURL = getComputedStyle(document.body, "::before").backgroundImage.match(/^url\(["']?(.*?)["']?\)$/)?.[1];
-    if (!blur || !ctx || !out || !("filter" in ctx) || !artURL) return;
-    const art = new Image();
+    if (!blur || !ctx || !out || !("filter" in ctx)) return;
+    let backdrop;
     App.captureGlassBackdrop = async (w, h) => {
+      const selected = backdrop;
+      if (!selected) return null;
       const scale = Math.min(1, 8192 / Math.max(w, h), Math.sqrt(16_000_000 / (w * h)));
       const scene = document.createElement("canvas");
       const context = scene.getContext("2d", { willReadFrequently: true });
       try {
-        if (!ready) await art.decode();
-        if (!drawBackdrop(scene, context, art, Math.ceil(w * scale), Math.ceil(h * scale))) return null;
+        if (!ready) await selected.art.decode();
+        if (!drawBackdrop(scene, context, selected, Math.ceil(w * scale), Math.ceil(h * scale))) return null;
       } catch { return null; }
       const lens = document.createElement("canvas"), out = lens.getContext("2d");
       return { scene, tile: ({ left, top, width, height }, radius) => {
@@ -381,20 +384,25 @@
       } };
     };
     function refresh() {
-      try { ready = drawBackdrop(scene, ctx, art); }
+      try { ready = !!backdrop?.art.naturalWidth && drawBackdrop(scene, ctx, backdrop); }
       catch { ready = false; }
       root.classList.toggle("canvas-backdrop", ready);
       paint();
+      if (ready) updateSurfaces ||= bindBackdropSurfaces(scene, ctx);
       updateSurfaces?.(ready);
     }
-    art.onload = () => {
-      updateSurfaces = bindBackdropSurfaces(scene, ctx);
+    App.refreshGlassBackdrop = () => {
+      const url = getComputedStyle(document.body, "::before").backgroundImage.match(/^url\(["']?(.*?)["']?\)$/)?.[1];
+      const art = url && new Image();
+      backdrop = art ? { art, classic: (root.dataset.background || "classic") === "classic" } : null;
       refresh();
-      if (!ready) return;
-      (window.visualViewport || window).addEventListener("resize", refresh);
-      window.addEventListener("scroll", paint, { passive: true });
-      window.visualViewport?.addEventListener("scroll", paint, { passive: true });
+      if (!art) return;
+      art.onload = () => { if (backdrop?.art === art) refresh(); };
+      art.src = url;
     };
-    art.src = artURL;
+    (window.visualViewport || window).addEventListener("resize", refresh);
+    window.addEventListener("scroll", paint, { passive: true });
+    window.visualViewport?.addEventListener("scroll", paint, { passive: true });
+    App.refreshGlassBackdrop();
   };
 })();

@@ -852,13 +852,36 @@
     const setMenu = (open) => { menu.hidden = !open; btn.setAttribute("aria-expanded", String(open)); };
     btn.addEventListener("click", () => setMenu(menu.hidden));
     document.addEventListener("click", (e) => { if (!menu.hidden && !chip.contains(e.target)) setMenu(false); });
-    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !menu.hidden) setMenu(false); });
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape" || menu.hidden) return;
+      if (menu.contains(document.activeElement)) btn.focus();
+      setMenu(false);
+    });
     return () => setMenu(false);
+  }
+
+  function bindBackgroundPicker() {
+    const chip = $("backgroundChip"), options = [...chip.querySelectorAll('input[name="background"]')];
+    const key = "major-sim:background";
+    let saved;
+    try { saved = localStorage.getItem(key); } catch { /* ignore */ }
+    const selected = options.find((option) => option.value === saved) || options.find((option) => option.defaultChecked);
+    selected.checked = true;
+    document.documentElement.dataset.background = selected.value;
+    chip.addEventListener("change", (e) => {
+      if (!options.includes(e.target) || !e.target.checked) return;
+      const background = e.target.value;
+      document.documentElement.dataset.background = background;
+      try { localStorage.setItem(key, background); } catch { /* ignore */ }
+      App.refreshGlassBackdrop?.();
+    });
+    bindChipMenu(chip);
   }
 
   // ------------------------------------------------------------ tabs & boot
 
   function bindTabs() {
+    bindBackgroundPicker();
     App.bindTabGlass?.();
     document.querySelectorAll(".tab-btn").forEach((b) => b.addEventListener("click", () => showPage(b.dataset.tab)));
     $("stageBar").addEventListener("click", (e) => {
