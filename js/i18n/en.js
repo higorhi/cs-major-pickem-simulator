@@ -266,6 +266,7 @@
   "progress.line": "{right} right {wrong} wrong {open} open",
   "progress.reached": "target reached",
   "progress.soFar": "so far",
+  "clinched.label": "Target reached",
   "busted.badge": "Busted",
   "busted.title": "Real results already rule this card out ({chance} chance)",
   "lock.stageStart": "the stage start",
@@ -384,6 +385,7 @@
 
   "tracking.live": "Live",
   "tracking.comparing": "Comparing {from} → {to}",
+  "tracking.range": "{from} → {to}",
   "tracking.delta": "{value} pp",
   "tracking.updating": "Updating odds…",
   "tracking.decidedHit": "Hit decided in {round}",

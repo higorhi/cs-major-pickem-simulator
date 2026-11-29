@@ -155,7 +155,10 @@
       factual: true, destination: activeResults(), live: state.replay == null, endRound: App.viewingPoint(),
     };
     lastTracking = tracking;
-    if (!tracking) unmountTracking();
+    if (!tracking) {
+      $("pickemPanel").classList.remove("mode-comparing");
+      unmountTracking();
+    }
     if (state.stage.type === "playoffs") {
       App.renderPlayoffCards(tracking);
       renderConsensus(mode);
@@ -443,6 +446,21 @@
     return { height: rect.height, positions };
   }
 
+  // Measure the settled width without finishing or restarting the live CSS transitions.
+  function atTrackingDestinationWidth(panel, headers, measure) {
+    const transitions = [panel, ...headers.map((header) => header.parentElement)]
+      .flatMap((el) => el?.getAnimations?.() ?? [])
+      // Browsers can expose the logical transition under its physical property name.
+      .filter((motion) => ["max-inline-size", "max-width"].includes(motion.transitionProperty) && motion.effect?.target)
+      .map(({ effect }) => [effect, effect.target]);
+    try {
+      for (const [effect] of transitions) effect.target = null;
+      return measure();
+    } finally {
+      for (const [effect, target] of transitions) effect.target = target;
+    }
+  }
+
   function updateTrackingHeaders(update) {
     const root = $("cards");
     const headers = [...root.querySelectorAll(".pcard > header")];
@@ -452,22 +470,23 @@
       return;
     }
 
+    const panel = $("pickemPanel");
     const snapshots = headers.map((header) => {
       const widgets = headerWidgets(header), active = new Map();
       for (const el of [header, ...widgets]) {
         const motion = layoutMotion.get(el);
         if (motion && (motion.playState === "running" || motion.pending)) active.set(el, motion);
       }
-      const visual = headerLayout(header, widgets, active);
-      // Compare natural layouts without restarting animations on an identical update.
-      for (const motion of active.values()) motion.effect.target = null;
-      const before = active.size ? headerLayout(header, widgets) : visual;
-      return { header, visual, before, active };
+      return { header, widgets, visual: headerLayout(header, widgets, active), active };
     });
-    let after;
+    let before, after, currentHeights;
     try {
+      // Compare settled layouts so an identical update doesn't restart animations mid-transition.
+      for (const { active } of snapshots) for (const motion of active.values()) motion.effect.target = null;
+      before = atTrackingDestinationWidth(panel, headers, () => snapshots.map(({ header, widgets }) => headerLayout(header, widgets)));
       update();
-      after = headers.map((header) => headerLayout(header, headerWidgets(header)));
+      currentHeights = headers.map((header) => header.getBoundingClientRect().height);
+      after = atTrackingDestinationWidth(panel, headers, () => headers.map((header) => headerLayout(header, headerWidgets(header))));
     } finally {
       for (const { active } of snapshots) for (const [el, motion] of active) motion.effect.target = el;
     }
@@ -476,19 +495,21 @@
       layoutMotion.get(el)?.cancel();
       layoutMotion.set(el, el.animate(frames, layoutTiming));
     }
-    snapshots.forEach(({ header, visual, before, active }, i) => {
-      const next = after[i];
-      if (moved(before.height, next.height)) {
+    snapshots.forEach(({ header, visual, active }, i) => {
+      const previous = before[i], next = after[i];
+      // Hold the height even if it doesn't change when the badge wraps only at intermediate widths.
+      const temporaryWrap = moved(currentHeights[i], next.height);
+      if (moved(previous.height, next.height) || (temporaryWrap && !active.has(header))) {
         active.get(header)?.cancel();
-        if (visual.height && next.height && moved(visual.height, next.height)) {
+        if (visual.height && next.height && (moved(visual.height, next.height) || temporaryWrap)) {
           const frame = (height) => ({ height: `${height}px`, overflow: "clip", alignContent: "start" });
           animate(header, [frame(visual.height), frame(next.height)]);
         }
       }
-      for (const widget of before.positions.keys()) if (!next.positions.has(widget)) active.get(widget)?.cancel();
-      if (!before.height || !next.height) return;
+      for (const widget of previous.positions.keys()) if (!next.positions.has(widget)) active.get(widget)?.cancel();
+      if (!previous.height || !next.height) return;
       for (const [widget, to] of next.positions) {
-        const old = before.positions.get(widget), from = visual.positions.get(widget);
+        const old = previous.positions.get(widget), from = visual.positions.get(widget);
         if (!old || !from) {
           animate(widget, [{ translate: "0 6px", opacity: 0 }, { translate: "0 0", opacity: 1 }]);
         } else if (moved(old.x, to.x) || moved(old.y, to.y)) {
@@ -519,6 +540,7 @@
       trackingMount = { layout, cards: [...state.cards] };
     }
     const paint = () => {
+      $("pickemPanel").classList.toggle("mode-comparing", comparesPeriod(context));
       state.cards.forEach((card, c) => {
         const el = root.children[c], name = el.querySelector(".card-name");
         if (name !== document.activeElement && name.value !== card.name) name.value = card.name;
@@ -531,7 +553,8 @@
   }
 
   function trackingStatsHTML(c) {
-    return `<div class="bigstat lead tracking-headline"><div class="tracking-number"><b class="num tracking-value"></b><b class="busted-badge" hidden>${t("busted.badge")}</b><span class="tracking-metric"></span></div>
+    const clinchedLabel = esc(t("clinched.label"));
+    return `<div class="bigstat lead tracking-headline"><div class="tracking-number"><b class="num tracking-value"></b><b class="busted-badge" hidden>${t("busted.badge")}</b><b class="clinched-badge" role="img" aria-label="${clinchedLabel}" title="${clinchedLabel}" hidden>✓</b><span class="tracking-metric"></span></div>
         <div class="tracking-change" hidden><span class="tracking-delta" hidden></span><span class="tracking-updating" hidden></span></div></div>
       <div class="trend" data-card="${c}" hidden></div>
       <div class="tracking-extra" style="display:contents"></div><div class="tracking-progress" style="display:contents"></div>`;
@@ -539,18 +562,20 @@
 
   const trackingPointLabel = (context) => context.live ? t("tracking.live") : App.timelinePointLabel(context.endRound);
   const comparesPeriod = (context) => !context.factual && !context.live && context.baseRound != null;
-  function updateTrackingStats(el, context, { metric, destination, baseline, busted, extra, progress }) {
+  function updateTrackingStats(el, context, { metric, destination, baseline, busted, clinched, extra, progress }) {
     const lead = el.querySelector(".tracking-headline"), valid = metric != null;
     lead.hidden = !valid;
     lead.classList.toggle("busted", !!busted);
     const value = lead.querySelector(".tracking-value"), badge = lead.querySelector(".busted-badge");
+    value.hidden = !!(busted || clinched);
     badge.hidden = !busted;
+    lead.querySelector(".clinched-badge").hidden = !clinched;
     if (busted) setAttr(badge, "title", destination == null ? t("tracking.updating") : t("busted.title", { chance: pct(destination) }));
     const animationKey = JSON.stringify([context.identity, state.many.view, state.target]);
     updateTrackingValue(value, valid ? destination : null, animationKey);
     const point = trackingPointLabel(context);
     const comparing = comparesPeriod(context);
-    const endpoints = comparing ? t("tracking.comparing", { from: App.timelinePointLabel(context.baseRound), to: point }) : point;
+    const endpoints = comparing ? t("tracking.range", { from: App.timelinePointLabel(context.baseRound), to: point }) : point;
     setText(lead.querySelector(".tracking-metric"), valid ? metric(endpoints) : "");
     const diff = valid && comparing && destination != null && baseline != null ? (destination - baseline) * 100 : null;
     const magnitude = diff == null ? 0 : Math.round(Math.abs(diff) * 10) / 10;
@@ -683,6 +708,7 @@
       metric: valid && rated ? (at) => t("picks.chanceOf", { n: state.target, at }) : null,
       destination: forecast?.pAtLeast, baseline: baseline?.pAtLeast,
       busted: rated && valid && context.destination.size > 0 && S.isCardBusted(prog, state.target),
+      clinched: rated && valid && prog.correct >= state.target,
       extra: !valid ? swissIncompleteHTML(card, placed, probabilities) : rated ? swissAverageHTML(forecast) + swissDistributionHTML(forecast) : "",
       progress: context.destination.size ? swissProgressHTML(prog) : "",
     });

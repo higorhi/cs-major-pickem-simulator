@@ -203,3 +203,11 @@ test("a playoff card is busted once any of the three goals is out of reach", () 
   assert.equal(playoffs.isPlayoffCardBusted([c, c, o, o, w, w, o]), true, "no semifinal can come right");
   assert.equal(playoffs.isPlayoffCardBusted([c, c, o, o, c, o, w]), true, "champion pick lost");
 });
+
+test("a playoff card clinches only when all three goals are confirmed", () => {
+  const o = "open", c = "correct", w = "wrong";
+  assert.equal(playoffs.isPlayoffCardClinched([c, c, w, w, c, w, c]), true);
+  assert.equal(playoffs.isPlayoffCardClinched([c, o, w, w, c, w, c]), false);
+  assert.equal(playoffs.isPlayoffCardClinched([c, c, w, w, o, w, c]), false);
+  assert.equal(playoffs.isPlayoffCardClinched([c, c, w, w, c, w, o]), false);
+});

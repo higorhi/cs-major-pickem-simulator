@@ -261,9 +261,14 @@
     return alive(0, 4) < 2 || alive(4, 6) < 1 || status[6] === "wrong";
   }
 
+  function isPlayoffCardClinched(status) {
+    const correct = (from, to) => status.slice(from, to).filter((s) => s === "correct").length;
+    return correct(0, 4) >= 2 && correct(4, 6) >= 1 && status[6] === "correct";
+  }
+
   return {
     QUARTERFINALS, REACH_LABELS, ROUND_NAMES, playBracket, settleBracket, simulateBracket, tallyReach, runBracketScenario, runPartialBracketScenario,
     EMPTY_CARD, decodeBracket, cardCode, isPlayoffCardValid, playoffConsensus, setPlayoffPick, outcomeCode, outcomeHistogram,
-    playoffHits, playoffCardStats, bestPlayoffCard, playoffPickStatus, isPlayoffCardBusted,
+    playoffHits, playoffCardStats, bestPlayoffCard, playoffPickStatus, isPlayoffCardBusted, isPlayoffCardClinched,
   };
 });

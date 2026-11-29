@@ -461,7 +461,13 @@ test("header reflow moves stable widgets, fades in the trend, and preserves runn
   trend.hidden = true;
   header.querySelectorAll = () => [stat, trend];
   const name = { value: "A" }, root = { children: [{ querySelector: () => name }], animate() {}, querySelectorAll: () => [header] };
-  const card = { name: "A", slots: [] }, App = { $: () => root, I18N: { getLocale: () => "en" },
+  let comparing = false;
+  const panel = { classList: { toggle(key, on) {
+    assert.equal(key, "mode-comparing");
+    if (comparing !== on) header.height = on ? 80 : 65;
+    comparing = on;
+  } } };
+  const card = { name: "A", slots: [] }, App = { $: (id) => id === "pickemPanel" ? panel : root, I18N: { getLocale: () => "en" },
     state: { event: { id: "test" }, stage: { id: "stage" }, cards: [card] }, reducedMotion: () => reduced };
   runInNewContext(readFileSync(`${__dirname}/../js/app/pickem.js`, "utf8"), {
     window: { App }, document: {}, getComputedStyle: (el) => ({ opacity: el.current.opacity ?? "1" }),
@@ -469,7 +475,9 @@ test("header reflow moves stable widgets, fades in the trend, and preserves runn
   const { updateCards } = App.trackingTicket;
   updateCards({}, () => "", () => { stat.left = 100; }); // first paint
   assert.equal(calls.length, 0);
-  updateCards({}, () => "", () => { stat.left = 130; header.height = 80; trend.hidden = false; });
+  const period = { baseRound: 1 };
+  updateCards(period, () => "", () => { stat.left = 130; trend.hidden = false; });
+  assert.equal(comparing, true);
   assert.deepEqual(calls.map(({ node }) => node), [header, stat, trend]);
   assert.equal(calls[0].frames[0].height, "35px");
   assert.equal(calls[1].frames[0].translate, "-30px 0px");
@@ -478,10 +486,11 @@ test("header reflow moves stable widgets, fades in the trend, and preserves runn
   header.current.height = 55;
   stat.current.x = -12;
   trend.current = { y: 2, opacity: "0.5" };
-  updateCards({}, () => "", () => {});
+  updateCards(period, () => "", () => {});
   assert.equal(calls.length, 3);
   assert.ok(calls.every(({ node, motion }) => motion.effect.target === node && motion.playState === "running"));
-  updateCards({}, () => "", () => { stat.left = 150; header.height = 65; trend.left += 10; });
+  updateCards({ live: true }, () => "", () => { stat.left = 150; trend.left += 10; });
+  assert.equal(comparing, false);
   assert.equal(calls[3].frames[0].height, "55px");
   assert.equal(calls[4].frames[0].translate, "-32px 0px");
   assert.equal(calls[5].frames[0].translate, "-10px 2px");
@@ -495,6 +504,79 @@ test("header reflow moves stable widgets, fades in the trend, and preserves runn
   App.state.stage.id = "next-stage";
   updateCards({}, () => "", () => { stat.left = 90; trend.hidden = true; });
   assert.equal(calls.length, 6);
+});
+
+test("tracking shows outcome badges only for confirmed results, not extreme forecasts", () => {
+  const App = {
+    state: { many: { view: "avg" }, target: 5 }, reducedMotion: () => true,
+    pct: (p) => `${(p * 100).toFixed(1)}%`, fmtNum: (n, digits) => n.toFixed(digits), esc: String,
+    t: (key, values) => key === "clinched.label" ? "Target reached" : values?.value ?? key,
+    timelinePointLabel: (round) => `After R${round}`,
+  };
+  runInNewContext(readFileSync(`${__dirname}/../js/app/pickem.js`, "utf8"), {
+    window: { App }, document: { createElement: () => ({ content: { childNodes: [] } }) },
+  });
+  const { updateStats, statsHTML } = App.trackingTicket;
+  assert.match(statsHTML(0), /role="img" aria-label="Target reached" title="Target reached" hidden>✓/);
+
+  const nodes = new Map();
+  const card = { querySelector(selector) {
+    if (!nodes.has(selector)) nodes.set(selector, {
+      querySelector: card.querySelector, classList: { toggle() {} }, childNodes: [], getAttribute() {}, setAttribute() {},
+    });
+    return nodes.get(selector);
+  } };
+  const update = (destination, outcome = {}) => updateStats(card, { baseRound: 2, endRound: 3 }, {
+    metric: String, destination, baseline: 0.5, ...outcome,
+  });
+  const isHidden = (selector) => nodes.get(selector).hidden;
+  const assertHeadline = (value, busted, clinched) => {
+    assert.deepEqual([".tracking-value", ".busted-badge", ".clinched-badge"].map(isHidden), [!value, !busted, !clinched]);
+    assert.equal(isHidden(".tracking-delta"), false);
+  };
+  update(0.9999);
+  assertHeadline(true, false, false);
+  assert.equal(nodes.get(".tracking-value").textContent, "100.0%");
+  update(1, { clinched: true });
+  assertHeadline(false, false, true);
+  update(0, { busted: true });
+  assertHeadline(false, true, false);
+  update(0);
+  assertHeadline(true, false, false);
+  assert.equal(nodes.get(".tracking-value").textContent, "0.0%");
+});
+
+test("a comparison only holds the header height when wrapping is temporary", () => {
+  const calls = [];
+  let comparing = false, transitioning = false;
+  const panel = {
+    classList: { toggle(_, on) { transitioning ||= on !== comparing; comparing = on; } },
+    getAnimations: () => transitioning ? [width] : [],
+  };
+  const width = { transitionProperty: "max-inline-size", effect: { target: panel } };
+  const header = {
+    querySelectorAll: () => [],
+    getBoundingClientRect() {
+      const wrapped = comparing && transitioning && width.effect.target === panel;
+      return { height: this.motion?.effect.target === this ? 35 : wrapped ? 60 : 35 };
+    },
+    animate(frames) {
+      calls.push(Array.from(frames, ({ height }) => height));
+      return this.motion = { effect: { target: this }, playState: "running" };
+    },
+  };
+  const root = { children: [{ querySelector: () => ({ value: "A" }) }], animate() {}, querySelectorAll: () => [header] };
+  const App = { $: (id) => id === "pickemPanel" ? panel : root, I18N: { getLocale: () => "en" }, reducedMotion: () => false,
+    state: { event: { id: "test" }, stage: { id: "stage" }, cards: [{ name: "A", slots: [] }] } };
+  runInNewContext(readFileSync(`${__dirname}/../js/app/pickem.js`, "utf8"), { window: { App }, document: {} });
+  const { updateCards } = App.trackingTicket;
+  updateCards({ live: true }, () => "", () => {});
+  updateCards({ baseRound: 1 }, () => "", () => {});
+  assert.deepEqual(calls, [["35px", "35px"]]);
+  assert.equal(width.effect.target, panel);
+  updateCards({ baseRound: 1 }, () => "", () => {});
+  assert.equal(calls.length, 1);
+  assert.equal(width.effect.target, panel);
 });
 
 test("runMany does not apply an old result during the next run's debounce", async () => {

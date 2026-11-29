@@ -266,7 +266,8 @@
   "progress.line": "{right} certos {wrong} errados {open} abertos",
   "progress.reached": "meta batida",
   "progress.soFar": "até agora",
-  "busted.badge": "Redondo esfolado",
+  "clinched.label": "Meta atingida",
+  "busted.badge": "Esfolado",
   "busted.title": "Os resultados reais já eliminaram esta cartela (chance de {chance})",
   "lock.stageStart": "o início do Stage",
   "lock.open": "Aberto",
@@ -384,6 +385,7 @@
 
   "tracking.live": "Ao vivo",
   "tracking.comparing": "Comparando {from} → {to}",
+  "tracking.range": "{from} → {to}",
   "tracking.delta": "{value} p.p.",
   "tracking.updating": "Atualizando as chances…",
   "tracking.decidedHit": "Acerto definido em: {round}",
