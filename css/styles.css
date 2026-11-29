@@ -1102,7 +1102,9 @@ input.card-name:focus { outline: none; border-color: var(--accent); background: 
 .cards-dialog.closing { animation: pop-in var(--t-fast) var(--ease-in-log) reverse; }
 .cards-dialog::backdrop { background: rgba(3, 5, 9, .5); backdrop-filter: blur(4px); animation: fade-in var(--t-mid) var(--ease-out-log); }
 .cards-dialog h2 { font-size: 1.1rem; margin-bottom: 6px; }
-#cardsDialogBody { display: grid; gap: 12px; }
+#cardsDialogBody, #resultsShareBody { display: grid; gap: 12px; }
+.result-share-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.results-share-preview { overflow-wrap: anywhere; }
 .cards-dialog textarea { width: 100%; resize: vertical; font: .78rem/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text); background: rgba(8, 11, 18, .7); border: 1px solid var(--line-2); border-radius: 10px; padding: 10px; }
 .cards-dialog textarea:focus { outline: none; border-color: var(--accent); }
 .dlg-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
@@ -1189,7 +1191,7 @@ input.card-name:focus { outline: none; border-color: var(--accent); background: 
   .tl-actions { display: flex; flex-wrap: wrap; gap: 4px 8px; }
   .tl-selection { flex-basis: 100%; min-block-size: 0; }
   :is(.timeline button, #bracketPhone button, #bracketPhone select, .bracket-round-jump,
-    #drawerClose, .rs-team, .rs-past > summary) { min-block-size: 44px; }
+    #drawerClose, .rs-team, .rs-past > summary, .result-share-actions button, #resultsShareDialog button) { min-block-size: 44px; }
   :is(.tl-pt, .tl-actions button, .trend-point, .compact-pick-slot, .compact-pick-option):focus-visible {
     outline: 2px solid var(--accent); outline-offset: -2px;
   }

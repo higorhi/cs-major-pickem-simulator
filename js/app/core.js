@@ -276,6 +276,43 @@
     }
   }
 
+  const savedResults = (saved) => Array.isArray(saved.results) ? saved.results : [];
+
+  function exportSavedMatchResults() {
+    const event = state.event;
+    return S.exportMatchResults(event, (id) => savedResults(readStageSave(event.id, id)));
+  }
+
+  function previewMatchResults(event, incoming) {
+    const records = new Map(event.stages.map(({ id }) => [id, readStageSave(event.id, id)]));
+    const rows = (id) => savedResults(records.get(id));
+    return { records, revision: JSON.stringify(event.stages.map(({ id }) => rows(id))),
+      ...S.planMatchResults(event, rows, incoming, S.resolveEvent) };
+  }
+
+  function importMatchResults(event, incoming, revision) {
+    if (event !== state.event) return { status: "eventChanged" };
+    const plan = previewMatchResults(event, incoming);
+    if (plan.revision !== revision) return { status: "previewChanged", plan };
+    const stageId = state.stage.id, page = currentPage();
+    const outcomes = new Map();
+    let applied = false;
+    for (const [id, results] of plan.updates) {
+      const saved = plan.records.get(id);
+      const status = store.writeStageResults(event.id, id, saved, results);
+      outcomes.set(id, status);
+      if (status === "protected") continue;
+      stageSaves.set(scopeFor(event.id, id), { data: { ...saved, results }, pending: status === "session" });
+      applied = true;
+    }
+    if (applied) {
+      resolveEvent(event);
+      loadStage(event.id, stageId);
+      showPage(page);
+    }
+    return { status: "done", outcomes };
+  }
+
   function fixtureKeyFor(keys) {
     const index = new Map(keys.map((key, i) => [key, i]));
     return ({ round, a, b }) => index.has(a) && index.has(b) ? S.matchKey(round, index.get(a), index.get(b)) : null;
@@ -918,12 +955,13 @@
     }
     renderOddsOptions();
     bindDetailsMotion();
-    bindTabs(); App.bindTimeline(); App.bindResults(); App.bindShareCards(); App.bindModelControls(); App.bindScenarioControls(); App.bindPlayoffScenario(); App.bindManyControls(); App.bindPickem(); App.bindPlayoffCards(); bindViewMode();
+    bindTabs(); App.bindTimeline(); App.bindResults(); App.bindShareCards(); App.bindShareResults(); App.bindModelControls(); App.bindScenarioControls(); App.bindPlayoffScenario(); App.bindManyControls(); App.bindPickem(); App.bindPlayoffCards(); bindViewMode();
     App.bindPicksImage();
     openRoute();
     if (events.length > 1) select.value = state.event.id;
   }
 
   Object.assign(App, { I18N, t, th, fmtNum, fmtInt, fmtDate, noticeText, stageName, defaultCardName, renderStageTexts, renderStatus, renderOddsOptions, applyStatic, setLanguage, relocalize, MAX_CARDS, cardTag, cardNameInput, cardComplete, isEditing, simulateSweep, getRun, cachedRun, trackingContext, lockData, lockViewData, stageLocked, cardModeNow, todayISO, reducedMotion, animateHeight, durationFor, countTo, S, N, DEFAULT_SEED, $, esc, pct, signed, events, SWEEP, MAX_PER_WEIGHT, CARD_COLORS, state, scoresHTML, ratingRanks, teamChip, teamLogo, store, save, saveBracketDraft, computeAdjusts, ownResults, activeResults, defaultCards, defaultStageId, stageStatusOf, loadStage, renderStageBar, writeRoute, openRoute, showPage, simulatable, modelReady, resolveStage, refreshResolvedEvent, heldCardPicks, clearHeldCardPicks, canonicalStageCards, installStageCards, recompute, sweepKey, requestMany, viewData, weightLabel, viewLabel, setView, runMany, applyViewMode, bindViewMode, bindTabs, boot });
+  Object.assign(App, { exportSavedMatchResults, previewMatchResults, importMatchResults });
   document.addEventListener("DOMContentLoaded", boot);
 })();
