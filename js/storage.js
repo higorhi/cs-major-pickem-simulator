@@ -66,10 +66,16 @@
     return { kind: RESULTS_KIND, v: RESULTS_VERSION, event: event.id, stages };
   }
 
+  const invalidResultsImport = (error, values = {}) => ({ ok: false, error, values });
+
   function parseMatchResults(text, event) {
-    const fail = (error, values = {}) => ({ ok: false, error, values });
     let data;
-    try { data = JSON.parse(text); } catch { return fail("unreadable"); }
+    try { data = JSON.parse(text); } catch { return invalidResultsImport("unreadable"); }
+    return validateMatchResults(data, event);
+  }
+
+  function validateMatchResults(data, event) {
+    const fail = invalidResultsImport;
     if (data?.kind !== RESULTS_KIND) return fail("notResults");
     if (data.v !== RESULTS_VERSION) return fail("version");
     if (typeof data.event !== "string" || !data.event) return fail("invalid");
@@ -403,6 +409,115 @@
     return valid(book.teams, 63) && valid(book.stages, 16) ? book : null;
   }
 
+  // M1: 7-bit codebook ID (0 = portable JSON tuples), high bit = deflate.
+  // Packed matches are 15 bits each: 2 stage, 3 round (zero-based), 5 winner, 5 loser.
+  // These widths are fixed in v1; a stage/team outside their range uses portable JSON.
+  const RESULTS_CODE_PREFIX = "M1:";
+
+  function packMatchResults(data, book) {
+    const words = [];
+    for (const [id, rows] of Object.entries(data.stages)) {
+      const stage = book.stages.indexOf(id);
+      if (stage < 0 || stage > 3) return null;
+      for (const { round, a, b, winner } of rows) {
+        const win = book.teams.indexOf(winner), lose = book.teams.indexOf(winner === a ? b : a);
+        if (win < 0 || win > 31 || lose < 0 || lose > 31) return null;
+        words.push((stage << 13) | ((round - 1) << 10) | (win << 5) | lose);
+      }
+    }
+    words.sort((a, b) => a - b);
+    const bytes = [];
+    let bits = 0, size = 0;
+    for (const word of words) {
+      bits |= word << size; size += 15;
+      while (size >= 8) { bytes.push(bits & 255); bits >>>= 8; size -= 8; }
+    }
+    if (size) bytes.push(bits);
+    return Uint8Array.from(bytes);
+  }
+
+  function unpackMatchResults(bytes, event, book) {
+    const count = Math.floor(bytes.length * 8 / 15);
+    if (Math.ceil(count * 15 / 8) !== bytes.length) throw new Error("Invalid result code length");
+    const stages = Object.create(null);
+    let bits = 0, size = 0, cursor = 0;
+    for (let i = 0; i < count; i++) {
+      while (size < 15) { bits |= bytes[cursor++] << size; size += 8; }
+      const word = bits & 32767;
+      bits >>>= 15; size -= 15;
+      const id = book.stages[word >> 13], round = ((word >> 10) & 7) + 1;
+      const winner = book.teams[(word >> 5) & 31], loser = book.teams[word & 31];
+      if (!id || !winner || !loser) throw new Error("Unknown packed result ID");
+      (stages[id] ||= []).push({ round, a: winner, b: loser, winner });
+    }
+    if (bits) throw new Error("Invalid result code padding");
+    return { kind: RESULTS_KIND, v: RESULTS_VERSION, event: event.id, stages };
+  }
+
+  function packPortableResults(eventId, stages) {
+    return new TextEncoder().encode(JSON.stringify([eventId, Object.entries(stages).map(([id, rows]) =>
+      [id, ...rows.map(({ round, a, b, winner }) => [round, winner, winner === a ? b : a])])]));
+  }
+
+  function unpackPortableResults(bytes) {
+    const data = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+    if (!Array.isArray(data) || data.length !== 2 || !Array.isArray(data[1])) throw new Error("Invalid portable results");
+    const [event, groups] = data, stages = Object.create(null);
+    for (const group of groups) {
+      const id = group?.[0];
+      if (!Array.isArray(group) || typeof id !== "string" || group.length < 2 || Object.hasOwn(stages, id)) {
+        throw new Error("Invalid portable results stage");
+      }
+      stages[id] = group.slice(1).map((row) => {
+        if (!Array.isArray(row) || row.length !== 3) throw new Error("Invalid portable result row");
+        const [round, winner, loser] = row;
+        return { round, a: winner, b: loser, winner };
+      });
+    }
+    return { kind: RESULTS_KIND, v: RESULTS_VERSION, event, stages };
+  }
+
+  async function toMatchResultsCode(data, event) {
+    const parsed = validateMatchResults(data, event);
+    if (!parsed.ok) return null;
+    const book = shareBook(event);
+    const packed = book && packMatchResults(parsed, book);
+    let header = packed ? book.id : 0;
+    let payload = packed || packPortableResults(data.event, parsed.stages);
+    if (payload.length > MAX_SHARE_SIZE) return null;
+    if (canZip()) {
+      try {
+        const compressed = await zip(payload, "deflate");
+        if (compressed.length < payload.length) { payload = compressed; header |= 128; }
+      } catch { /* The uncompressed form still works. */ }
+    }
+    const bytes = new Uint8Array(payload.length + 1);
+    bytes[0] = header; bytes.set(payload, 1);
+    return RESULTS_CODE_PREFIX + toBase64Url(bytes);
+  }
+
+  async function parseMatchResultsImport(text, event) {
+    const input = text.trim(), fail = invalidResultsImport;
+    if (!input.startsWith(RESULTS_CODE_PREFIX)) {
+      if (/^M\d+:/.test(input)) return fail("codeVersion");
+      if (/^USCG\d+:/.test(input)) return fail("notResults");
+      return parseMatchResults(input, event);
+    }
+    const encoded = input.slice(RESULTS_CODE_PREFIX.length);
+    if (encoded.length > Math.ceil((MAX_SHARE_SIZE + 1) * 4 / 3) || !/^[A-Za-z0-9_-]+$/.test(encoded)) return fail("codeUnreadable");
+    try {
+      const bytes = fromBase64Url(encoded), bookId = bytes[0] & 127;
+      if (bytes.length < 2 || toBase64Url(bytes) !== encoded) return fail("codeUnreadable");
+      const book = shareBook(event);
+      if (bookId && bookId !== book?.id) return fail("otherEvent", { other: `#${bookId}` });
+      if ((bytes[0] & 128) && typeof DecompressionStream !== "function") return fail("codeCompression");
+      const payload = bytes[0] & 128 ? await inflateShare(bytes.subarray(1), "deflate") : bytes.subarray(1);
+      if (payload.length > MAX_SHARE_SIZE) return fail("codeUnreadable");
+      const data = bookId ? unpackMatchResults(payload, event, book) : unpackPortableResults(payload);
+      return validateMatchResults(data, event);
+    } catch { return fail("codeUnreadable"); }
+  }
+
   // USCG3: codebook ID (high bit = deflate), then stage index/card count nibbles.
   // Each card has a name tag, Swiss group counts if applicable, and 6-bit team IDs (0 = empty playoff slot).
   function packCards(obj, event, book) {
@@ -593,7 +708,7 @@
   return {
     STORE_VERSION, SETTING_FIELDS, createStore, CARDS_KIND, exportCards, toShareCode, parseCardsImport, mergeCards,
     mergeResults, resultsToKeys, resultsFromKeys, partitionStageResults, mergeStageResults,
-    exportMatchResults, parseMatchResults, planMatchResults,
+    exportMatchResults, parseMatchResults, planMatchResults, toMatchResultsCode, parseMatchResultsImport,
     cardsToKeys, cardsFromKeys, partitionStageCards, mergeStageCards, sortSwissSlots,
   };
 });

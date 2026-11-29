@@ -92,7 +92,8 @@ const DYNAMIC_KEYS = [
   ...["empty", "unreadable", "notCards", "otherEvent", "noCards"].map((e) => "import.error." + e),
   ...["unknownStage", "unknownTeam", "malformed"].map((w) => "import.warn." + w),
   ...["saved", "session", "protected", "eventChanged", "unreadable", "notResults", "version", "otherEvent",
-    "invalid", "unknownStage", "invalidStage", "duplicate", "empty"].map((code) => "resultsShare." + code),
+    "invalid", "unknownStage", "invalidStage", "duplicate", "empty", "codeVersion", "codeUnreadable", "codeCompression"]
+    .map((code) => "resultsShare." + code),
   ...["timeline.enter", "timeline.enterFirst", "timeline.showAfter", "bracket.realHint", "drawer.title"]
     .flatMap((base) => ["swiss", "po1", "po2", "po3"].map((x) => `${base}.${x}`)),
 ];

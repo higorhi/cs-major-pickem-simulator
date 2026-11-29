@@ -53,6 +53,75 @@ test("results import rejects invalid files and duplicate fixtures without accept
   assert.equal(parse({ ...data, stages: { "stage-2": [row, { ...row, a: "b", b: "a", winner: "b" }] } }).error, "duplicate");
 });
 
+test("M1 packs one known result into seven characters and fixes its wire representation", async () => {
+  const row = { round: 1, a: "fut", b: "flyquest", winner: "fut" };
+  const data = storage.exportMatchResults(event, (id) => id === "stage-2" ? [row] : []);
+  assert.equal(await storage.toMatchResultsCode(data, event), "M1:AQgg");
+  const parsed = await storage.parseMatchResultsImport("\n M1:AQgg \t", event);
+  assert.equal(parsed.ok, true);
+  assert.deepEqual(parsed.stages["stage-2"], [row]);
+});
+
+test("packed results preserve sparse fixtures and winners across every stage", async () => {
+  const teams = event.shareCodebook.teams;
+  const results = Object.fromEntries(event.stages.map((stage, i) => [stage.id,
+    Array.from({ length: i + 3 }, (_, j) => ({
+      round: (j % (i === 3 ? 3 : 5)) + 1, a: teams[j + i], b: teams[31 - j], winner: teams[j % 2 ? j + i : 31 - j],
+    }))]));
+  const data = storage.exportMatchResults(event, (id) => results[id]);
+  const code = await storage.toMatchResultsCode(data, event);
+  const parsed = await storage.parseMatchResultsImport(code, event);
+  const canonical = (rows) => rows.map(({ round, a, b, winner }) => [round, ...[a, b].sort(), winner].join(":")).sort();
+  assert.equal(parsed.ok, true);
+  assert.ok(code.length <= 50, `18 results should occupy at most 50 characters, got ${code.length}`);
+  for (const [id, rows] of Object.entries(results)) assert.deepEqual(canonical(parsed.stages[id]), canonical(rows));
+  const shuffled = storage.exportMatchResults(event, (id) => results[id].toReversed().map(({ a, b, ...row }) => ({ ...row, a: b, b: a })));
+  assert.equal(await storage.toMatchResultsCode(shuffled, event), code);
+});
+
+test("results codes use compressed portable data when a team or the event lacks a codebook entry", async () => {
+  const noBook = { ...event, shareCodebook: undefined };
+  for (const target of [event, noBook]) {
+    const rows = [1, 2, 3].flatMap((round) => ["legacy", "mouz", "navi"].map((b) =>
+      ({ round, a: "future-team-É", b, winner: "future-team-É" })));
+    const data = storage.exportMatchResults(target, (id) => id === "playoffs" ? rows : []);
+    const code = await storage.toMatchResultsCode(data, target);
+    const [header] = Buffer.from(code.slice(3), "base64url");
+    assert.equal(header, 128);
+    assert.ok(code.length < JSON.stringify(data).length);
+    const parsed = await storage.parseMatchResultsImport(code, target);
+    assert.deepEqual(parsed.stages.playoffs, rows);
+    const foreign = await storage.parseMatchResultsImport(code, { ...target, id: "different" });
+    assert.equal(foreign.error, "otherEvent");
+  }
+});
+
+test("portable result codes can be generated and opened without compression", async (t) => {
+  t.mock.method(globalThis, "CompressionStream", () => { throw new Error("Compression unavailable"); });
+  const row = { round: 1, a: "fut", b: "unknown-team", winner: "fut" };
+  const data = storage.exportMatchResults(event, (id) => id === "stage-2" ? [row] : []);
+  const code = await storage.toMatchResultsCode(data, event);
+  assert.equal(Buffer.from(code.slice(3), "base64url")[0], 0);
+  const parsed = await storage.parseMatchResultsImport(code, event);
+  assert.deepEqual(parsed.stages["stage-2"], [row]);
+});
+
+test("results import rejects damaged or incompatible share codes and still accepts JSON", async () => {
+  const read = (text, target = event) => storage.parseMatchResultsImport(text, target);
+  const code = (bytes) => "M1:" + Buffer.from(bytes).toString("base64url");
+  assert.equal((await read("M2:AQgg")).error, "codeVersion");
+  assert.equal((await read("USCG3:AQgg")).error, "notResults");
+  assert.equal((await read("M1:A!gg")).error, "codeUnreadable");
+  assert.equal((await read("M1:" + "A".repeat(350000))).error, "codeUnreadable");
+  assert.equal((await read(code([1, 8]))).error, "codeUnreadable");
+  assert.equal((await read(code([1, 8, 160]))).error, "codeUnreadable");
+  assert.equal((await read(code([1, 8, 32, 4, 16]))).error, "duplicate");
+  assert.equal((await read(code([1, 8, 60]))).error, "invalidStage");
+  assert.equal((await read("M1:AQgg", { ...event, shareCodebook: { ...event.shareCodebook, id: 2 } })).error, "otherEvent");
+  const original = storage.exportMatchResults(event, (id) => id === "stage-2" ? [{ round: 3, a: "fut", b: "flyquest", winner: "flyquest" }] : []);
+  assert.deepEqual({ ...(await read(JSON.stringify(original))).stages }, original.stages);
+});
+
 test("results-only writes preserve raw cards, stage preferences, drafts and settings", () => {
   const id = "stage-2", key = `major-sim:${event.id}:${id}`;
   const saved = { v: storage.STORE_VERSION, cards: [{ name: "A", slots: [[null, keys[0]], [], []] }], target: 6, view: 2, overrides: { [keys[0]]: 30 } };
