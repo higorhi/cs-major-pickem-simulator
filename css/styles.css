@@ -118,9 +118,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   html:not(.canvas-backdrop) .page-tab-pill { background: rgba(57, 80, 114, .5); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
 }
-.tab-btn { position: relative; z-index: 1; border: 0; background: transparent; color: var(--muted); padding: 8px 18px; border-radius: 10px; cursor: pointer; font-weight: 600; font-size: .9rem;
+:is(.tab-btn, .consensus-category-btn) { position: relative; z-index: 1; border: 0; background: transparent; color: var(--muted); padding: 8px 18px; border-radius: 10px; cursor: pointer; font-weight: 600; font-size: .9rem;
   transition: background var(--t-fast) var(--ease-out-log), color var(--t-fast) var(--ease-out-log); }
-.tab-btn:hover { color: var(--text); }
+:is(.tab-btn, .consensus-category-btn):hover { color: var(--text); }
 .tab-btn[aria-selected="true"] { background: rgba(255,255,255,.13); color: var(--text); box-shadow: inset 0 1px 0 rgba(255,255,255,.18); }
 .has-tab-pill .tab-btn[aria-selected="true"] { background: transparent; box-shadow: none; }
 @media (max-width: 600px) { .tabs { width: 100%; flex-wrap: wrap; } }
@@ -384,8 +384,8 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
 .tile .tscores i, .scores i { font-style: normal; letter-spacing: .04em; }
 .tile .tscores b, .scores b { font-weight: 600; color: var(--muted); }
 .hide-scores .tile .tscores, .hide-scores .scores { display: none; }
-.tile .chips { position: absolute; top: 3px; left: 3px; display: flex; gap: 2px; }
-.tile .chip-card { font-style: normal; font-size: .55rem; font-weight: 800; background: var(--accent); color: #fff; border-radius: 3px; padding: 0 4px; }
+.tile .chips { position: absolute; top: 3px; inset-inline: 3px; display: flex; flex-wrap: wrap; gap: 2px; }
+.tile .chip-card { font-style: normal; font-size: .55rem; font-weight: 800; background: var(--bg-2); color: var(--text); border: 1px solid var(--card-color); border-radius: 999px; padding: 0 3px; }
 .tile.selected { outline: 2px solid var(--accent); outline-offset: 1px; }
 .tile.dragging { opacity: .3; }
 .tile .remove {
@@ -898,6 +898,75 @@ body:not(.stage-playoffs) #pickemPanel.mode-tracking .cards { container: swiss-c
   }
   #pickemPanel.mode-tracking .slotrow { grid-template-columns: repeat(var(--zone-slots), minmax(0, 1fr)); }
 }
+/* Leave the Swiss ticket its 52rem single-row layout before adding the sidebar. */
+@media (min-width: 79rem) {
+  #pickemPanel.mode-tracking:has(.pick-consensus:not([hidden])) {
+    container: picks-consensus / inline-size;
+    inline-size: 100%;
+    max-inline-size: min(100%, calc(var(--tracking-card-width) + 18rem + 18px + 2 * var(--tracking-panel-padding) + 2px));
+  }
+}
+@container picks-consensus (min-width: calc(52rem + 18rem + 18px)) {
+  #pickemPanel.mode-tracking .pickem-grid:has(.pick-consensus:not([hidden])) {
+    grid-template-columns: minmax(0, 1fr) 18rem;
+  }
+  .pick-consensus {
+    --consensus-top: calc(var(--pickem-header-height, 0px) + 8px);
+    position: sticky; inset-block-start: var(--consensus-top);
+    max-block-size: calc(100dvh - var(--consensus-top) - 8px); overflow: auto;
+  }
+  #jumpToConsensus { display: none; }
+}
+.pick-consensus {
+  display: grid; gap: 10px; min-inline-size: 0; padding: 12px; scroll-margin-block-start: 1rem;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--bg-2);
+}
+.pick-consensus h3, .pick-consensus p { margin: 0; }
+.consensus-categories {
+  position: relative; display: flex; flex-wrap: wrap; gap: 3px; padding: 3px;
+  border: 1px solid var(--line); border-radius: 14px; background: var(--panel);
+}
+#pickConsensusButtons { display: contents; }
+.consensus-categories .consensus-category-btn { flex: 1 1 auto; min-block-size: 44px; padding: 5px 7px; font-size: .8rem; }
+.consensus-categories .consensus-category-btn[aria-pressed="true"] { background: rgba(255,255,255,.13); color: var(--text); box-shadow: inset 0 1px 0 rgba(255,255,255,.18); }
+.consensus-categories.has-tab-pill .consensus-category-btn[aria-pressed="true"] { background: transparent; box-shadow: none; }
+.consensus-rows { margin: 0; padding: 0; list-style: none; }
+.consensus-rows:empty { display: none; }
+.consensus-rows > li { border-block-start: 1px solid var(--line); }
+.consensus-rows summary {
+  display: grid; grid-template-columns: auto minmax(30px, 1fr) auto; align-items: center; gap: 5px;
+  padding: 4px 1px; min-block-size: 44px; cursor: pointer;
+}
+.consensus-rows summary::-webkit-details-marker { display: none; }
+.consensus-rows summary::before {
+  content: ""; inline-size: 6px; block-size: 6px; border: solid var(--muted); border-width: 0 1px 1px 0;
+  transform: rotate(-45deg);
+}
+.consensus-rows details[open] > summary::before { transform: rotate(45deg); }
+.consensus-card-names { overflow-wrap: anywhere; }
+.consensus-team {
+  display: grid; grid-template-columns: 20px minmax(0, 1fr) minmax(0, max-content); align-items: center; column-gap: 4px;
+  min-block-size: 32px; padding: 2px 4px; border: 1px solid var(--line-2); border-radius: 9px; background-color: var(--panel-2);
+}
+.consensus-rows summary:hover .consensus-team { border-color: var(--accent-2); }
+.consensus-team-logo { display: grid; place-items: center; }
+.consensus-team-logo > :is(.logo, .mono) { inline-size: 20px; block-size: 20px; }
+.consensus-team-name { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .8rem; }
+.consensus-badges { display: flex; align-items: center; gap: 2px; }
+.consensus-rows details[open] .consensus-team { grid-template-columns: 20px minmax(0, 1fr); }
+.consensus-rows details[open] .consensus-badges { display: none; }
+.consensus-badge {
+  flex: 0 1 auto; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  padding: 2px 2px; border-radius: 999px; text-align: center;
+  border: 1px solid var(--card-color); background: color-mix(in srgb, var(--card-color) 20%, var(--bg-2));
+  color: var(--text); font-size: .65rem; font-weight: 700; line-height: 1.2;
+}
+.consensus-card-names .swatch-dot { flex: 0 0 auto; }
+.consensus-share { display: flex; align-items: baseline; justify-content: end; gap: 4px; font-size: .8rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.consensus-share small { color: var(--muted); }
+.consensus-card-names { margin: 0; padding: 0 4px 8px 16px; list-style: none; color: var(--muted); font-size: .85rem; }
+.consensus-card-names li { display: flex; align-items: center; gap: 6px; padding-block: 2px; }
+.consensus-split { padding-block-start: 8px; border-block-start: 1px solid var(--line); overflow-wrap: anywhere; }
 #pickemPanel.mode-tracking .cstats { flex-grow: 0; max-inline-size: 100%; }
 #pickemPanel.mode-tracking .slot:not(.filled) { opacity: .4; }
 #pickemPanel.mode-tracking .tile { cursor: default; }
@@ -1074,17 +1143,17 @@ input.card-name:focus { outline: none; border-color: var(--accent); background: 
   box-shadow: 0 0 18px -6px var(--bad); white-space: nowrap; margin-bottom: 4px; }
 
 /* Give controls a light catch without another backdrop filter or canvas per control. */
-.stage-btn, .chip-btn, .seg > button, .tile, .potile, .bracket-project-toggle, .sweeptable button[data-view],
+.stage-btn, .chip-btn, .seg > button, .tile, .potile, .consensus-team, .bracket-project-toggle, .sweeptable button[data-view],
 .match button[data-team], .endpoint[data-team], .bracket-known-team, .champion[data-bracket-reveal],
 .lang-menu button, select {
   background-image: linear-gradient(180deg, rgba(194, 222, 255, .075), transparent 45%);
 }
 
 /* Put the glass behind the logo and scores; leave pick and result colors on the tile itself. */
-:where(#tab-picks, #tab-bracket) :is(.tile, .potile, .match button[data-team], .endpoint[data-team], .bracket-known-team, .champion[data-bracket-reveal]) {
+:where(#tab-picks, #tab-bracket) :is(.tile, .potile, .consensus-team, .match button[data-team], .endpoint[data-team], .bracket-known-team, .champion[data-bracket-reveal]) {
   position: relative; isolation: isolate;
 }
-:where(#tab-picks, #tab-bracket) :is(.tile, .potile, .match button[data-team], .endpoint[data-team], .bracket-known-team, .champion[data-bracket-reveal])::before {
+:where(#tab-picks, #tab-bracket) :is(.tile, .potile, .consensus-team, .match button[data-team], .endpoint[data-team], .bracket-known-team, .champion[data-bracket-reveal])::before {
   content: ""; position: absolute; z-index: -1; inset: 0; pointer-events: none; border-radius: inherit;
   box-shadow: inset 0 1px 1px rgba(218, 235, 255, .35), inset 0 -1px 2px rgba(128, 174, 237, .19);
 }

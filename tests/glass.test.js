@@ -24,7 +24,15 @@ test("a timeline resize does not cancel a pill slide when its destination is unc
   };
   const App = { reducedMotion: () => false };
   const ResizeObserver = class { constructor(fn) { onResize = fn; } observe() {} };
-  const elements = { pageTabs: bar, pageTabPill: pill, glassBackdrop: canvas };
+  const categoryClasses = new Set(), categoryPillClasses = new Set();
+  let categoryLeft = 5, reduced = false;
+  App.reducedMotion = () => reduced;
+  const category = { ...tab, getBoundingClientRect: () => ({ left: categoryLeft, top: 5, width: 65, height: 44 }) };
+  const categoryBar = { ...bar, classList: classList(categoryClasses), getBoundingClientRect: () => ({ left: 0, top: 0 }),
+    querySelector: (selector) => selector === '[aria-pressed="true"]' ? category : null };
+  const categoryPill = { ...pill, style: {}, classList: classList(categoryPillClasses), getAnimations: () => [] };
+  const elements = { pageTabs: bar, pageTabPill: pill, glassBackdrop: canvas,
+    pickConsensusCategories: categoryBar, consensusTabPill: categoryPill };
   runInNewContext(script, {
     window: { App, ResizeObserver }, ResizeObserver, performance, CSS: { supports: () => false },
     document: { getElementById: (id) => elements[id], querySelectorAll: () => [] },
@@ -44,4 +52,15 @@ test("a timeline resize does not cancel a pill slide when its destination is unc
   assert.equal(pill.style.width, "118px");
   assert.ok(!pillClasses.has("pill-slide"));
   assert.equal(cancelled, 1);
+
+  categoryLeft = 92;
+  App.positionConsensusGlass(true);
+  assert.equal(categoryPill.style.left, "91px");
+  assert.equal(pill.style.left, "121px");
+  assert.ok(categoryPillClasses.has("pill-slide"));
+  reduced = true;
+  categoryLeft = 5;
+  App.positionConsensusGlass(true);
+  assert.equal(categoryPill.style.left, "4px");
+  assert.ok(!categoryPillClasses.has("pill-slide"));
 });

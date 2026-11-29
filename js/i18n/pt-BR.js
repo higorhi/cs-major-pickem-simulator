@@ -94,6 +94,17 @@
   "picks.teams": "Times",
   "picks.poolMetric": "Probabilidade exibida",
   "picks.advance": "Classifica",
+  "consensus.title": "Consenso dos palpites",
+  "consensus.jump": "Ir para o consenso",
+  "consensus.categories": "Categoria do palpite",
+  "consensus.advance": "Classifica (3–1 ou 3–2)",
+  "consensus.champion": "Campeão",
+  "consensus.finalist": "Chega à final",
+  "consensus.total": { one: "Com base em {count} cartela completa, não nas chances do modelo.", other: "Com base em {count} cartelas completas, não nas chances do modelo." },
+  "consensus.empty": "Complete ou importe uma cartela deste Stage para ver os palpites aqui.",
+  "consensus.share": "{count} de {total} cartelas",
+  "consensus.split": "Palpite dividido · {team}: {buckets}",
+  "consensus.splitBucket": "{count} em {bucket}",
 
   // ------------------------------------------------------------ cards across weights (static)
   "sweep.question": "Minha cartela depende do ranking em que você confia?",

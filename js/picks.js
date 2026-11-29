@@ -31,6 +31,32 @@
     return teams.length === TOTAL_PICKS && !teams.includes(-1) && new Set(teams).size === TOTAL_PICKS;
   }
 
+  function swissConsensus(cards) {
+    const categories = SLOT_SIZES.map(() => new Map());
+    let total = 0;
+    cards.forEach(({ slots }, card) => {
+      if (!isCardValid(slots)) return;
+      total++;
+      slots.forEach((teams, slot) => teams.forEach((team) => {
+        const bucket = categories[slot];
+        if (!bucket.has(team)) bucket.set(team, []);
+        bucket.get(team).push(card);
+      }));
+    });
+    return { total, categories };
+  }
+
+  function splitPick(categories, compareTeams) {
+    const teams = new Set(categories.flatMap((bucket) => [...bucket.keys()]));
+    const splits = [...teams].map((team) => {
+      const counts = categories.map((bucket) => bucket.get(team)?.length ?? 0);
+      const second = [...counts].sort((a, b) => b - a)[1];
+      return { team, counts, second, total: counts.reduce((sum, count) => sum + count, 0) };
+    }).filter(({ second }) => second > 0);
+    splits.sort((a, b) => b.second - a.second || b.total - a.total || compareTeams(a.team, b.team));
+    return splits[0] ?? null;
+  }
+
   /** Number of correct picks for one bracket's finish codes (Uint8Array, one per team). */
   const hitsFor = (finish, picks) => picks.reduce((sum, [t, slot]) => sum + SLOT_HIT[slot][finish[t]], 0);
 
@@ -231,7 +257,7 @@
 
   return {
     SLOT_SIZES, SLOT_LABELS, SLOT_HIT, TOTAL_PICKS,
-    flattenCard, isCardValid, pickStatus, cardProgress, isCardBusted, hitsFor, hitDistribution, bracketHits, pairedLead, cardStats,
+    flattenCard, isCardValid, swissConsensus, splitPick, pickStatus, cardProgress, isCardBusted, hitsFor, hitDistribution, bracketHits, pairedLead, cardStats,
     slotProbabilities, bestExpectedCard, optimizeCard,
   };
 });

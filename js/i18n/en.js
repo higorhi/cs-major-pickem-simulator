@@ -94,6 +94,17 @@
   "picks.teams": "Teams",
   "picks.poolMetric": "Probability to show",
   "picks.advance": "Advance",
+  "consensus.title": "Pick consensus",
+  "consensus.jump": "Jump to consensus",
+  "consensus.categories": "Pick category",
+  "consensus.advance": "Advance (3–1 or 3–2)",
+  "consensus.champion": "Champion",
+  "consensus.finalist": "To reach the final",
+  "consensus.total": { one: "Based on {count} complete card, not model odds.", other: "Based on {count} complete cards, not model odds." },
+  "consensus.empty": "Complete or import a card for this stage to see its picks here.",
+  "consensus.share": "{count} of {total} cards",
+  "consensus.split": "Split pick · {team}: {buckets}",
+  "consensus.splitBucket": "{count} picked {bucket}",
 
   // ------------------------------------------------------------ cards across weights (static)
   "sweep.question": "Does my card depend on which ranking you trust?",

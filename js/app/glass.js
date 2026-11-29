@@ -73,7 +73,7 @@
   };
 
   function bindBackdropSurfaces(scene, ctx) {
-    const selector = ".tile, .potile, .match button[data-team], .endpoint[data-team], .bracket-known-team, .champion[data-bracket-reveal]";
+    const selector = ".tile, .potile, .consensus-team, .match button[data-team], .endpoint[data-team], .bracket-known-team, .champion[data-bracket-reveal]";
     const pages = document.querySelectorAll("#tab-picks, #tab-bracket");
     const surfaces = new WeakMap();
     const header = document.querySelector(".header-glass");
@@ -321,25 +321,22 @@
     return true;
   }
 
-  App.bindTabGlass = () => {
-    const bar = document.getElementById("pageTabs"), pill = document.getElementById("pageTabPill");
-    const lens = pill.querySelector("canvas"), scene = document.getElementById("glassBackdrop");
-    const ctx = scene.getContext("2d", { willReadFrequently: true }), out = lens.getContext("2d");
-    const root = document.documentElement;
-    let frame, ready = false, target, updateSurfaces;
-    const paint = () => { if (ready) paintArtLens(scene, ctx, lens, out); };
+  function bindGlassPill(bar, pill, selected, scene, ctx, isReady) {
+    const lens = pill.querySelector("canvas"), out = lens.getContext("2d");
+    let frame, target;
+    const paint = () => { if (isReady() && pill.offsetWidth && out) paintArtLens(scene, ctx, lens, out); };
     const track = () => {
       cancelAnimationFrame(frame);
       const duration = parseFloat(getComputedStyle(pill).transitionDuration) * 1000 || 0;
       const end = performance.now() + duration + 50;
       function tick(now) {
         paint();
-        if (ready && now < end) frame = requestAnimationFrame(tick);
+        if (isReady() && now < end) frame = requestAnimationFrame(tick);
       }
-      if (ready) frame = requestAnimationFrame(tick);
+      if (isReady()) frame = requestAnimationFrame(tick);
     };
     function position(animate) {
-      const tab = bar.querySelector('[aria-selected="true"]');
+      const tab = bar.querySelector(selected);
       if (!tab?.offsetWidth) return;
       const item = tab.getBoundingClientRect(), box = bar.getBoundingClientRect();
       const next = [item.left - box.left - bar.clientLeft, item.top - box.top - bar.clientTop, item.width, item.height];
@@ -356,16 +353,32 @@
         paint();
       }
     }
-    App.positionTabGlass = position;
-    position(false);
+    return { position, paint, out };
+  }
+
+  App.bindTabGlass = () => {
+    const bar = document.getElementById("pageTabs"), pill = document.getElementById("pageTabPill");
+    const categories = document.getElementById("pickConsensusCategories"), consensusPill = document.getElementById("consensusTabPill");
+    const scene = document.getElementById("glassBackdrop"), ctx = scene.getContext("2d", { willReadFrequently: true });
+    const root = document.documentElement;
+    let ready = false, updateSurfaces;
+    const isReady = () => ready;
+    const page = bindGlassPill(bar, pill, '[aria-selected="true"]', scene, ctx, isReady);
+    const consensus = categories && consensusPill && bindGlassPill(categories, consensusPill, '[aria-pressed="true"]', scene, ctx, isReady);
+    const paint = () => { page.paint(); consensus?.paint(); };
+    const position = () => { page.position(false); consensus?.position(false); };
+    App.positionTabGlass = page.position;
+    App.positionConsensusGlass = consensus?.position;
+    position();
     if (window.ResizeObserver) {
-      const layout = new ResizeObserver(() => position(false));
+      const layout = new ResizeObserver(position);
       layout.observe(bar);
+      if (categories) layout.observe(categories);
       document.querySelectorAll(".topbar, .stagezone, #pageTabs .tab-btn").forEach((el) => layout.observe(el));
-    } else window.addEventListener("resize", () => position(false));
+    } else window.addEventListener("resize", position);
 
     const blur = CSS.supports("backdrop-filter", "blur(1px)") || CSS.supports("-webkit-backdrop-filter", "blur(1px)");
-    if (!blur || !ctx || !out || !("filter" in ctx)) return;
+    if (!blur || !ctx || !page.out || !("filter" in ctx)) return;
     let backdrop;
     App.captureGlassBackdrop = async (w, h) => {
       const selected = backdrop;

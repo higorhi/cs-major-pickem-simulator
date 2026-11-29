@@ -5,6 +5,16 @@ const engine = require("../js/engine.js");
 const model = require("../js/model.js");
 const playoffs = require("../js/playoffs.js");
 
+test("playoff consensus includes both finalists and excludes incomplete brackets", () => {
+  const first = playoffs.decodeBracket(0), second = playoffs.decodeBracket(64);
+  const incomplete = first.slice();
+  incomplete[6] = -1;
+  const { total, categories: [champion, finalist] } = playoffs.playoffConsensus([first, incomplete, second].map((picks) => ({ picks })));
+  assert.equal(total, 2);
+  assert.deepEqual([...champion], [[first[6], [0]], [second[6], [2]]]);
+  assert.deepEqual([...finalist], [[first[4], [0, 2]], [first[5], [0, 2]]]);
+});
+
 // Eight teams with descending ratings.
 const teams = Array.from({ length: 8 }, (_, i) => ({ vrs: 1900 - i * 40, hltv: 900 - i * 90 }));
 const probAt = (w) => model.buildModel(teams, { ...model.DEFAULT_SETTINGS, vrsWeight: w }, new Array(8).fill(0)).prob;

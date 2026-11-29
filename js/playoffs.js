@@ -145,6 +145,21 @@
   }
   const isPlayoffCardValid = (picks) => cardCode(picks) >= 0;
 
+  function playoffConsensus(cards) {
+    const categories = [new Map(), new Map()];
+    let total = 0;
+    cards.forEach(({ picks }, card) => {
+      if (!isPlayoffCardValid(picks)) return;
+      total++;
+      [[picks[6]], picks.slice(4, 6)].forEach((teams, category) => teams.forEach((team) => {
+        const bucket = categories[category];
+        if (!bucket.has(team)) bucket.set(team, []);
+        bucket.get(team).push(card);
+      }));
+    });
+    return { total, categories };
+  }
+
   /** Sets one pick and clears later picks that no longer follow from it. */
   function setPlayoffPick(picks, slot, team) {
     const next = [...picks];
@@ -248,7 +263,7 @@
 
   return {
     QUARTERFINALS, REACH_LABELS, ROUND_NAMES, playBracket, settleBracket, simulateBracket, tallyReach, runBracketScenario, runPartialBracketScenario,
-    EMPTY_CARD, decodeBracket, cardCode, isPlayoffCardValid, setPlayoffPick, outcomeCode, outcomeHistogram,
+    EMPTY_CARD, decodeBracket, cardCode, isPlayoffCardValid, playoffConsensus, setPlayoffPick, outcomeCode, outcomeHistogram,
     playoffHits, playoffCardStats, bestPlayoffCard, playoffPickStatus, isPlayoffCardBusted,
   };
 });

@@ -101,6 +101,7 @@
         <button class="btn" id="exportCards" data-i18n="picks.export" data-i18n-title="picks.exportTitle"></button>
         <button class="btn" id="copyPicksImage" data-i18n="picks.copyImage"></button>
         <button class="btn" id="editPicks" hidden></button>
+        <button class="btn" type="button" id="jumpToConsensus" data-i18n="consensus.jump" hidden></button>
         <span class="status" id="picksImageStatus" role="status" hidden></span>
       </div>
       <div class="pickem-grid">
@@ -116,6 +117,16 @@
         <div class="tiles" id="poolTiles"></div>
       </aside>
       <div class="cards" id="cards"></div>
+      <aside class="pick-consensus" id="pickConsensus" aria-labelledby="pickConsensusTitle" hidden>
+        <h3 id="pickConsensusTitle" tabindex="-1" data-i18n="consensus.title"></h3>
+        <p class="note" id="pickConsensusNote"></p>
+        <div class="consensus-categories" id="pickConsensusCategories" role="group" data-i18n-aria-label="consensus.categories">
+          <span class="page-tab-pill" id="consensusTabPill" aria-hidden="true"><canvas></canvas></span>
+          <div id="pickConsensusButtons"></div>
+        </div>
+        <ul id="pickConsensusRows" class="consensus-rows"></ul>
+        <p class="note consensus-split" id="pickConsensusSplit" hidden></p>
+      </aside>
       </div>
       <details class="depends probability-history" id="probabilityHistory" open hidden>
         <summary><span class="depends-q" data-i18n="trend.label"></span><span class="depends-a history-metric"></span></summary>

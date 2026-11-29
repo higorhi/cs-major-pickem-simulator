@@ -9,6 +9,26 @@ const playoffs = require("../js/playoffs.js");
 const events = require("../js/events.js");
 const { trackingEndpoints, pickDecisions } = require("../js/tracking.js");
 
+test("Swiss consensus counts complete cards separately and omission is not a split", () => {
+  const slots = [[0, 1], [2, 3, 4, 5, 6, 7], [8, 9]];
+  const partial = { slots: [[-1, 1], ...slots.slice(1)] };
+  assert.equal(picks.swissConsensus([partial]).total, 0);
+  const { total, categories } = picks.swissConsensus([{ slots }, partial, { slots }]);
+  assert.equal(total, 2);
+  assert.deepEqual(categories[0].get(0), [0, 2]);
+  assert.equal(categories[0].has(10), false);
+  assert.equal(picks.splitPick(categories, (a, b) => a - b), null);
+});
+
+test("Swiss split prioritizes the second bucket, then total picks, then team order", () => {
+  const categories = [new Map([[0, [0, 1, 2]], [1, [0, 1]], [2, [0, 1]]]),
+    new Map([[0, [3]], [1, [2, 3]], [2, [2, 3]]]), new Map()];
+  assert.deepEqual(picks.splitPick(categories, (a, b) => b - a)?.counts, [2, 2, 0]);
+  assert.equal(picks.splitPick(categories, (a, b) => b - a)?.team, 2);
+  categories[2].set(1, [4]);
+  assert.equal(picks.splitPick(categories, (a, b) => b - a)?.team, 1);
+});
+
 const result = (round, a, b, winner) => [matchKey(round, a, b), winner];
 const rounds = (...ns) => new Map(ns.map((n) => result(n, 0, 1, 0)));
 const select = (point, overrides = {}) => trackingEndpoints({

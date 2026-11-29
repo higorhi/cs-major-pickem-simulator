@@ -125,6 +125,8 @@
     const field = JSON.stringify([state.event.id, state.stage.id, state.stage.keys, App.modelReady()]);
     const changedField = builderField !== field;
     if (changedField) {
+      editModeExit?.cancel();
+      editModeMotion.forEach((animation) => animation.cancel());
       builderField = field;
       deferredRender = false;
       if (drag.src) endDrag();
@@ -156,6 +158,7 @@
     if (!tracking) unmountTracking();
     if (state.stage.type === "playoffs") {
       App.renderPlayoffCards(tracking);
+      renderConsensus(mode);
       renderCardSwitcher(compact);
       if (!tracking) App.renderTrend?.(null);
       if (!compact && focused === $("compactActiveCard") && !tracking) focusActiveCardName();
@@ -164,6 +167,7 @@
     renderCardSwitcher(compact);
     if (!tracking && !compact) renderSwissPool(slotProbs());
     renderSwissCards(tracking);
+    renderConsensus(mode);
     renderSweep(tracking);
     if (!tracking) { animateHeadlines(); App.renderTrend?.(null); }
 
@@ -172,6 +176,69 @@
       focusSwissSlot({ card, slot, pos });
     } else if (!compact && focused === $("compactActiveCard") && !tracking) focusActiveCardName();
     focusKey = null;
+  }
+
+  let consensusField, consensusRowsContext, consensusCategory = 0;
+
+  const pickCardColor = (card) => CARD_COLORS[card % CARD_COLORS.length];
+
+  function renderConsensus(mode, animateSelection = false) {
+    const panel = $("pickConsensus");
+    panel.hidden = mode !== "tracking";
+    $("jumpToConsensus").hidden = panel.hidden;
+    if (panel.hidden) return;
+    const field = JSON.stringify([state.event.id, state.stage.id, state.stage.keys]);
+    if (field !== consensusField) {
+      consensusField = field;
+      consensusCategory = 0;
+    }
+    const playoffs = state.stage.type === "playoffs";
+    const labels = playoffs ? [t("consensus.champion"), t("consensus.finalist")]
+      : [slotName(0), t("consensus.advance"), slotName(2)];
+    const { total, categories } = playoffs ? S.playoffConsensus(state.cards) : S.swissConsensus(state.cards);
+    const controls = $("pickConsensusCategories");
+    controls.hidden = !total;
+    const buttons = $("pickConsensusButtons");
+    syncHTML(buttons, labels.map((label, i) => `<button class="consensus-category-btn" type="button" data-category="${i}">${esc(label)}</button>`).join(""));
+    buttons.querySelectorAll("button").forEach((button, i) => setAttr(button, "aria-pressed", String(i === consensusCategory)));
+    App.positionConsensusGlass?.(animateSelection);
+    setText($("pickConsensusNote"), total ? t("consensus.total", { n: total, count: App.fmtInt(total) }) : t("consensus.empty"));
+
+    const collator = new Intl.Collator(App.I18N.getLocale());
+    const compareTeams = (a, b) => collator.compare(state.teams[a].name, state.teams[b].name);
+    const ranked = [...categories[consensusCategory]].sort(([a, ca], [b, cb]) => cb.length - ca.length || compareTeams(a, b));
+    const rows = $("pickConsensusRows"), rowsContext = JSON.stringify([field, consensusCategory]);
+    const sameRows = rowsContext === consensusRowsContext;
+    const open = new Set(sameRows ? [...rows.querySelectorAll("details[open]")].map((row) => row.dataset.team) : []);
+    const focusedRow = document.activeElement?.closest("details[data-team]");
+    const focusedTeam = sameRows && rows.contains(focusedRow) ? focusedRow.dataset.team : null;
+    consensusRowsContext = rowsContext;
+    syncHTML(rows, ranked.map(([team, cards]) => {
+      const count = App.fmtInt(cards.length), denominator = App.fmtInt(total), percent = pct(cards.length / total, 0);
+      const share = t("consensus.share", { count, total: denominator }), name = state.teams[team].name;
+      const badges = cards.map((i) => `<span class="consensus-badge" style="--card-color:${pickCardColor(i)}" title="${esc(state.cards[i].name)}">${esc(App.cardTag(state.cards[i]))}</span>`).join("");
+      const names = cards.map((i) => `<li><span class="swatch-dot" aria-hidden="true" style="background:${pickCardColor(i)}"></span>${esc(state.cards[i].name)}</li>`).join("");
+      return `<li><details data-team="${team}"><summary aria-label="${esc(`${name}, ${share}, ${percent}`)}">
+        <span class="consensus-team" title="${esc(name)}">
+          <span class="consensus-team-logo" aria-hidden="true">${teamLogo(team)}</span>
+          <span class="consensus-team-name">${esc(name)}</span>
+          <span class="consensus-badges" aria-hidden="true">${badges}</span>
+        </span>
+        <span class="consensus-share" title="${esc(share)}"><strong>${count}/${denominator}</strong> <small>${percent}</small></span>
+      </summary><ul class="consensus-card-names">${names}</ul></details></li>`;
+    }).join(""));
+    rows.querySelectorAll("details").forEach((row) => { row.open = open.has(row.dataset.team); });
+    if (focusedTeam !== null && !rows.contains(focusedRow)) {
+      const fallback = total ? controls.querySelector('[aria-pressed="true"]') : $("pickConsensusTitle");
+      (rows.querySelector(`details[data-team="${focusedTeam}"] summary`) ?? fallback)?.focus({ preventScroll: true });
+    }
+
+    const callout = $("pickConsensusSplit");
+    const split = playoffs ? null : S.splitPick(categories, compareTeams);
+    callout.hidden = !split;
+    setText(callout, split ? t("consensus.split", { team: state.teams[split.team].name,
+      buckets: split.counts.flatMap((count, i) => count ? [t("consensus.splitBucket", { count: App.fmtInt(count), bucket: slotName(i) })] : []).join(" · "),
+    }) : "");
   }
 
   function renderSwissPool(P) {
@@ -184,7 +251,7 @@
     const active = activeCard();
     const onActive = new Set(state.cards[active] ? state.cards[active].slots.flat() : []);
     $("poolTiles").innerHTML = order.map((i) => {
-      const chips = state.cards.map((c) => c.slots.flat().includes(i) ? `<i class="chip-card" title="${th("picks.onCard", { card: c.name })}">${esc(App.cardTag(c))}</i>` : "").join("");
+      const chips = state.cards.map((c, card) => c.slots.flat().includes(i) ? `<i class="chip-card" style="--card-color:${pickCardColor(card)}" title="${th("picks.onCard", { card: c.name })}">${esc(App.cardTag(c))}</i>` : "").join("");
       const isSel = selected?.type === "pool" && selected.team === i;
       const placed = onActive.has(i);
       return tileHTML(i, { prob: P ? P[i][metric] : null, v: P ? P[i][metric] / metricMax : 0, zc: ZCOLOR[metric],
@@ -908,7 +975,69 @@
     Object.assign(drag, { src: null, tile: null, active: false, ghost: null, over: null, pointerId: null });
   }
 
+  let editModeExit;
+  const editModeMotion = new Set();
+
+  async function togglePickEditing() {
+    if (editModeExit) return;
+    editModeMotion.forEach((animation) => animation.cancel());
+    const stage = state.stage, mode = App.cardModeNow(), panel = $("pickemPanel");
+    const toggle = () => {
+      state.editing[stage.id] = !App.isEditing();
+      renderPickem();
+    };
+    if (!panel.animate || App.reducedMotion()) { toggle(); return; }
+
+    const tools = [$("pool"), $("compactCardSwitcher"), $("pickConsensus")];
+    const visible = (el) => el.getClientRects().length > 0;
+    const outgoing = tools.find(visible);
+    let exit;
+    if (outgoing) {
+      exit = outgoing.animate([{ opacity: 1 }, { opacity: 0, translate: "0 5px" }],
+        { duration: 130, easing: "ease-in", fill: "forwards" });
+      editModeExit = exit;
+      const finished = await exit.finished.then(() => true, () => false);
+      editModeExit = null;
+      if (!finished || state.stage !== stage || App.cardModeNow() !== mode || !visible(panel)) { exit.cancel(); return; }
+    }
+
+    const height = panel.getBoundingClientRect().height;
+    const moving = [$("cards"), $("probabilityHistory"), $("sweep")].filter(visible)
+      .map((el) => [el, el.getBoundingClientRect()]);
+    toggle();
+    exit?.cancel();
+    const timing = { duration: 300, easing: "cubic-bezier(.16, 1, .3, 1)" };
+    const play = (el, frames, options = timing) => {
+      const animation = el.animate(frames, options);
+      editModeMotion.add(animation);
+      animation.finished.then(() => {
+        editModeMotion.delete(animation);
+        if (el === $("pickConsensus")) App.positionConsensusGlass?.(false);
+      }, () => editModeMotion.delete(animation));
+    };
+    const nextHeight = panel.getBoundingClientRect().height;
+    if (Math.abs(height - nextHeight) > 1) play(panel, [{ height: `${height}px` }, { height: `${nextHeight}px` }]);
+    for (const [el, from] of moving) {
+      if (!visible(el)) continue;
+      const to = el.getBoundingClientRect(), x = from.left - to.left, y = from.top - to.top;
+      if (Math.abs(x) + Math.abs(y) > 1) play(el, [{ translate: `${x}px ${y}px` }, { translate: "0 0" }]);
+    }
+    for (const el of tools.filter(visible)) {
+      play(el, [{ opacity: 0, translate: "0 8px" }, { opacity: 1, translate: "0 0" }], { ...timing, delay: 35, fill: "backwards" });
+    }
+  }
+
   function bindPickem() {
+    $("jumpToConsensus").addEventListener("click", () => {
+      $("pickConsensusTitle").focus({ preventScroll: true });
+      $("pickConsensus").scrollIntoView({ block: "start" });
+    });
+    $("pickConsensusCategories").addEventListener("click", (e) => {
+      const button = e.target.closest("button[data-category]");
+      if (!button) return;
+      consensusCategory = Number(button.dataset.category);
+      renderConsensus(App.cardModeNow(), true);
+    });
     const root = $("pickemPanel");
     const switcher = document.createElement("label");
     switcher.id = "compactCardSwitcher";
@@ -1089,10 +1218,7 @@
       card.name = name;
       save(); renderPickem(); App.renderScenario();
     });
-    $("editPicks").addEventListener("click", () => {
-      state.editing[state.stage.id] = !App.isEditing();
-      renderPickem();
-    });
+    $("editPicks").addEventListener("click", togglePickEditing);
     $("addCard").addEventListener("click", () => {
       if (state.cards.length >= App.MAX_CARDS) return;
       const used = new Set(state.cards.map((c) => App.cardTag(c)));
