@@ -42,6 +42,11 @@
   }
 
   function bindModelControls() {
+    $("ratingsSort").addEventListener("change", () => {
+      if (!App.modelReady()) return;
+      renderRatingsTable();
+      updateRatings();
+    });
     const bindModelRange = (id, field, divisor = 1) => {
       const update = (e) => {
         state.settings[field] = +e.target.value / divisor;
@@ -183,12 +188,22 @@
 
   // ------------------------------------------------------------ model tab views
 
+  function renderRatingsTable() {
+    const system = $("ratingsSort").value === "hltv" ? "hltv" : "vrs";
+    const { order, ranks } = App.ratingRanks(system);
+    const scoreHead = (key) => `<th scope="col"${system === key ? ' aria-sort="descending"' : ""}>${key.toUpperCase()}</th>`;
+    $("ratingsTable").innerHTML = `<thead><tr><th scope="col">${th("ratings.rank", { system: system.toUpperCase() })}</th><th scope="col">${t("common.team")}</th>${scoreHead("vrs")}${scoreHead("hltv")}
+      <th scope="col" title="${th("ratings.signalTitle", { rank: "VRS" })}">${t("ratings.signal", { rank: "VRS" })}</th><th scope="col" title="${th("ratings.signalTitle", { rank: "HLTV" })}">${t("ratings.signal", { rank: "HLTV" })}</th></tr></thead><tbody>` +
+      order.map((i) => {
+        const { vrs, hltv } = state.teams[i];
+        return `<tr><td class="seed num">#${ranks[i]}</td><td>${teamChip(i)}</td><td class="num">${vrs}</td><td class="num">${hltv}</td>
+          <td class="num" id="rv${i}"></td><td class="num" id="rh${i}"></td></tr>`;
+      }).join("") + "</tbody>";
+  }
+
   function buildRatingsTable() {
     if (!App.modelReady()) return;
-    $("ratingsTable").innerHTML = `<thead><tr><th>#</th><th>${t("common.team")}</th><th>VRS</th><th>HLTV</th>
-      <th title="${t("ratings.signalTitle", { rank: "VRS" })}">${t("ratings.signal", { rank: "VRS" })}</th><th title="${t("ratings.signalTitle", { rank: "HLTV" })}">${t("ratings.signal", { rank: "HLTV" })}</th></tr></thead><tbody>` +
-      state.teams.map((t, i) => `<tr><td class="seed num">${i + 1}</td><td>${teamChip(i)}</td><td class="num">${t.vrs}</td><td class="num">${t.hltv}</td>
-        <td class="num" id="rv${i}"></td><td class="num" id="rh${i}"></td></tr>`).join("") + "</tbody>";
+    renderRatingsTable();
     renderAdjustTable();
   }
 

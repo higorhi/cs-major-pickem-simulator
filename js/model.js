@@ -38,6 +38,17 @@
   const logistic = (x) => 1 / (1 + Math.exp(-x));
   const mean = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
 
+  /** Rank raw snapshot scores without reordering the stage's seeded teams. */
+  function rankRatingScores(teams, system) {
+    const order = teams.map((_, i) => i).sort((a, b) => teams[b][system] - teams[a][system] || a - b);
+    const ranks = Array(teams.length);
+    order.forEach((i, pos) => {
+      const prev = order[pos - 1];
+      ranks[i] = pos > 0 && teams[i][system] === teams[prev][system] ? ranks[prev] : pos + 1;
+    });
+    return { order, ranks };
+  }
+
   /** OLS slope of VRS points on ln(HLTV points), converted to nats per ln-point. */
   function calibrateHltvScale(teams, settings = DEFAULT_SETTINGS) {
     const x = teams.map((t) => Math.log(Math.max(t.hltv, 1)));
@@ -84,7 +95,7 @@
   const pairProb = (nats, a, b) => logistic(nats[a] - nats[b]);
 
   return {
-    GLICKO_G, DEFAULT_SETTINGS,
+    GLICKO_G, DEFAULT_SETTINGS, rankRatingScores,
     eloToNats, natsToElo, logistic,
     calibrateHltvScale, vrsHltvCorrelation, buildModel, pairProb,
   };

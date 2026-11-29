@@ -34,11 +34,14 @@
 body { margin: 0; background: var(--bg); color: var(--text); min-height: 100vh; }
 /* Generated backdrop, heavily blurred and darkened, plus a CS2 orange / blue glow. */
 body::before { content: ""; position: fixed; inset: -80px; z-index: -2; pointer-events: none;
-  background: url("../assets/brand/background.jpg") center / cover no-repeat; filter: blur(40px) saturate(1.25) brightness(.5); }
+  background: url("../assets/brand/background.jpg") center / cover no-repeat; filter: blur(40px) saturate(1.25) brightness(.53); }
 body::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
   background: radial-gradient(900px 520px at 8% -10%, rgba(255, 140, 50, .26), transparent 60%),
               radial-gradient(900px 620px at 100% 0%, rgba(70, 120, 255, .20), transparent 60%),
-              linear-gradient(180deg, rgba(6, 8, 13, .15), rgba(6, 8, 13, .7)); }
+              linear-gradient(180deg, rgba(6, 8, 13, .15), rgba(6, 8, 13, .68)); }
+.glass-backdrop { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -2; pointer-events: none; visibility: hidden; }
+.canvas-backdrop .glass-backdrop { visibility: visible; }
+.canvas-backdrop body::before, .canvas-backdrop body::after { visibility: hidden; }
 svg.defs { position: absolute; width: 0; height: 0; }
 h1, h2, h3, h4, p { margin: 0; }
 a { color: var(--accent-2); }
@@ -56,18 +59,22 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
   border: 1px solid var(--line);
   box-shadow: inset 0 1px 0 var(--edge-hi), inset 0 0 0 1px rgba(255, 255, 255, .02), 0 18px 48px rgba(0, 0, 0, .32);
 }
-/* Liquid refraction (Chromium only; enabled by script after feature detection). */
-html.liquid-on .liquid { -webkit-backdrop-filter: url(#liquid) blur(16px) saturate(175%) brightness(1.05); backdrop-filter: url(#liquid) blur(16px) saturate(175%) brightness(1.05); }
-.liquid { position: relative; }
-.liquid::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
-  background: linear-gradient(115deg, rgba(255,255,255,.10), transparent 32%, transparent 68%, rgba(255,255,255,.05)); mix-blend-mode: screen; }
+
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .glass, .panel { background: var(--panel-solid); }
 }
 
+
 /* ---------------------------------------------------------------- header */
 .topbar { position: sticky; top: 0; z-index: 30; padding: 10px 24px 0; }
-.topbar-inner { max-width: 1592px; margin: 0 auto; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 16px; border-radius: 18px; }
+.topbar-inner { --header-radius: 18px; position: relative; z-index: 0; max-width: 1592px; margin: 0 auto; display: flex;
+  align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 16px; border: 1px solid transparent; border-radius: var(--header-radius); }
+.header-glass { position: absolute; z-index: -1; inset: -1px; pointer-events: none; border-radius: var(--header-radius); }
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .header-glass { -webkit-backdrop-filter: blur(1.5px); backdrop-filter: blur(1.5px);
+    background: linear-gradient(180deg, rgba(158, 196, 255, .09), transparent 55%), rgba(15, 21, 32, .46); }
+}
+.header-glass.native-header-lens { backdrop-filter: url(#header-refraction); clip-path: inset(0 round var(--header-radius)); }
 .brand { display: flex; align-items: center; gap: 14px; margin-right: auto; }
 .brand img.cs2 { height: 32px; width: auto; filter: brightness(0) invert(1) drop-shadow(0 2px 10px rgba(255, 150, 60, .45)); }
 .brand strong { display: block; font-size: .98rem; letter-spacing: -.01em; }
@@ -85,11 +92,25 @@ html.liquid-on .liquid { -webkit-backdrop-filter: url(#liquid) blur(16px) satura
 /* ---------------------------------------------------------------- shell, stage zone, tabs */
 .shell { max-width: 1640px; margin: 0 auto; padding: 14px 24px 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .stagezone { border-radius: 20px; padding: 14px 16px 12px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
-.tabs { display: flex; gap: 4px; width: max-content; padding: 5px; border-radius: 14px; }
-.tab-btn { border: 0; background: transparent; color: var(--muted); padding: 8px 18px; border-radius: 10px; cursor: pointer; font-weight: 600; font-size: .9rem;
+.tabs { display: flex; position: relative; gap: 4px; width: max-content; padding: 5px; border-radius: 14px; }
+.page-tab-pill { display: none; position: absolute; border-radius: 12px; pointer-events: none;
+  background: #263549; box-shadow: 0 3px 10px rgba(0,0,0,.25); }
+.has-tab-pill .page-tab-pill { display: block; }
+.page-tab-pill.pill-slide { transition: left var(--t-slow) var(--ease-out-log), top var(--t-slow) var(--ease-out-log), width var(--t-slow) var(--ease-out-log), height var(--t-slow) var(--ease-out-log); }
+.page-tab-pill canvas { display: none; position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; }
+.canvas-backdrop .page-tab-pill canvas { display: block; }
+.page-tab-pill::after { content: ""; position: absolute; inset: 0; border-radius: inherit;
+  background: linear-gradient(180deg, rgba(175, 207, 255, .12), transparent 52%), rgba(19, 29, 46, .46);
+  box-shadow: inset 0 1px 1px rgba(211, 231, 255, .72), inset 0 -1px 2px rgba(123, 175, 241, .48); }
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  html:not(.canvas-backdrop) .page-tab-pill { background: rgba(57, 80, 114, .5); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+}
+.tab-btn { position: relative; z-index: 1; border: 0; background: transparent; color: var(--muted); padding: 8px 18px; border-radius: 10px; cursor: pointer; font-weight: 600; font-size: .9rem;
   transition: background var(--t-fast) var(--ease-out-log), color var(--t-fast) var(--ease-out-log); }
 .tab-btn:hover { color: var(--text); }
 .tab-btn[aria-selected="true"] { background: rgba(255,255,255,.13); color: var(--text); box-shadow: inset 0 1px 0 rgba(255,255,255,.18); }
+.has-tab-pill .tab-btn[aria-selected="true"] { background: transparent; box-shadow: none; }
+@media (max-width: 600px) { .tabs { width: 100%; flex-wrap: wrap; } }
 
 main { width: 100%; max-width: 1640px; margin: 0 auto; padding: 6px 24px 60px; display: grid; gap: 18px; }
 .tab { display: grid; gap: 18px; }
@@ -317,6 +338,18 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
 .pool-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .pool-head h3 { font-size: 1rem; }
 .tiles { display: grid; grid-template-columns: repeat(4, var(--tile)); gap: 8px; justify-content: start; }
+@media (min-height: 421px) {
+  .pool { --pool-top: calc(var(--pickem-header-height, 0px) + 8px); position: sticky; top: var(--pool-top); z-index: 2;
+    max-height: calc(100dvh - var(--pool-top) - 8px); overflow: auto;
+    grid-template-columns: minmax(0, 1fr); background: color-mix(in srgb, var(--panel-solid) 94%, transparent); }
+}
+@media (max-width: 1000px) and (min-height: 421px) {
+  .pool { gap: 4px; padding: 8px 10px; }
+  .pool #poolHint { display: none; }
+  .pool .tiles { grid-template-columns: none; grid-auto-columns: var(--tile); grid-auto-flow: column;
+    overflow-x: auto; overscroll-behavior-inline: contain; padding: 4px; }
+  .pool .tiles .tile { touch-action: pan-x; }
+}
 .pool.over { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 7%, var(--panel)); }
 
 .tile {
@@ -331,7 +364,8 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
 .tile .tlogo .mono { font-size: 1rem; }
 .tile .tprob { font-size: 1rem; font-weight: 700; line-height: 1.1; }
 .tile .tscores, .scores { display: flex; flex-direction: column; width: 100%; font-size: .56rem; line-height: 1.2; color: var(--dim); }
-.tile .tscores > span, .scores > span { display: flex; justify-content: space-between; gap: 4px; padding: 0 2px; }
+.tile .tscores > span, .scores > span { display: grid; grid-template-columns: 1fr auto auto; align-items: baseline; gap: 3px; padding: 0 2px; }
+.score-rank { color: var(--accent-2); }
 .tile .tscores i, .scores i { font-style: normal; letter-spacing: .04em; }
 .tile .tscores b, .scores b { font-weight: 600; color: var(--muted); }
 .hide-scores .tile .tscores, .hide-scores .scores { display: none; }
@@ -360,6 +394,10 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
   border: 1.5px dashed color-mix(in srgb, var(--zc) 45%, var(--line-2)); transition: background .12s, border-color .12s;
 }
 .slot.filled { border-style: solid; border-color: transparent; }
+.slot.placement-confirmed { outline: 2px solid var(--zc); outline-offset: 2px; }
+.tile.placement-in-flight .tlogo { visibility: hidden; }
+.pick-logo-flight { position: fixed; display: grid; place-items: center; z-index: 1000; pointer-events: none; }
+.pick-logo-flight > :is(.logo, .mono) { width: 100%; height: 100%; }
 .slot-empty { color: color-mix(in srgb, var(--zc) 60%, var(--dim)); font-size: 1.4rem; font-weight: 300; }
 .slot.over { background: color-mix(in srgb, var(--zc) 22%, transparent); border-color: var(--zc); }
 .has-sel .slot:not(.filled) { border-color: var(--zc); animation: pulse 1.2s ease-in-out infinite; cursor: pointer; }
@@ -916,3 +954,26 @@ input.card-name:focus { outline: none; border-color: var(--accent); background: 
 .bigstat b.busted-badge { display: block; width: max-content; font-size: .95rem; font-weight: 800; letter-spacing: .01em; line-height: 1; padding: 7px 12px; border-radius: 999px;
   color: #ffd3da; background: color-mix(in srgb, var(--bad) 22%, transparent); border: 1px solid color-mix(in srgb, var(--bad) 60%, transparent);
   box-shadow: 0 0 18px -6px var(--bad); white-space: nowrap; margin-bottom: 4px; }
+
+/* Give controls a light catch without another backdrop filter or canvas per control. */
+.stage-btn, .chip-btn, .seg > button, .tile, .potile, .bracket-project-toggle, .sweeptable button[data-view],
+.match button[data-team], .endpoint[data-team], .bracket-known-team, .champion[data-bracket-reveal],
+.lang-menu button, select {
+  background-image: linear-gradient(180deg, rgba(194, 222, 255, .075), transparent 45%);
+}
+
+/* Put the glass behind the logo and scores; leave pick and result colors on the tile itself. */
+:where(#tab-picks, #tab-bracket) :is(.tile, .potile, .match button[data-team], .endpoint[data-team], .bracket-known-team, .champion[data-bracket-reveal]) {
+  position: relative; isolation: isolate;
+}
+:where(#tab-picks, #tab-bracket) :is(.tile, .potile, .match button[data-team], .endpoint[data-team], .bracket-known-team, .champion[data-bracket-reveal])::before {
+  content: ""; position: absolute; z-index: -1; inset: 0; pointer-events: none; border-radius: inherit;
+  box-shadow: inset 0 1px 1px rgba(218, 235, 255, .35), inset 0 -1px 2px rgba(128, 174, 237, .19);
+}
+/* Team surfaces share the same backdrop snapshot; their content stays above the glass. */
+.team-art-lens { display: none; position: absolute; inset: 0; width: 100%; height: 100%; z-index: -2;
+  pointer-events: none; border-radius: inherit; opacity: .84; }
+.team-art-ready :not(.ghost, .dragging) > .team-art-lens { display: block; }
+.team-art-ready :has(> .team-art-lens):not(.ghost, .dragging)::before {
+  box-shadow: inset 0 1px 2px rgba(223, 239, 255, .62), inset 0 -1px 3px rgba(127, 178, 248, .38);
+}

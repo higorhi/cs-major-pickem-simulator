@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live tab refraction · Pick’Em prototype</title>
+<style>
+  :root { color-scheme: dark; font: 16px/1.5 system-ui, sans-serif; color: #edf3ff; background: #0c101a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; }
+  main { max-width: 760px; padding: 22px 16px 32px; margin: auto; }
+  h1 { margin: 0; font-size: clamp(1.5rem, 5vw, 2rem); }
+  p { margin: 6px 0 14px; color: #b5c2d7; }
+  h2 { margin: 17px 0 4px; font-size: 1rem; }
+  .scene { position: relative; display: grid; place-items: center; height: 112px; overflow: hidden;
+    border: 1px solid #526279; border-radius: 18px; background: #141c2c; }
+  .scene canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .pill .scene-lens { border-radius: inherit; }
+  .pill::after { content: ''; position: absolute; inset: 0; border-radius: inherit;
+    box-shadow: inset 0 1px 1px #f4f8ffad, inset 0 -1px 2px #99bfff88, 0 3px 12px #04091450;
+    background: linear-gradient(180deg, #8cb5fc14, #111d3633), #1b27411a; }
+  .tabs { --tab-width: 90px; --tab-height: 46px; --gap: 6px; --position: 1;
+    display: flex; gap: var(--gap); position: relative; padding: 4px; border: 1px solid #afc4e866; border-radius: 20px; }
+  .pill { position: absolute; left: 4px; top: 4px; width: var(--tab-width); height: var(--tab-height); border-radius: 16px;
+    transform: translateX(calc(var(--position) * (var(--tab-width) + var(--gap))));
+    transition: transform 420ms cubic-bezier(.16, 1, .3, 1); pointer-events: none; }
+  .refract .pill { backdrop-filter: var(--lens, none); }
+  .reference .pill { backdrop-filter: none; }
+  button { position: relative; width: var(--tab-width); height: var(--tab-height); border: 0; border-radius: 14px;
+    font: inherit; font-size: .875rem; font-weight: 650; color: #edf3ff; text-shadow: 0 1px 4px #071021; background: transparent; cursor: pointer; }
+  button[aria-selected="true"] { color: white; text-shadow: 0 1px 3px #02040a, 0 0 8px #02040a; }
+  button:focus-visible, input:focus-visible { outline: 2px solid #f2cf86; outline-offset: 2px; }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px; margin-top: 14px; }
+  label { display: inline-flex; align-items: center; gap: 8px; }
+  input { accent-color: #9bbfff; }
+  input[type="range"] { width: 124px; }
+  .status { font-size: .875rem; }
+  .defs { position: absolute; }
+  @media (max-width: 340px) { main { padding-inline: 10px; } }
+  @media (prefers-reduced-motion: reduce) { .pill { transition: none; } }
+</style>
+</head>
+<body>
+<svg class="defs" width="0" height="0" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <filter id="tab-lens" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+    <feImage id="lens-map" x="0" y="0" width="90" height="46" preserveAspectRatio="none" result="map"/>
+    <feDisplacementMap in="SourceGraphic" in2="map" scale="38" xChannelSelector="R" yChannelSelector="G"/>
+  </filter>
+</svg>
+<main>
+  <h1>Live tab refraction</h1>
+  <p>Move the background grid or switch tabs. Both rows show the same live grid. Only the top row bends the pixels behind the pill.</p>
+  <h2 id="refract-title">Live backdrop displacement</h2>
+  <div class="scene refract"><canvas class="grid" aria-hidden="true"></canvas><div class="tabs" role="tablist" aria-labelledby="refract-title"><span class="pill" aria-hidden="true"><canvas class="scene-lens" hidden></canvas></span></div></div>
+  <h2 id="reference-title">Reference · tint only</h2>
+  <div class="scene reference"><canvas class="grid" aria-hidden="true"></canvas><div class="tabs" role="tablist" aria-labelledby="reference-title"><span class="pill" aria-hidden="true"></span></div></div>
+  <output id="active-page" class="status">Selected page: Bracket</output>
+  <div class="controls">
+    <label>Grid offset <input id="offset" type="range" min="0" max="51" value="8"></label>
+    <label><input id="enable" type="checkbox" checked> Bend backdrop</label>
+        <label>Renderer <select id="renderer"><option value="canvas">Canvas (default)</option><option value="svg">Native SVG (experimental)</option></select></label>
+  </div>
+  <p id="status" class="status"></p>
+</main>
+<script>
+  const tabs = [...document.querySelectorAll('.tabs')];
+  const grids = [...document.querySelectorAll('.grid')];
+  const offset = document.getElementById('offset');
+  const renderer = document.getElementById('renderer');
+  const lens = document.querySelector('.scene-lens');
+  const lensCtx = lens.getContext('2d');
+  const gridContexts = grids.map((grid, index) => grid.getContext('2d', { willReadFrequently: index === 0 }));
+  let source, frame;
+  const enable = document.getElementById('enable');
+  const status = document.getElementById('status');
+  const supports = CSS.supports('backdrop-filter', 'url(#tab-lens)');
+  const map = document.getElementById('lens-map');
+  const displacement = map.nextElementSibling;
+
+  // This texture stores coordinate offsets only. SourceGraphic is the browser's live backdrop.
+  const width = 90, height = 46, radius = 16, scale = 38, oversample = 2;
+  const canvas = document.createElement('canvas');
+  canvas.width = width * oversample;
+  canvas.height = height * oversample;
+  const ctx = canvas.getContext('2d');
+  const image = ctx.createImageData(canvas.width, canvas.height);
+  lens.width = canvas.width;
+  lens.height = canvas.height;
+  const warped = lensCtx.createImageData(lens.width, lens.height);
+  const shift = new Float32Array(lens.width * lens.height * 2);
+  for (let y = 0; y < canvas.height; y++) for (let x = 0; x < canvas.width; x++) {
+    const px = (x + .5) / oversample - width / 2, py = (y + .5) / oversample - height / 2;
+    const qx = Math.abs(px) - (width / 2 - radius), qy = Math.abs(py) - (height / 2 - radius);
+    const ox = Math.max(qx, 0), oy = Math.max(qy, 0), length = Math.hypot(ox, oy);
+    const depth = radius - length - Math.min(Math.max(qx, qy), 0);
+    const nx = (length ? ox / length : Number(qx > qy)) * Math.sign(px);
+    const ny = (length ? oy / length : Number(qx <= qy)) * Math.sign(py);
+    const bend = depth > 0 ? 10 * Math.exp(-(((depth - 5) / 6) ** 2)) : 0;
+    const i = (y * canvas.width + x) * 4;
+    shift[i / 2] = nx * bend;
+    shift[i / 2 + 1] = ny * bend;
+    image.data.set([127.5 + nx * bend * 255 / scale, 127.5 + ny * bend * 255 / scale, 128, 255], i);
+  }
+  ctx.putImageData(image, 0, 0);
+  map.setAttribute('href', canvas.toDataURL());
+  displacement.setAttribute('scale', scale);
+
+  function drawGrid() {
+    const xOffset = Number(offset.value), yOffset = xOffset / 2;
+    grids.forEach((grid, index) => {
+      grid.width = grid.clientWidth * oversample;
+      grid.height = grid.clientHeight * oversample;
+      const g = gridContexts[index], w = grid.clientWidth, h = grid.clientHeight;
+      g.scale(oversample, oversample);
+      g.fillStyle = '#141c2c';
+      g.fillRect(0, 0, w, h);
+      for (const [x, y, size, color] of [[.25, .08, .55, '#97552b'], [.73, .95, .58, '#215490']]) {
+        const glow = g.createRadialGradient(x * w, y * h, 0, x * w, y * h, size * w);
+        glow.addColorStop(0, color);
+        glow.addColorStop(1, 'transparent');
+        g.fillStyle = glow;
+        g.fillRect(0, 0, w, h);
+      }
+      g.fillStyle = '#b9d7ffaa';
+      for (let x = xOffset % 17; x < w; x += 17) g.fillRect(x, 0, 1, h);
+      for (let y = yOffset % 17; y < h; y += 17) g.fillRect(0, y, w, 1);
+    });
+    source = gridContexts[0].getImageData(0, 0, grids[0].width, grids[0].height);
+    drawLens();
+  }
+
+  function drawLens() {
+    if (lens.hidden || !source) return;
+    const box = lens.getBoundingClientRect(), grid = grids[0].getBoundingClientRect();
+    const left = (box.left - grid.left) * oversample;
+    const top = (box.top - grid.top) * oversample;
+    // Read from the same bitmap shown behind the tabs, including changes to its grid offset.
+    for (let y = 0; y < lens.height; y++) for (let x = 0; x < lens.width; x++) {
+      const p = y * lens.width + x;
+      const sx = Math.max(0, Math.min(source.width - 1.001, left + x + shift[p * 2] * oversample));
+      const sy = Math.max(0, Math.min(source.height - 1.001, top + y + shift[p * 2 + 1] * oversample));
+      const ix = Math.floor(sx), iy = Math.floor(sy), fx = sx - ix, fy = sy - iy;
+      const a = (iy * source.width + ix) * 4, b = a + source.width * 4;
+      for (let c = 0; c < 3; c++) {
+        const upper = source.data[a + c] * (1 - fx) + source.data[a + 4 + c] * fx;
+        const lower = source.data[b + c] * (1 - fx) + source.data[b + 4 + c] * fx;
+        warped.data[p * 4 + c] = upper * (1 - fy) + lower * fy;
+      }
+      warped.data[p * 4 + 3] = 255;
+    }
+    lensCtx.putImageData(warped, 0, 0);
+  }
+
+  function trackPill() {
+    cancelAnimationFrame(frame);
+    const duration = parseFloat(getComputedStyle(lens.parentElement).transitionDuration) * 1000;
+        const end = performance.now() + duration + 60;
+    const tick = (now) => {
+      drawLens();
+      if (!lens.hidden && now < end) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+  }
+
+  function applyFilter() {
+    const native = renderer.value === 'svg';
+    lens.hidden = native || !enable.checked;
+    document.documentElement.style.setProperty('--lens', native && supports && enable.checked ? 'url(#tab-lens)' : 'none');
+    status.textContent = !enable.checked ? 'Displacement off. Both rows are now tint-only.'
+      : !native ? 'Canvas mode: the lens samples the live grid bitmap. It does not sample arbitrary page elements.'
+      : !supports ? 'This browser rejects SVG backdrop filters. Switch to Canvas to see the refraction.'
+      : 'Native SVG is browser-dependent. If the grid stays straight, switch to Canvas.';
+    drawLens();
+  }
+  enable.addEventListener('change', applyFilter);
+  renderer.addEventListener('change', applyFilter);
+
+  const names = ['My picks', 'Bracket', 'Odds'];
+  function select(index) {
+    for (const bar of tabs) {
+      bar.style.setProperty('--position', index);
+      [...bar.querySelectorAll('button')].forEach((button, i) => {
+        button.setAttribute('aria-selected', i === index);
+        button.tabIndex = i === index ? 0 : -1;
+      });
+    }
+    document.getElementById('active-page').textContent = `Selected page: ${names[index]}`;
+    if (!lens.hidden) trackPill();
+  }
+  for (const bar of tabs) {
+    names.forEach((name, index) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.setAttribute('role', 'tab');
+      button.textContent = name;
+      button.addEventListener('click', () => select(index));
+      button.addEventListener('keydown', (event) => {
+        const next = event.key === 'ArrowRight' ? (index + 1) % names.length
+          : event.key === 'ArrowLeft' ? (index + names.length - 1) % names.length
+          : event.key === 'Home' ? 0 : event.key === 'End' ? names.length - 1 : null;
+        if (next === null) return;
+        event.preventDefault();
+        select(next);
+        bar.querySelectorAll('button')[next].focus();
+      });
+      bar.append(button);
+    });
+  }
+  select(1);
+  offset.addEventListener('input', drawGrid);
+  new ResizeObserver(drawGrid).observe(grids[0]);
+  drawGrid();
+  applyFilter();
+</script>
+</body>
+</html>

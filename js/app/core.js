@@ -71,7 +71,22 @@
 
   // ------------------------------------------------------------ shared helpers
 
-  const scoresHTML = (i, cls = "scores") => modelReady() ? `<span class="${cls}"><span><i>VRS</i><b class="num">${state.teams[i].vrs}</b></span><span><i>HLTV</i><b class="num">${state.teams[i].hltv}</b></span></span>` : "";
+  const scoreRankCache = new WeakMap();
+  function ratingRanks(system) {
+    let systems = scoreRankCache.get(state.teams);
+    if (!systems) { systems = {}; scoreRankCache.set(state.teams, systems); }
+    return systems[system] ??= S.rankRatingScores(state.teams, system);
+  }
+
+  function scoresHTML(i, cls = "scores") {
+    if (!modelReady()) return "";
+    const rows = ["vrs", "hltv"].map((system) => {
+      const rank = ratingRanks(system).ranks[i];
+      const label = system.toUpperCase(), score = state.teams[i][system];
+      return `<span title="${th("ratings.tileRank", { system: label, rank, score })}"><i>${label}</i><span class="score-rank num">#${rank}</span><b class="num">${score}</b></span>`;
+    });
+    return `<span class="${cls}">${rows.join("")}</span>`;
+  }
 
   function teamChip(i) {
     const t = state.teams[i];
@@ -490,6 +505,7 @@
   }
   function showPage(name) {
     const changed = currentPage() !== name;
+    if (changed) App.cancelPickPlacement?.();
     document.querySelectorAll(".tab-btn").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === name)));
     document.querySelectorAll("main > .tab").forEach((sec) => {
       sec.hidden = sec.id !== "tab-" + name;
@@ -498,6 +514,7 @@
     writeRoute(name);
     renderNoOdds(name);
     App.renderTimeline();
+    App.positionTabGlass?.(changed);
     if (name === "bracket") requestAnimationFrame(App.drawFlow);
     if (name === "picks" && changed && simulatable(state.stage)) App.renderPickem();
   }
@@ -831,6 +848,7 @@
   // ------------------------------------------------------------ tabs & boot
 
   function bindTabs() {
+    App.bindTabGlass?.();
     document.querySelectorAll(".tab-btn").forEach((b) => b.addEventListener("click", () => showPage(b.dataset.tab)));
     $("stageBar").addEventListener("click", (e) => {
       const btn = e.target.closest("[data-stage]"); if (!btn || btn.dataset.stage === state.stage.id) return;
@@ -846,9 +864,7 @@
       closeLang();
       if (b.dataset.lang !== I18N.getLocale()) setLanguage(b.dataset.lang);
     });
-    // Liquid refraction needs SVG filters inside backdrop-filter, which only Chromium supports.
-    const chromium = !!(navigator.userAgentData && navigator.userAgentData.brands.some((b) => /Chromium/.test(b.brand)));
-    document.documentElement.classList.toggle("liquid-on", chromium && CSS.supports("backdrop-filter", "url(#liquid) blur(1px)"));
+    App.bindHeaderGlass?.();
   }
 
   function boot() {
@@ -873,6 +889,6 @@
     if (events.length > 1) select.value = state.event.id;
   }
 
-  Object.assign(App, { I18N, t, th, fmtNum, fmtInt, fmtDate, noticeText, stageName, defaultCardName, renderStageTexts, renderStatus, renderOddsOptions, applyStatic, setLanguage, relocalize, MAX_CARDS, cardTag, cardNameInput, cardComplete, isEditing, simulateSweep, getRun, cachedRun, trackingContext, lockData, lockViewData, stageLocked, cardModeNow, todayISO, reducedMotion, animateHeight, durationFor, countTo, S, N, DEFAULT_SEED, $, esc, pct, signed, events, SWEEP, MAX_PER_WEIGHT, CARD_COLORS, state, scoresHTML, teamChip, teamLogo, store, save, saveBracketDraft, computeAdjusts, ownResults, activeResults, defaultCards, defaultStageId, stageStatusOf, loadStage, renderStageBar, writeRoute, openRoute, showPage, simulatable, modelReady, resolveStage, refreshResolvedEvent, heldCardPicks, clearHeldCardPicks, canonicalStageCards, installStageCards, recompute, sweepKey, requestMany, viewData, weightLabel, viewLabel, setView, runMany, applyViewMode, bindViewMode, bindTabs, boot });
+  Object.assign(App, { I18N, t, th, fmtNum, fmtInt, fmtDate, noticeText, stageName, defaultCardName, renderStageTexts, renderStatus, renderOddsOptions, applyStatic, setLanguage, relocalize, MAX_CARDS, cardTag, cardNameInput, cardComplete, isEditing, simulateSweep, getRun, cachedRun, trackingContext, lockData, lockViewData, stageLocked, cardModeNow, todayISO, reducedMotion, animateHeight, durationFor, countTo, S, N, DEFAULT_SEED, $, esc, pct, signed, events, SWEEP, MAX_PER_WEIGHT, CARD_COLORS, state, scoresHTML, ratingRanks, teamChip, teamLogo, store, save, saveBracketDraft, computeAdjusts, ownResults, activeResults, defaultCards, defaultStageId, stageStatusOf, loadStage, renderStageBar, writeRoute, openRoute, showPage, simulatable, modelReady, resolveStage, refreshResolvedEvent, heldCardPicks, clearHeldCardPicks, canonicalStageCards, installStageCards, recompute, sweepKey, requestMany, viewData, weightLabel, viewLabel, setView, runMany, applyViewMode, bindViewMode, bindTabs, boot });
   document.addEventListener("DOMContentLoaded", boot);
 })();

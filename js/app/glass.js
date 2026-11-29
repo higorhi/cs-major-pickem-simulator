@@ -1,0 +1,395 @@
+(() => {
+  "use strict";
+
+  const App = window.App;
+  const tabBend = 10;
+  const lensMaps = new Map();
+  const isChromium = () => navigator.userAgentData?.brands.some(({ brand }) => brand === "Chromium") ||
+    /\b(?:Chrome|Chromium|Edg)\//.test(navigator.userAgent);
+
+  function edgeOffsets(w, h, radius, bend, inwardRim = 0) {
+    const shift = new Float32Array(w * h * 2);
+    const amplitude = Math.min(bend, Math.min(w, h) * .32);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const px = x + .5 - w / 2, py = y + .5 - h / 2;
+      const qx = Math.abs(px) - (w / 2 - radius), qy = Math.abs(py) - (h / 2 - radius);
+      const ox = Math.max(qx, 0), oy = Math.max(qy, 0), length = Math.hypot(ox, oy);
+      const depth = radius - length - Math.min(Math.max(qx, qy), 0);
+      if (depth < 0) continue;
+      // An inward rim keeps samples inside the lens and curves lines that cross its edge.
+      const strength = inwardRim ? -amplitude * Math.max(0, 1 - depth / inwardRim) ** 2
+        : amplitude * Math.exp(-(((depth - 5) / 6) ** 2));
+      const nx = length ? ox / length : Number(qx > qy);
+      const ny = length ? oy / length : Number(qx <= qy);
+      const i = (y * w + x) * 2;
+      shift[i] = nx * Math.sign(px) * strength;
+      shift[i + 1] = ny * Math.sign(py) * strength;
+    }
+    return shift;
+  }
+
+  App.bindHeaderGlass = () => {
+    // Accepting url() syntax does not mean the browser applies SVG displacement to its backdrop.
+    if (!isChromium() || !CSS.supports("backdrop-filter", "url(#header-refraction)")) return;
+    const header = document.querySelector(".header-glass");
+    const texture = document.getElementById("header-displacement-map");
+    const filter = texture.parentElement;
+    const bitmap = document.createElement("canvas"), ctx = bitmap.getContext("2d");
+    if (!ctx) return;
+    function mapURL(w, h, radius, bend, rim, scale) {
+      bitmap.width = w; bitmap.height = h;
+      const shift = edgeOffsets(w, h, radius, bend, rim);
+      const map = ctx.createImageData(w, h);
+      for (let i = 0, p = 0; i < shift.length; i += 2, p += 4) {
+        map.data[p] = 127.5 + shift[i] * 255 / scale;
+        map.data[p + 1] = 127.5 + shift[i + 1] * 255 / scale;
+        map.data[p + 3] = 255;
+      }
+      ctx.putImageData(map, 0, 0);
+      return bitmap.toDataURL();
+    }
+
+    let lastSize;
+
+    function setMap() {
+      const { width, height } = header.getBoundingClientRect();
+      const w = Math.round(width), h = Math.round(height);
+      if (!w || !h || lastSize === `${width}:${height}`) return;
+      lastSize = `${width}:${height}`;
+      const radius = parseFloat(getComputedStyle(header).borderTopLeftRadius) || 0;
+      const scale = Number(texture.parentElement.lastElementChild.getAttribute("scale"));
+      // Use the clipped glass layer’s bounds for both the filter region and its offset map.
+      for (const node of [filter, texture]) {
+        node.setAttribute("width", width);
+        node.setAttribute("height", height);
+      }
+      texture.setAttribute("href", mapURL(w, h, Math.min(radius, h / 2), 14, 32, scale));
+      header.classList.add("native-header-lens");
+    }
+    // The bitmap is only a map of offsets; the browser samples the live page on scroll.
+    setMap();
+    if (window.ResizeObserver) new ResizeObserver(setMap).observe(header);
+    else window.addEventListener("resize", setMap);
+  };
+
+  function bindTeamGlass(scene, ctx) {
+    const selector = ".tile, .potile, .match button[data-team], .endpoint[data-team], .bracket-known-team, .champion[data-bracket-reveal]";
+    const pages = document.querySelectorAll("#tab-picks, #tab-bracket");
+    const tiles = new WeakMap();
+    const refract = isChromium();
+    const blur = refract ? null : document.createElement("canvas");
+    const blurCtx = blur?.getContext("2d");
+    let source, generation = 0, frame, jobs = [];
+    let dirty = true;
+
+    function schedule() {
+      dirty = true;
+      if (!frame) frame = requestAnimationFrame(paint);
+    }
+
+    function visibleJobs() {
+      const base = scene.getBoundingClientRect();
+      return [...pages].filter((page) => !page.hidden).flatMap((page) =>
+        [...page.querySelectorAll(selector)].flatMap((tile) => {
+          const rect = tile.getBoundingClientRect();
+          const board = tile.closest(".bracket-scroll")?.getBoundingClientRect();
+          if (!rect.width || !rect.height || rect.bottom <= base.top || rect.top >= base.bottom ||
+              rect.right <= Math.max(base.left, board?.left ?? base.left) || rect.left >= Math.min(base.right, board?.right ?? base.right)) return [];
+          const x = Math.round(rect.left - base.left + tile.clientLeft), y = Math.round(rect.top - base.top + tile.clientTop);
+          const w = tile.clientWidth, h = tile.clientHeight;
+          if (!w || !h) return [];
+          const key = `${generation}:${x}:${y}:${w}:${h}`;
+          const previous = tiles.get(tile);
+          return previous?.key === key && previous.lens.parentElement === tile ? [] : [{ tile, x, y, w, h, key }];
+        }));
+    }
+
+    function paint() {
+      frame = 0;
+      if (!source) { jobs = []; return; }
+      if (dirty) { jobs = visibleJobs(); dirty = false; }
+      const until = performance.now() + 5;
+      while (jobs.length) {
+        const { tile, x, y, w, h, key } = jobs.shift();
+        if (!tile.isConnected) continue;
+        let entry = tiles.get(tile);
+        if (!entry) {
+          const lens = document.createElement("canvas"), out = lens.getContext("2d");
+          if (!out) continue;
+          lens.className = "team-art-lens";
+          lens.setAttribute("aria-hidden", "true");
+          entry = { lens, out };
+          tiles.set(tile, entry);
+        }
+        const { lens, out } = entry;
+        if (lens.parentElement !== tile) tile.append(lens);
+        // Tile lenses are small and soft-edged; half-resolution outputs keep a full bracket cheap.
+        const width = Math.ceil(w / 2), height = Math.ceil(h / 2);
+        if (lens.width !== width || lens.height !== height || !entry.image) {
+          lens.width = width; lens.height = height;
+          entry.image = out.createImageData(width, height);
+          entry.pixels = new Uint32Array(entry.image.data.buffer);
+        }
+        const mapKey = `team:${width}:${height}`;
+        if (refract && !lensMaps.has(mapKey)) {
+          if (lensMaps.size >= 24) lensMaps.delete(lensMaps.keys().next().value);
+          lensMaps.set(mapKey, edgeOffsets(width, height, Math.min(4, width / 2, height / 2), 11, 12.5));
+        }
+        const offsets = refract ? lensMaps.get(mapKey) : null;
+        const { pixels, image } = entry;
+        const sw = scene.width, sh = scene.height;
+        for (let row = 0, i = 0; row < height; row++) for (let col = 0; col < width; col++, i++) {
+          const sx = Math.max(0, Math.min(sw - 1, Math.round(x + (col + (offsets?.[i * 2] ?? 0)) * 2)));
+          const sy = Math.max(0, Math.min(sh - 1, Math.round(y + (row + (offsets?.[i * 2 + 1] ?? 0)) * 2)));
+          pixels[i] = source[sy * sw + sx];
+        }
+        out.putImageData(image, 0, 0);
+        entry.key = key;
+        if (performance.now() >= until) break;
+      }
+      if (jobs.length) frame = requestAnimationFrame(paint);
+    }
+
+    const observer = new MutationObserver((changes) => {
+      if (changes.some((change) => change.type === "attributes" || [...change.addedNodes, ...change.removedNodes]
+        .some((node) => node.nodeType === 1 && !node.classList.contains("team-art-lens")))) schedule();
+    });
+    for (const page of pages) {
+      observer.observe(page, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden", "open"] });
+      page.addEventListener("animationend", schedule);
+    }
+    if (window.ResizeObserver) {
+      const layout = new ResizeObserver(schedule);
+      pages.forEach((page) => layout.observe(page));
+      document.querySelectorAll(".topbar, .stagezone").forEach((el) => layout.observe(el));
+    }
+    window.addEventListener("scroll", schedule, { capture: true, passive: true });
+    window.visualViewport?.addEventListener("scroll", schedule, { passive: true });
+    return (ready) => {
+      source = null;
+      if (ready) {
+        try {
+          let input = ctx;
+          if (blurCtx && "filter" in blurCtx) {
+            blur.width = scene.width; blur.height = scene.height;
+            blurCtx.drawImage(scene, 0, 0);
+            blurCtx.filter = "blur(5px)";
+            blurCtx.drawImage(scene, 0, 0);
+            input = blurCtx;
+          }
+          // Cache one readback per backdrop change, never one per tile or scroll frame.
+          source = new Uint32Array(input.getImageData(0, 0, scene.width, scene.height).data.buffer);
+        } catch { /* Keep static tile styling if the snapshot cannot be read. */ }
+      }
+      document.documentElement.classList.toggle("team-art-ready", !!source);
+      if (source) {
+        generation++;
+        schedule();
+      }
+    };
+  }
+
+  function paintArtLens(scene, ctx, lens, out, radius = 12, bend = tabBend, inwardRim = 0) {
+    const box = lens.getBoundingClientRect(), base = scene.getBoundingClientRect();
+    const w = Math.round(box.width), h = Math.round(box.height);
+    const left = box.left - base.left, top = box.top - base.top;
+    if (!w || !h || left >= scene.width || top >= scene.height || left + w <= 0 || top + h <= 0) return false;
+    const x0 = Math.max(0, Math.floor(left - bend - 1));
+    const y0 = Math.max(0, Math.floor(top - bend - 1));
+    const sw = Math.min(scene.width, Math.ceil(left + w + bend + 1)) - x0;
+    const sh = Math.min(scene.height, Math.ceil(top + h + bend + 1)) - y0;
+    if (sw < 2 || sh < 2) return false;
+    const source = ctx.getImageData(x0, y0, sw, sh).data;
+    if (lens.width !== w || lens.height !== h) { lens.width = w; lens.height = h; }
+    const image = out.createImageData(w, h), dest = image.data;
+    const key = `${w}:${h}:${radius}:${bend}:${inwardRim}`;
+    if (!lensMaps.has(key)) {
+      if (lensMaps.size >= 24) lensMaps.delete(lensMaps.keys().next().value);
+      lensMaps.set(key, edgeOffsets(w, h, Math.min(radius, w / 2, h / 2), bend, inwardRim));
+    }
+    const shift = lensMaps.get(key);
+    for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) {
+      const sx = Math.max(0, Math.min(sw - 1.001, left - x0 + x + shift[i * 2]));
+      const sy = Math.max(0, Math.min(sh - 1.001, top - y0 + y + shift[i * 2 + 1]));
+      const ix = Math.floor(sx), iy = Math.floor(sy), fx = sx - ix, fy = sy - iy;
+      const a = (iy * sw + ix) * 4, b = a + sw * 4;
+      for (let c = 0; c < 3; c++) {
+        const upper = source[a + c] * (1 - fx) + source[a + c + 4] * fx;
+        const lower = source[b + c] * (1 - fx) + source[b + c + 4] * fx;
+        dest[i * 4 + c] = upper * (1 - fy) + lower * fy;
+      }
+      dest[i * 4 + 3] = 255;
+    }
+    out.putImageData(image, 0, 0);
+    return true;
+  }
+
+  function drawBackdropTracers(ctx, w, h, lightX) {
+    // Keep the random-looking pattern stable when the backdrop is redrawn on resize.
+    let seed = 62026;
+    const random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+    const columns = Math.max(2, Math.min(7, Math.round(w / 210)));
+    const rows = Math.max(3, Math.min(6, Math.round(h / 165)));
+    // The long streaks run perpendicular to the gradient axis.
+    const axisLength = Math.hypot(lightX, h);
+    ctx.save();
+    ctx.lineCap = "round";
+    const scatteredCount = columns * rows;
+    for (let i = 0; i < scatteredCount + columns * 2; i++) {
+      const centered = i >= scatteredCount;
+      const col = i % columns;
+      const x = centered ? (.12 + (col + random()) * .76 / columns) * w : (col + .15 + .7 * random()) * w / columns;
+      const y = centered ? (.34 + .34 * random()) * h : (Math.floor(i / columns) + .15 + .7 * random()) * h / rows;
+      const halfLength = (22 + 52 * random()) * Math.min(1, w / 540);
+      const dx = h * halfLength / axisLength, dy = -lightX * halfLength / axisLength;
+      const brightness = .28 + .6 * random() ** 1.5;
+      const tipX = x + dx, tipY = y + dy;
+      const tail = ctx.createLinearGradient(x - dx, y - dy, tipX, tipY);
+      tail.addColorStop(0, "rgba(255, 159, 52, 0)");
+      tail.addColorStop(.62, `rgba(255, 181, 65, ${brightness * .33})`);
+      tail.addColorStop(.91, `rgba(255, 221, 117, ${brightness * .8})`);
+      tail.addColorStop(1, `rgba(255, 247, 193, ${brightness})`);
+      ctx.beginPath();
+      ctx.moveTo(x - dx, y - dy);
+      ctx.lineTo(tipX, tipY);
+      ctx.strokeStyle = tail;
+      ctx.globalAlpha = .19;
+      ctx.lineWidth = 5;
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+      ctx.lineWidth = 1 + random() * .75;
+      ctx.stroke();
+
+      const glowRadius = 3 + brightness * 3;
+      const glow = ctx.createRadialGradient(tipX, tipY, 0, tipX, tipY, glowRadius);
+      glow.addColorStop(0, `rgba(255, 253, 230, ${brightness})`);
+      glow.addColorStop(.3, `rgba(255, 207, 92, ${brightness * .5})`);
+      glow.addColorStop(1, "rgba(255, 155, 43, 0)");
+      ctx.fillStyle = glow;
+      ctx.fillRect(tipX - glowRadius, tipY - glowRadius, glowRadius * 2, glowRadius * 2);
+    }
+    ctx.restore();
+  }
+
+  function drawBackdrop(canvas, ctx, art) {
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    if (!w || !h) return false;
+    canvas.width = w; canvas.height = h;
+    ctx.fillStyle = "#06080d";
+    ctx.fillRect(0, 0, w, h);
+    const scale = Math.max((w + 160) / art.naturalWidth, (h + 160) / art.naturalHeight);
+    const aw = art.naturalWidth * scale, ah = art.naturalHeight * scale;
+    ctx.filter = "blur(18px) saturate(1.25) brightness(.57)";
+    ctx.drawImage(art, (w - aw) / 2, (h - ah) / 2, aw, ah);
+    ctx.filter = "none";
+    for (const [x, y, rx, ry, color] of [
+      [w * .08, -h * .10, 540, 312, "rgba(255, 140, 50, .26)"],
+      [w, 0, 540, 372, "rgba(70, 120, 255, .20)"],
+    ]) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(rx, ry);
+      const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+      glow.addColorStop(0, color);
+      glow.addColorStop(1, "transparent");
+      ctx.fillStyle = glow;
+      ctx.fillRect(-1, -1, 2, 2);
+      ctx.restore();
+    }
+    const shade = ctx.createLinearGradient(0, 0, 0, h);
+    shade.addColorStop(0, "rgba(6, 8, 13, .15)");
+    shade.addColorStop(1, "rgba(6, 8, 13, .68)");
+    ctx.fillStyle = shade;
+    ctx.fillRect(0, 0, w, h);
+    const lightX = w * .36;
+    const light = ctx.createLinearGradient(0, 0, lightX, h);
+    for (const [at, color] of [
+      [0, "transparent"], [.08, "transparent"], [.105, "rgba(255, 162, 87, .20)"], [.145, "transparent"],
+      [.29, "transparent"], [.315, "rgba(119, 170, 244, .18)"], [.36, "transparent"],
+      [.59, "transparent"], [.625, "rgba(119, 170, 244, .23)"], [.67, "transparent"],
+    ]) light.addColorStop(at, color);
+    ctx.fillStyle = light;
+    ctx.fillRect(0, 0, w, h);
+
+    // Paint narrow cores into the backdrop itself, not onto the lens, so they bend on contact.
+    const lightLength = Math.hypot(lightX, h);
+    const core = ctx.createLinearGradient(0, 0, lightX, h);
+    for (const center of [.315, .465, .625, .79]) {
+      for (const [distance, alpha] of [[-10, 0], [-3, .12], [0, .52], [3, .12], [10, 0]]) {
+        const at = Math.max(0, Math.min(1, center + distance / lightLength));
+        core.addColorStop(at, `rgba(222, 236, 255, ${alpha})`);
+      }
+    }
+    ctx.fillStyle = core;
+    ctx.fillRect(0, 0, w, h);
+    drawBackdropTracers(ctx, w, h, lightX);
+    // A local file or an unavailable drawing API can leave the bitmap unreadable.
+    ctx.getImageData(0, 0, 1, 1);
+    return true;
+  }
+
+  App.bindTabGlass = () => {
+    const bar = document.getElementById("pageTabs"), pill = document.getElementById("pageTabPill");
+    const lens = pill.querySelector("canvas"), scene = document.getElementById("glassBackdrop");
+    const ctx = scene.getContext("2d", { willReadFrequently: true }), out = lens.getContext("2d");
+    const root = document.documentElement;
+    let frame, ready = false, positioned = false, updateTeamGlass;
+    const paint = () => { if (ready) paintArtLens(scene, ctx, lens, out); };
+    const track = () => {
+      cancelAnimationFrame(frame);
+      const duration = parseFloat(getComputedStyle(pill).transitionDuration) * 1000 || 0;
+      const end = performance.now() + duration + 50;
+      function tick(now) {
+        paint();
+        if (ready && now < end) frame = requestAnimationFrame(tick);
+      }
+      if (ready) frame = requestAnimationFrame(tick);
+    };
+    function position(animate) {
+      const tab = bar.querySelector('[aria-selected="true"]');
+      if (!tab?.offsetWidth) return;
+      pill.classList.toggle("pill-slide", positioned && animate && !App.reducedMotion());
+      const item = tab.getBoundingClientRect(), box = bar.getBoundingClientRect();
+      Object.assign(pill.style, {
+        left: `${item.left - box.left - bar.clientLeft}px`, top: `${item.top - box.top - bar.clientTop}px`,
+        width: `${item.width}px`, height: `${item.height}px`,
+      });
+      bar.classList.add("has-tab-pill");
+      positioned = true;
+      if (pill.classList.contains("pill-slide")) track();
+      else {
+        cancelAnimationFrame(frame);
+        pill.getAnimations?.().forEach((transition) => transition.cancel());
+        paint();
+      }
+    }
+    App.positionTabGlass = position;
+    position(false);
+    if (window.ResizeObserver) {
+      const layout = new ResizeObserver(() => position(false));
+      layout.observe(bar);
+      document.querySelectorAll(".topbar, .stagezone, #pageTabs .tab-btn").forEach((el) => layout.observe(el));
+    } else window.addEventListener("resize", () => position(false));
+
+    const blur = CSS.supports("backdrop-filter", "blur(1px)") || CSS.supports("-webkit-backdrop-filter", "blur(1px)");
+    const artURL = getComputedStyle(document.body, "::before").backgroundImage.match(/^url\(["']?(.*?)["']?\)$/)?.[1];
+    if (!blur || !ctx || !out || !("filter" in ctx) || !artURL) return;
+    const art = new Image();
+    function refresh() {
+      try { ready = drawBackdrop(scene, ctx, art); }
+      catch { ready = false; }
+      root.classList.toggle("canvas-backdrop", ready);
+      paint();
+      updateTeamGlass?.(ready);
+    }
+    art.onload = () => {
+      updateTeamGlass = bindTeamGlass(scene, ctx);
+      refresh();
+      if (!ready) return;
+      (window.visualViewport || window).addEventListener("resize", refresh);
+      window.addEventListener("scroll", paint, { passive: true });
+      window.visualViewport?.addEventListener("scroll", paint, { passive: true });
+    };
+    art.src = artURL;
+  };
+})();

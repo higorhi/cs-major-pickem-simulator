@@ -12,6 +12,7 @@
   const drag = { src: null, tile: null, startX: 0, startY: 0, pointerId: null, active: false, ghost: null, over: null, justDragged: false };
   let selected = null;      // click-to-place source, same shape as drag.src
   let focusKey = null;      // restores keyboard focus after a re-render
+  let clearPlacement = null;
 
   const slotProbs = () => {
     const d = App.modelReady() ? viewData() : null;
@@ -110,6 +111,7 @@
     if (drag.active) return;
     const mode = App.cardModeNow();
     if (!changedField && renamingNow() && mode !== "tracking") { deferredRender = true; return; }
+    cancelPlacement();
     renderMode(mode);
     const tracking = mode !== "tracking" ? null : App.modelReady() ? App.trackingContext() : {
       factual: true, destination: activeResults(), live: state.replay == null, endRound: App.viewingPoint(),
@@ -657,6 +659,65 @@
     save(); renderPickem(); App.renderScenario();
   }
 
+  const slotSelector = ({ card, slot, pos }) => `.slot[data-card="${card}"][data-slot="${slot}"][data-pos="${pos}"]`;
+  const tileLogo = (tile) => tile?.querySelector(".tlogo > .logo:not([hidden]), .tlogo > .mono.show");
+
+  function cancelPlacement() {
+    clearPlacement?.();
+    clearPlacement = null;
+  }
+
+  function showPlacement(src, target, origin, fromDrag) {
+    const slot = $("cards").querySelector(slotSelector(target));
+    const tile = slot?.querySelector(`.tile[data-team="${src.team}"]`);
+    const logo = tileLogo(tile);
+    if (!logo) return;
+    let flight, animation, timeout;
+    const settle = () => {
+      flight?.remove();
+      tile.classList.remove("placement-in-flight");
+      slot.classList.add("placement-confirmed");
+      timeout = setTimeout(cancelPlacement, 180);
+    };
+    clearPlacement = () => {
+      clearTimeout(timeout);
+      animation?.cancel();
+      flight?.remove();
+      tile.classList.remove("placement-in-flight");
+      slot.classList.remove("placement-confirmed");
+    };
+    const dest = logo.getBoundingClientRect();
+    const visible = (r) => r.width && r.height && r.right > 0 && r.bottom > 0 && r.left < innerWidth && r.top < innerHeight;
+    if (App.reducedMotion() || !origin || !logo.animate || !visible(origin) || !visible(dest)) { settle(); return; }
+    const dx = origin.left + (origin.width - dest.width) / 2 - dest.left;
+    const dy = origin.top + (origin.height - dest.height) / 2 - dest.top;
+    const distance = Math.hypot(dx, dy);
+    if (distance > Math.min(500, innerWidth * .75) || distance < 3) { settle(); return; }
+    const travel = fromDrag ? Math.min(1, 32 / distance) : 1;
+    flight = document.createElement("span");
+    flight.className = "pick-logo-flight";
+    flight.setAttribute("aria-hidden", "true");
+    Object.assign(flight.style, { left: `${dest.left}px`, top: `${dest.top}px`, width: `${dest.width}px`, height: `${dest.height}px` });
+    flight.append(logo.cloneNode(true));
+    document.body.append(flight);
+    tile.classList.add("placement-in-flight");
+    animation = flight.animate([
+      { transform: `translate(${dx * travel}px, ${dy * travel}px) scale(1.08)` },
+      { transform: "none" },
+    ], { duration: fromDrag ? 150 : 250, easing: "cubic-bezier(.16, 1, .3, 1)" });
+    animation.onfinish = settle;
+  }
+
+  function placePick(src, target, origin, fromDrag = false) {
+    const row = target?.type === "slot" || target?.type === "zone" ? state.cards[target.card].slots[target.slot] : null;
+    const pos = target?.type === "zone" ? row.indexOf(-1) : target?.pos;
+    const changedSlot = row && pos >= 0 && row[pos] !== src.team;
+    if (!applyDrop(src, target)) return false;
+    commit(true);
+    if (changedSlot) showPlacement(src, { ...target, pos }, origin, fromDrag);
+    return true;
+  }
+
   function targetFromElement(el) {
     const slotEl = el?.closest?.(".slot");
     if (slotEl) return { type: "slot", card: +slotEl.dataset.card, slot: +slotEl.dataset.slot, pos: +slotEl.dataset.pos, el: slotEl };
@@ -683,6 +744,13 @@
 
   function bindPickem() {
     const root = $("pickemPanel");
+    const header = document.querySelector(".topbar");
+    if (header) {
+      const alignPool = () => root.style.setProperty("--pickem-header-height", `${header.offsetHeight}px`);
+      alignPool();
+      if (window.ResizeObserver) new ResizeObserver(alignPool).observe(header);
+      else window.addEventListener("resize", alignPool);
+    }
 
     root.addEventListener("pointerdown", (e) => {
       if (e.pointerType === "mouse" && e.button !== 0) return;
@@ -717,18 +785,25 @@
       if (!drag.src || e.pointerId !== drag.pointerId) return;
       if (drag.active) {
         const target = e.type === "pointerup" ? targetFromElement(document.elementFromPoint(e.clientX, e.clientY)) : null;
-        const src = drag.src;
+        const { src, ghost } = drag;
+        if (target && ghost) {
+          ghost.style.left = `${e.clientX}px`;
+          ghost.style.top = `${e.clientY}px`;
+          if (target.card != null) setActiveCard(target.card);
+        }
+        const origin = target && !App.reducedMotion() ? tileLogo(ghost)?.getBoundingClientRect() : null;
         endDrag();
         drag.justDragged = true;
         setTimeout(() => (drag.justDragged = false), 60);
-        if (target && target.card != null) setActiveCard(target.card);
-        commit(applyDrop(src, target));
+        placePick(src, target, origin, true);
       } else {
         drag.src = null; drag.tile = null;
       }
     };
     document.addEventListener("pointerup", finish);
     document.addEventListener("pointercancel", finish);
+    window.addEventListener("scroll", cancelPlacement, { passive: true, capture: true });
+    window.addEventListener("resize", cancelPlacement);
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") { if (drag.active) endDrag(); if (selected) { selected = null; renderPickem(); } }
     });
@@ -761,7 +836,8 @@
       selected = null;
       if (keyboard && target.type === "slot") focusKey = `${target.card}:${target.slot}:${target.pos}`;
       if (target.card != null) setActiveCard(target.card);
-      if (!applyDrop(src, target)) renderPickem(); else commit(true);
+      const origin = !App.reducedMotion() && tileLogo(root.querySelector(".tile.selected"))?.getBoundingClientRect();
+      if (!placePick(src, target, origin)) renderPickem();
     });
 
     root.addEventListener("change", (e) => {
@@ -874,5 +950,6 @@
     commit(true);
   }
 
+  App.cancelPickPlacement = cancelPlacement;
   Object.assign(App, { trackingTicket: { updateCards: updateTrackingCards, updateHeaders: updateTrackingHeaders, statsHTML: trackingStatsHTML, updateStats: updateTrackingStats, decisionHTML, updateTile: updateTrackingTile, runForView, pointLabel: trackingPointLabel, setText, setAttr }, swissForecast, slotName, cardButtonsHTML, heldPicksHTML, atPointText, activeCard, setActiveCard, renderMode, animateHeadlines, ZONES, drag, slotProbs, tileHTML, ICON_ERASER, ICON_TRASH, maximizeHTML, sourceKey, renderPickem, memo, slotsKey, scenarioScore, cardStatsHTML, sweepStats, sweepSummary, renderSweep, applyDrop, commit, targetFromElement, sourceFromTile, endDrag, bindPickem, runCardAction });
 })();
