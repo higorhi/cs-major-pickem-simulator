@@ -23,12 +23,14 @@
     return d ? S.slotProbabilities(d.counts, d.count) : null;
   };
 
-  function tileHTML(team, { prob = null, v = 0, zc = "", attrs = "", chips = "", removable = false, cls = "", focusable = true, decided = "open" } = {}) {
+  function tileHTML(team, { prob = null, v = 0, zc = "", attrs = "", chips = "", removable = false, cls = "", focusable = true, decided = "open", tracking = false } = {}) {
     const name = state.teams[team].name;
+    const probability = `<span class="tprob num">${decided === "correct" ? t("picks.hit") : decided === "wrong" ? t("picks.missed") : prob !== null ? pct(prob, 0) : "&nbsp;"}</span>`;
+    const status = tracking ? `<span class="tracking-status">${probability}${swissDecisionHTML}</span>` : probability;
     return `<div class="tile ${cls}" ${focusable ? 'tabindex="0" role="button"' : ""} data-team="${team}" ${attrs} style="--v:${v.toFixed(2)};${zc}"
       aria-label="${esc(name)}${prob !== null ? ", " + pct(prob, 0) : ""}" title="${esc(name)}${prob !== null ? " · " + pct(prob, 1) : ""}">
       <span class="tlogo">${teamLogo(team)}</span>
-      <span class="tprob num">${decided === "correct" ? t("picks.hit") : decided === "wrong" ? t("picks.missed") : prob !== null ? pct(prob, 0) : "&nbsp;"}</span>${App.modelReady() ? scoresHTML(team, "tscores") : ""}${chips}
+      ${status}${App.modelReady() ? scoresHTML(team, "tscores") : ""}${chips}
       ${removable ? `<button class="remove" aria-label="${th("picks.removeLabel", { team: name })}" title="${t("picks.remove")}">×</button>` : ""}</div>`;
   }
 
@@ -297,7 +299,7 @@
           const inner = team >= 0
             ? tileHTML(team, { prob: P ? P[team][slot] : null, decided: status, v: pickHeat(P?.[team][slot], slot),
               zc: ZCOLOR[slot], attrs: `data-card="${c}" data-slot="${slot}" data-pos="${pos}"${tracking ? ' aria-disabled="true"' : ""}`, removable: !tracking,
-              cls: [isSel ? "selected" : "", status !== "open" ? "pick-" + status : ""].join(" "), chips: tracking ? decisionHTML : mark })
+              cls: [isSel ? "selected" : "", status !== "open" ? "pick-" + status : ""].join(" "), chips: mark, tracking: !!tracking })
             : `<span class="slot-empty" aria-hidden="true">+</span>`;
           return `<div class="slot ${team >= 0 ? "filled" : ""}" data-card="${c}" data-slot="${slot}" data-pos="${pos}"
             ${team < 0 && !tracking ? `tabindex="0" role="button" aria-label="${th("picks.emptySlot", { card: card.name, zone: label, n: pos + 1 })}"` : ""}>${inner}</div>`;
@@ -324,6 +326,7 @@
   const moved = (from, to) => Math.abs(to - from) > 0.5;
   const htmlValues = new WeakMap();
   const decisionHTML = '<span class="tracking-decision" aria-hidden="true" hidden></span>';
+  const swissDecisionHTML = '<span class="tracking-decision" aria-hidden="true" hidden><span class="tracking-result"></span><span class="tracking-round"></span></span>';
   const runForView = (sweep) => state.many.view === "avg" ? sweep?.pooled : sweep?.runs[state.many.view];
   const setText = (el, value) => { if (el.textContent !== value) el.textContent = value; };
   const setAttr = (el, name, value) => { if (el.getAttribute(name) !== value) el.setAttribute(name, value); };
@@ -517,33 +520,39 @@
     motion.frame = requestAnimationFrame(step);
   }
 
-  function updateTrackingTile(tile, decision, context, chance, chanceLabel, showResult = true) {
+  function updateTrackingTile(tile, decision, context, chance, chanceLabel) {
     const status = decision?.status ?? "open", round = decision?.round;
     const marker = tile.querySelector(".tracking-decision"), decided = status !== "open" && round != null;
-    const hit = status === "correct";
-    const roundLabel = !decided ? "" : state.stage.type === "playoffs"
-      ? t(["round.qfs", "round.sfs", "round.final"][round - 1]) : t("tracking.roundShort", { n: round });
-    const markerText = decided ? `${hit ? "✓" : "✗"} ${roundLabel}` : "";
-    const spokenRound = decided && state.stage.type !== "playoffs" ? t("round.n", { n: round }) : roundLabel;
+    const swiss = state.stage.type === "swiss", hit = status === "correct";
+    const symbol = !decided ? "" : hit ? "✓" : "✗";
+    const roundLabel = !decided ? "" : swiss
+      ? t("tracking.roundShort", { n: round }) : t(["round.qfs", "round.sfs", "round.final"][round - 1]);
+    const spokenRound = decided && swiss ? t("round.n", { n: round }) : roundLabel;
     const decisionLabel = decided ? t(hit ? "tracking.decidedHit" : "tracking.decidedMiss", { round: spokenRound }) : "";
     const inPeriod = decided && comparesPeriod(context) && round > context.baseRound && round <= context.endRound;
     marker.hidden = !decided;
     marker.classList.toggle("correct", decided && hit);
     marker.classList.toggle("wrong", decided && !hit);
-    setText(marker, markerText);
+    if (swiss) {
+      setText(marker.querySelector(".tracking-result"), symbol);
+      setText(marker.querySelector(".tracking-round"), roundLabel);
+    } else setText(marker, decided ? `${symbol} ${roundLabel}` : "");
     setAttr(marker, "title", decisionLabel);
     tile.classList.toggle("pick-correct", decided && hit);
     tile.classList.toggle("pick-wrong", decided && !hit);
     tile.classList.toggle("tracking-in-period", inPeriod);
     const name = state.teams[+tile.dataset.team].name;
     const rated = !context.factual;
-    const fill = pickHeat(rated && !decided ? chance : null, state.stage.type === "swiss" ? +tile.dataset.slot : null).toFixed(2);
+    const fill = pickHeat(rated && !decided ? chance : null, swiss ? +tile.dataset.slot : null).toFixed(2);
     if (tile.style.getPropertyValue("--v") !== fill) tile.style.setProperty("--v", fill);
     const oddsLabel = !rated ? "" : chance == null ? t("tracking.updating") : chanceLabel(chance);
-    const label = [name, decisionLabel, !decided || !showResult ? oddsLabel : ""].filter(Boolean).join(" · ");
+    const showOdds = !swiss || !decided;
+    const label = [name, decisionLabel, showOdds ? oddsLabel : ""].filter(Boolean).join(" · ");
     setAttr(tile, "aria-label", label);
     setAttr(tile, "title", label);
-    setText(tile.querySelector(".tprob"), decided && showResult ? t(hit ? "picks.hit" : "picks.missed") : !rated ? "" : chance == null ? "—" : pct(chance, 0));
+    const prob = tile.querySelector(".tprob");
+    if (swiss) prob.hidden = !showOdds;
+    setText(prob, !showOdds || !rated ? "" : chance == null ? "—" : pct(chance, 0));
   }
 
   /** Caches expensive per-simulation computations until the next simulation run replaces `data`. */

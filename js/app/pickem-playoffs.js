@@ -105,7 +105,7 @@
     el.querySelectorAll(".potile").forEach((tile) => {
       const { slot, team } = tile.dataset;
       const decision = +team === card.picks[slot] ? decisions[slot] : null;
-      ticket.updateTile(tile, decision, context, odds?.[team][ROUND_OF_SLOT[slot] - 1], (p) => chanceLabel(slot, p), false);
+      ticket.updateTile(tile, decision, context, odds?.[team][ROUND_OF_SLOT[slot] - 1], (p) => chanceLabel(slot, p));
     });
     const valid = S.isPlayoffCardValid(card.picks), status = decisions.map((decision) => decision.status);
     const rated = App.modelReady();

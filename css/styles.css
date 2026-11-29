@@ -866,8 +866,30 @@ details.rs-past .rs-round { padding: 0 10px 10px; }
   padding-inline: var(--tracking-panel-padding);
 }
 #pickemPanel.mode-tracking .pickem-grid, #pickemPanel.mode-tracking .cards, #pickemPanel.mode-tracking .pcard { grid-template-columns: minmax(0, 1fr); }
-#pickemPanel.mode-tracking .pcard { inline-size: fit-content; max-inline-size: min(100%, var(--tracking-card-width)); }
-@media (min-width: 1000px) { body:not(.hide-scores) #pickemPanel.mode-tracking .zones { --tile: 82px; } }
+#pickemPanel.mode-tracking .pocard { inline-size: fit-content; max-inline-size: min(100%, var(--tracking-card-width)); }
+body:not(.stage-playoffs) #pickemPanel.mode-tracking { inline-size: 100%; }
+body:not(.stage-playoffs) #pickemPanel.mode-tracking .cards { container: swiss-cards / inline-size; }
+#pickemPanel.mode-tracking .zones { --slot-gap: 6px; display: grid; grid-template-columns: minmax(0, 1fr); }
+#pickemPanel.mode-tracking .zone { --zone-slots: 2; min-inline-size: 0; }
+#pickemPanel.mode-tracking .zone.z1 { --zone-slots: 6; --stacked-slots: 3; }
+#pickemPanel.mode-tracking .slotrow {
+  display: grid; gap: var(--slot-gap);
+  grid-template-columns: repeat(var(--stacked-slots, var(--zone-slots)), minmax(0, var(--tile)));
+}
+#pickemPanel.mode-tracking .slot, #pickemPanel.mode-tracking .slot > .tile { inline-size: 100%; }
+
+@container swiss-cards (min-width: 42rem) {
+  #pickemPanel.mode-tracking .zone.z1 { --stacked-slots: 6; }
+}
+@container swiss-cards (min-width: 52rem) {
+  #pickemPanel.mode-tracking .zones { display: flex; flex-wrap: nowrap; align-items: stretch; }
+  #pickemPanel.mode-tracking .zone {
+    /* Reserve the frame and gaps first, then give each slot the same share of the row. */
+    box-sizing: content-box;
+    flex: var(--zone-slots) 1 calc((var(--zone-slots) - 1) * var(--slot-gap));
+  }
+  #pickemPanel.mode-tracking .slotrow { grid-template-columns: repeat(var(--zone-slots), minmax(0, 1fr)); }
+}
 #pickemPanel.mode-tracking .cstats { flex-grow: 0; max-inline-size: 100%; }
 #pickemPanel.mode-tracking .slot:not(.filled) { opacity: .4; }
 #pickemPanel.mode-tracking .tile { cursor: default; }
@@ -891,6 +913,16 @@ details.rs-past .rs-round { padding: 0 10px 10px; }
 .tracking-updating { color: var(--muted); font-size: .75rem; }
 .tracking-decision { width: auto; max-width: calc(100% - 8px); height: auto; min-height: 16px; padding: 2px 4px;
   border-radius: 8px; font-size: .58rem; font-weight: 700; line-height: 1.1; text-align: center; }
+.tracking-status { display: grid; place-items: center; flex: none; block-size: 1.1rem; }
+.tracking-status .tracking-decision {
+  --decision-color: var(--good);
+  display: inline-flex; align-items: center; max-width: none; padding: 0; border-radius: 999px;
+  background: color-mix(in srgb, var(--decision-color) 14%, var(--panel-solid));
+  color: var(--text); font-size: .66rem; white-space: nowrap;
+}
+.tracking-status .tracking-decision.wrong { --decision-color: var(--bad); }
+.tracking-status :is(.tracking-result, .tracking-round) { padding-inline: 5px; }
+.tracking-status .tracking-result { border-inline-end: 1px solid var(--line-2); color: var(--decision-color); }
 #pickemPanel.mode-tracking .tracking-in-period { outline: 2px dashed var(--accent-2); outline-offset: 2px; animation: tracking-decision-in 1.2s var(--ease-out-log); }
 #pickemPanel.mode-tracking .tracking-in-period.pick-wrong { opacity: .9; filter: none; }
 #pickemPanel.mode-tracking .tracking-in-period:focus-visible { outline-style: solid; }
@@ -1077,8 +1109,7 @@ input.card-name:focus { outline: none; border-color: var(--accent); background: 
   .table-wrap, #backtestBody .bt-grid > div { min-inline-size: 0; max-inline-size: 100%; overflow-x: auto; }
 
   #pickemPanel.compact-builder :is(#pool, #pickemHelp) { display: none; }
-  #pickemPanel.compact-builder :is(.pickem-grid, .cards, .zones),
-  .mode-tracking :is(.cards, .zones), .compact-playoff .pobracket {
+  #pickemPanel.compact-builder :is(.pickem-grid, .cards, .zones), .compact-playoff .pobracket {
     grid-template-columns: minmax(0, 1fr); min-inline-size: 0;
   }
   #compactCardSwitcher { margin-block-end: 12px; }

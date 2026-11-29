@@ -360,7 +360,13 @@ test("corrected results change tracking identity without changing timeline round
 });
 
 test("decided tiles keep their result in Live but only outlined in the selected period", () => {
-  const App = { state: { stage: { type: "swiss" }, teams: [{ name: "A" }] }, t: (key) => key, pct: (p) => `${p * 100}%` };
+  const App = {
+    state: { stage: { type: "swiss" }, teams: [{ name: "A" }] },
+    t: (key, { n, round } = {}) => ({ "tracking.roundShort": `R${n}`, "round.n": `Round ${n}`,
+      "tracking.decidedHit": `Hit decided in ${round}`, "tracking.decidedMiss": `Miss decided in ${round}` })[key] ?? key,
+    pct: (p) => `${p * 100}%`, esc: String, teamLogo: () => "", modelReady: () => true,
+    scoresHTML: () => '<span class="tscores"></span>',
+  };
   runInNewContext(readFileSync(`${__dirname}/../js/app/pickem.js`, "utf8"), { window: { App } });
   function element() {
     const classes = new Set(), attrs = new Map(), styles = new Map();
@@ -368,11 +374,16 @@ test("decided tiles keep their result in Live but only outlined in the selected 
       style: { getPropertyValue: (name) => styles.get(name), setProperty: (name, value) => styles.set(name, value) },
       getAttribute: (name) => attrs.get(name), setAttribute: (name, value) => attrs.set(name, value) };
   }
-  const tile = element(), marker = element(), prob = element();
+  const tile = element(), marker = element(), prob = element(), symbol = element(), round = element();
   tile.dataset = { team: 0, slot: 0 };
   tile.querySelector = (selector) => selector === ".tracking-decision" ? marker : prob;
+  marker.querySelector = (selector) => selector === ".tracking-result" ? symbol : round;
+  assert.match(App.tileHTML(0, { tracking: true }), /tracking-status.*tprob.*tracking-decision.*tracking-result.*tracking-round.*tscores/);
   App.trackingTicket.updateTile(tile, null, select(2), 0.4, String);
   assert.equal(tile.style.getPropertyValue("--v"), "0.80");
+  assert.equal(prob.textContent, "40%");
+  assert.equal(prob.hidden, false);
+  assert.equal(marker.hidden, true);
   App.trackingTicket.updateTile(tile, null, select(2), 0.1, String);
   assert.equal(tile.style.getPropertyValue("--v"), "0.20");
   const decision = { status: "correct", round: 3 };
@@ -387,6 +398,24 @@ test("decided tiles keep their result in Live but only outlined in the selected 
   assert.ok(!tile.classes.has("tracking-in-period"));
   assert.ok(tile.classes.has("pick-correct"));
   assert.equal(marker.hidden, false);
+  assert.equal(prob.hidden, true);
+  assert.equal(symbol.textContent, "✓");
+  assert.equal(round.textContent, "R3");
+  assert.equal(tile.getAttribute("aria-label"), "A · Hit decided in Round 3");
+  App.trackingTicket.updateTile(tile, { status: "wrong", round: 2 }, select(4));
+  assert.equal(symbol.textContent, "✗");
+  assert.equal(round.textContent, "R2");
+  assert.equal(tile.getAttribute("aria-label"), "A · Miss decided in Round 2");
+  App.trackingTicket.updateTile(tile, null, select(1), 0.4, String);
+  assert.equal(marker.hidden, true);
+  assert.equal(prob.hidden, false);
+  assert.equal(prob.textContent, "40%");
+
+  App.state.stage.type = "playoffs";
+  App.trackingTicket.updateTile(tile, { status: "wrong", round: 1 }, select(4), 0.4, String);
+  assert.equal(marker.textContent, "✗ round.qfs");
+  assert.equal(prob.hidden, false);
+  assert.equal(prob.textContent, "40%");
 });
 
 test("header reflow moves stable widgets, fades in the trend, and preserves running motion on identical paints", () => {
