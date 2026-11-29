@@ -115,6 +115,7 @@
       metric: rated && valid ? (at) => `${t("po.allGoals")} · ${at}` : null,
       destination: forecast?.all, baseline: baseline?.all,
       busted: rated && valid && context.destination.size > 0 && S.isPlayoffCardBusted(status),
+      clinched: rated && valid && S.isPlayoffCardClinched(status),
       extra: !valid ? incompleteHTML(card.picks.filter((team) => team >= 0).length) : rated ? playoffForecastHTML(forecast) : "",
       progress: context.destination.size ? playoffProgressHTML(status) : "",
     });

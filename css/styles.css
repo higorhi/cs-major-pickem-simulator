@@ -872,9 +872,18 @@ details.rs-past .rs-round { padding: 0 10px 10px; }
   inline-size: fit-content;
   max-inline-size: min(100%, calc(var(--tracking-card-width) + 2 * var(--tracking-panel-padding) + 2px));
   padding-inline: var(--tracking-panel-padding);
+  transition: max-inline-size var(--t-mid) var(--ease-in-log);
+}
+#pickemPanel.mode-tracking.mode-comparing {
+  --tracking-card-width: 74rem;
+  transition-timing-function: var(--ease-out-log);
 }
 #pickemPanel.mode-tracking .pickem-grid, #pickemPanel.mode-tracking .cards, #pickemPanel.mode-tracking .pcard { grid-template-columns: minmax(0, 1fr); }
-#pickemPanel.mode-tracking .pocard { inline-size: fit-content; max-inline-size: min(100%, var(--tracking-card-width)); }
+#pickemPanel.mode-tracking .pocard {
+  inline-size: fit-content; max-inline-size: min(100%, var(--tracking-card-width));
+  transition: max-inline-size var(--t-mid) var(--ease-in-log);
+}
+#pickemPanel.mode-tracking.mode-comparing .pocard { transition-timing-function: var(--ease-out-log); }
 body:not(.stage-playoffs) #pickemPanel.mode-tracking { inline-size: 100%; }
 body:not(.stage-playoffs) #pickemPanel.mode-tracking .cards { container: swiss-cards / inline-size; }
 #pickemPanel.mode-tracking .zones { --slot-gap: 6px; display: grid; grid-template-columns: minmax(0, 1fr); }
@@ -913,7 +922,9 @@ body:not(.stage-playoffs) #pickemPanel.mode-tracking .cards { container: swiss-c
 #pickemPanel.mode-tracking .sweepside { overflow-x: auto; }
 @media (max-width: 700px) { #pickemPanel.mode-tracking .sweep-body { grid-template-columns: minmax(0, 1fr); } }
 .tracking-headline { display: grid; min-inline-size: 0; max-inline-size: 100%; align-content: start; gap: 4px; }
+.mode-comparing .tracking-headline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
 .tracking-number { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; }
+.bigstat b.clinched-badge { color: var(--good); }
 .tracking-metric { overflow-wrap: anywhere; }
 .tracking-change { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
 .bigstat .tracking-delta:not(:empty) { padding: 2px 6px; border: 1px solid color-mix(in srgb, var(--accent-2) 45%, transparent); border-radius: 6px;
