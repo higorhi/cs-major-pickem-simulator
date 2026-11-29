@@ -268,6 +268,14 @@
   "trend.label": "Chance ao longo do tempo",
   "trend.pending": "{point}: simulando…",
   "trend.simulating": "simulando…",
+  "trend.swissMetric": "Chance de acertar {n}+ palpites",
+  "trend.playoffMetric": "Chance de cumprir os três desafios",
+  "trend.points": "Consultar um ponto da linha do tempo",
+  "trend.readout": "Chances: {point}",
+  "trend.lockShort": "Trava",
+  "trend.roundShort": "R{n}",
+  "trend.qfShort": "Quartas",
+  "trend.sfShort": "Semis",
 
   // ------------------------------------------------------------ runtime: playoff cards
   "po.chanceTo1": "{chance} de vencer nas quartas",

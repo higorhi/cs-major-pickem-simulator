@@ -11,17 +11,28 @@
     document.querySelectorAll(".trend-inspect").forEach((panel) => { panel.hidden = !compact.matches; });
   });
 
+  function trendTimeline() {
+    const done = App.completeRounds();
+    const points = Array.from({ length: done + 1 }, (_, round) => ({
+      key: String(round), round, label: App.timelinePointLabel(round), fixed: S.resultsUpTo(state.results, round),
+    }));
+    if (state.results.size > points.at(-1).fixed.size) {
+      points.push({ key: "live", label: t("tracking.live"), fixed: new Map(state.results) });
+    }
+    const viewing = state.replay == null ? points.at(-1).key : String(App.viewingPoint());
+    return { points, viewing };
+  }
+
   /** Fills the run cache for every reached point that is missing, one at a time in the background. */
   async function scheduleTrend() {
     const token = ++trend.token, stage = state.stage;
     if (!App.modelReady()) return;
-    const done = App.completeRounds(), key = App.sweepKey();
+    const key = App.sweepKey(state.results), { points } = trendTimeline();
     renderTrend();
-    for (let r = 0; r <= done; r++) {
-      const fixed = S.resultsUpTo(state.results, r);
+    for (const { fixed } of points) {
       if (App.cachedRun(fixed)) continue;
       await App.getRun(fixed);
-      if (token !== trend.token || state.stage !== stage || !App.modelReady() || App.sweepKey() !== key) return;
+      if (token !== trend.token || state.stage !== stage || !App.modelReady() || App.sweepKey(state.results) !== key) return;
       renderTrend();
     }
   }
@@ -111,37 +122,37 @@
 
   function renderTrend(tracking) {
     const els = [...document.querySelectorAll("#cards .trend")];
-    if (!els.length) return;
-    if (!App.modelReady()) { els.forEach((el) => { el.hidden = true; }); return; }
-    if (tracking === undefined && els[0].closest(".pcard").querySelector(".tracking-headline")) {
+    if (!App.modelReady()) {
+      els.forEach((el) => { el.hidden = true; });
+      App.renderProbabilityHistory?.(null);
+      return;
+    }
+    if (tracking === undefined && els[0]?.closest(".pcard").querySelector(".tracking-headline")) {
       App.trackingTicket.updateHeaders(() => renderTrend(App.trackingContext()));
       return;
     }
-    const done = App.completeRounds(), view = tracking?.endRound ?? App.viewingPoint();
-    const labels = [...Array(done + 1).keys()].map((r) => r === view && tracking ? App.trackingTicket.pointLabel(tracking) : App.timelinePointLabel(r));
-    const sweeps = labels.map((_, r) => {
-      if (tracking) {
-        if (r === view) return tracking.destinationRun;
-        if (r === tracking.baseRound) return tracking.baselineRun;
-      } else if (r === view && state.replay == null) return state.many.data;
-      return App.cachedRun(S.resultsUpTo(state.results, r));
-    });
-    // Partial live results are a separate point, not the last completed snapshot.
-    const partial = tracking?.live && view > done;
-    if (partial) {
-      labels.push(App.trackingTicket.pointLabel(tracking));
-      sweeps.push(tracking.destinationRun);
+    const { points, viewing } = trendTimeline();
+    // The ticket includes the partial Live point only when tracking Live.
+    const sparkPoints = points.filter(({ key }) => key !== "live" || (tracking?.live && key === viewing));
+    const view = sparkPoints.findIndex(({ key }) => key === viewing);
+    const sparkView = view === -1 ? sparkPoints.length - 1 : view;
+    const labels = sparkPoints.map(({ label }, i) => i === sparkView && tracking ? App.trackingTicket.pointLabel(tracking) : label);
+    const series = new Map();
+    if (points.length >= 2) {
+      const sweeps = points.map(({ fixed }) => App.cachedRun(fixed));
+      state.cards.forEach((card, index) => {
+        if (!App.cardComplete(card)) return;
+        series.set(index, { name: card.name, color: CARD_COLORS[index % CARD_COLORS.length],
+          values: sweeps.map((sweep) => cardValue(card, sweep)) });
+      });
     }
+    App.renderProbabilityHistory?.(series.size >= 2 ? { points, viewing, series } : null);
     els.forEach((el) => {
-      const c = +el.dataset.card, card = state.cards[c];
-      if (!card || !(card.picks ? S.isPlayoffCardValid(card.picks) : S.isCardValid(card.slots))) {
-        el.hidden = true;
-        return;
-      }
-      const values = sweeps.map((sweep) => cardValue(card, sweep));
-      updateSparkline(el, values, partial ? done + 1 : view, CARD_COLORS[c % CARD_COLORS.length], labels, !!tracking);
+      const line = series.get(+el.dataset.card);
+      if (!line) { el.hidden = true; return; }
+      updateSparkline(el, line.values.slice(0, sparkPoints.length), sparkView, line.color, labels, !!tracking);
     });
   }
 
-  Object.assign(App, { scheduleTrend, renderTrend });
+  Object.assign(App, { scheduleTrend, renderTrend, trendTimeline });
 })();

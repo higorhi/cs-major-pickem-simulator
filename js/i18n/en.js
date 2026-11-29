@@ -268,6 +268,14 @@
   "trend.label": "Chance over time",
   "trend.pending": "{point}: simulating…",
   "trend.simulating": "simulating…",
+  "trend.swissMetric": "Chance of {n}+ correct picks",
+  "trend.playoffMetric": "Chance of meeting all three goals",
+  "trend.points": "Inspect a timeline point",
+  "trend.readout": "Odds at {point}",
+  "trend.lockShort": "Lock",
+  "trend.roundShort": "R{n}",
+  "trend.qfShort": "QF",
+  "trend.sfShort": "SF",
 
   // ------------------------------------------------------------ runtime: playoff cards
   "po.chanceTo1": "{chance} to win the quarterfinal",

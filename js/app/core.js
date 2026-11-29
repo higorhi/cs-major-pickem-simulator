@@ -572,7 +572,7 @@
   const baseKey = () => JSON.stringify([state.event?.id, state.stage?.id, fieldSignature(state.stage), state.settings.vrsScale,
     state.settings.hltvScaleMode, state.settings.hltvScaleManual, state.adjusts, state.many.count, state.many.seed]);
   const runKeyFor = (fixed) => baseKey() + "|" + JSON.stringify([...fixed].sort());
-  const sweepKey = () => runKeyFor(activeResults());
+  const sweepKey = (fixed = activeResults()) => runKeyFor(fixed);
   const cachedRun = (fixed) => (modelReady() && runCache.get(runKeyFor(fixed))) || null;
 
   function resetRuns() {

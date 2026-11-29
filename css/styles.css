@@ -723,6 +723,53 @@ details.advanced > summary { list-style: none; } details.advanced > summary::-we
 details.advanced > summary::before { content: "› "; display: inline-block; transition: transform var(--t-mid) var(--ease-out-log); }
 details.advanced[open] > summary::before { transform: rotate(90deg); }
 
+/* ---------------------------------------------------------------- shared probability history */
+details.probability-history { background: linear-gradient(135deg, rgba(91,155,255,.075), transparent 65%), var(--bg-2); }
+.history-body { display: grid; gap: 14px; align-items: start; padding: 0 16px 16px; }
+.history-plot { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 8px; min-width: 0; }
+.history-axis { position: relative; margin-block: 12px; text-align: end; min-width: 5ch; color: var(--muted); font-size: .75rem; }
+.history-axis > span { position: absolute; right: 0; transform: translateY(-50%); }
+.history-plane { position: relative; min-height: clamp(160px, 22vw, 250px); border-radius: 10px; background: rgba(0,0,0,.16); }
+.history-svg { position: absolute; inset: 12px calc(50% / var(--history-points)); width: calc(100% - 100% / var(--history-points));
+  height: calc(100% - 24px); overflow: visible; pointer-events: none; }
+.history-grid { stroke: var(--line-2); }
+.history-view { stroke: var(--accent-2); stroke-width: 2; }
+.history-scrub { stroke: var(--muted); stroke-dasharray: 4 4; }
+.history-series { fill: currentColor; stroke: currentColor; }
+.history-series.is-muted { opacity: .36; }
+.history-series.is-emphasized line { stroke-width: 4; }
+.history-series line { stroke-width: 2.5; stroke-linecap: round; }
+.history-series circle { stroke: var(--panel-solid); stroke-width: 1.5; }
+.history-points { grid-column: 2; display: grid; grid-template-columns: repeat(var(--history-points), minmax(0, 1fr)); }
+.history-point { min-width: 0; min-height: 44px; padding-inline: 2px; cursor: pointer; background: transparent; color: var(--muted);
+  border: 0; border-bottom: 2px solid transparent; border-radius: 6px; font-size: .77rem; }
+.history-point > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.history-point .history-short { display: none; }
+.history-point.is-viewing { color: var(--accent-2); border-bottom-color: currentColor; font-weight: 700; }
+.history-point.is-inspected { background: var(--panel-2); color: var(--text); }
+.history-point.is-viewing.is-inspected { color: var(--accent-2); }
+.history-point:focus-visible { outline-offset: -2px; }
+.history-readout { min-width: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); padding: 10px; }
+.history-readout-head { display: grid; gap: 2px; margin: 0 5px 7px; }
+.history-readout-head h3 { font-size: .9rem; }
+.history-view-label { color: var(--accent-2); font-size: .75rem; }
+.history-legend { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
+.history-legend li { display: grid; grid-template-columns: 9px minmax(0, 1fr) auto; align-items: center; gap: 8px;
+  padding: 5px; border-radius: 5px; font-size: .85rem; }
+.history-legend li:is(:hover, :focus-visible) { background: var(--panel-2); }
+.history-legend li > i { background: var(--series-color); width: 9px; height: 9px; border-radius: 50%; }
+.history-legend li > span { overflow-wrap: anywhere; }
+.history-legend li > b { white-space: nowrap; }
+.history-legend li.is-pending > b { color: var(--muted); font-size: .76rem; font-weight: 400; }
+@media (min-width: 900px) { .history-body { grid-template-columns: minmax(0, 1fr) clamp(220px, 23%, 320px); } }
+@media (max-width: 600px) {
+  .history-body { padding-inline: 9px; }
+  .history-plot { column-gap: 5px; }
+  .history-point .history-full { display: none; }
+  .history-point .history-short { display: block; }
+}
+
 /* ---------------------------------------------------------------- timeline */
 .timeline { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 6px 22px; }
 .tl-track { position: relative; display: grid; grid-template-columns: repeat(var(--count), 1fr); align-items: start; padding-top: 2px; }

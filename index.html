@@ -105,6 +105,30 @@
       </aside>
       <div class="cards" id="cards"></div>
       </div>
+      <details class="depends probability-history" id="probabilityHistory" open hidden>
+        <summary><span class="depends-q" data-i18n="trend.label"></span><span class="depends-a history-metric"></span></summary>
+        <div class="history-body">
+          <div class="history-plot">
+            <div class="history-axis" aria-hidden="true"></div>
+            <div class="history-plane">
+              <svg class="history-svg" aria-hidden="true">
+                <g class="history-grid"></g>
+                <line class="history-view" y1="0%" y2="100%"></line>
+                <line class="history-scrub" y1="0%" y2="100%" hidden></line>
+                <g class="history-lines"></g>
+              </svg>
+            </div>
+            <div class="history-points" role="group" data-i18n-aria-label="trend.points"></div>
+          </div>
+          <div class="history-readout" id="historyReadout" role="group" aria-labelledby="historyReadoutTitle">
+            <div class="history-readout-head">
+              <h3 id="historyReadoutTitle" aria-live="polite"></h3>
+              <span class="history-view-label"></span>
+            </div>
+            <ul class="history-legend"></ul>
+          </div>
+        </div>
+      </details>
       <details class="depends" id="sweep">
         <summary><span class="depends-q" data-i18n="sweep.question"></span> <span class="depends-a" id="sweepVerdict"></span></summary>
         <div class="collapse-body">
@@ -387,6 +411,7 @@
 <script src="js/app/scenario-playoffs.js"></script>
 <script src="js/app/timeline.js"></script>
 <script src="js/app/trend.js"></script>
+<script src="js/app/probability-history.js"></script>
 <script src="js/app/results.js"></script>
 <script src="js/app/share-cards.js"></script>
 <script src="js/app/picks-image.js"></script>

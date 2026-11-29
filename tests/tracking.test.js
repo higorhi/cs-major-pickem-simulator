@@ -87,10 +87,14 @@ function testApp() {
     },
     tally: () => [],
   };
-  const window = { MajorSim: S, MajorI18n: { t: () => "", fmtInt: String } };
+  const window = {
+    MajorSim: S, MajorI18n: { t: () => "", fmtInt: String },
+    matchMedia: () => ({ matches: false, addEventListener() {} }),
+  };
   const document = {
     addEventListener() {}, body: { classList: { add() {}, remove() {} } },
     querySelector: () => ({ dataset: { tab: page } }),
+    querySelectorAll: () => [],
     getElementById: (id) => {
       if (!nodes.has(id)) nodes.set(id, { style: {} });
       return nodes.get(id);
@@ -101,7 +105,7 @@ function testApp() {
     setTimeout: (fn, delay = 0) => { timers.set(++nextTimer, { fn, delay }); return nextTimer; },
     clearTimeout: (id) => timers.delete(id),
   };
-  for (const file of ["tracking.js", "app/core.js"]) {
+  for (const file of ["tracking.js", "app/core.js", "app/pickem.js", "app/pickem-playoffs.js", "app/trend.js"]) {
     runInNewContext(readFileSync(`${__dirname}/../js/${file}`, "utf8"), sandbox, { filename: file });
   }
   const App = window.App;
@@ -111,6 +115,7 @@ function testApp() {
   state.many.count = 1;
   Object.assign(App, {
     completeRounds: () => completed, viewingPoint: () => state.replay ?? completed,
+    timelinePointLabel: (round) => `Point ${round}`,
     seriesRule: () => null,
     renderPickem: () => paints.push(App.trackingContext()),
     renderMany: () => applied.push(state.many.data.key),
@@ -130,6 +135,108 @@ function testApp() {
   return { App, state, sims, paints, applied, step, drain,
     setRange: (value) => { range = value; App.timelineRange = () => range; }, setPage: (value) => { page = value; } };
 }
+
+test("trend history separates a partial Live cut from completed snapshots during replay", async () => {
+  const { App, state, sims, drain, setRange } = testApp();
+  state.replay = 2;
+  setRange([0, 2]);
+  const { points, viewing } = App.trendTimeline();
+  assert.equal(viewing, "2");
+  assert.deepEqual(Array.from(points, ({ key, fixed }) => [key, [...fixed.keys()]]), [
+    ["0", []], ["1", [...rounds(1).keys()]], ["2", [...rounds(1, 2).keys()]], ["live", [...state.results.keys()]],
+  ]);
+  const schedule = App.scheduleTrend();
+  await drain();
+  await schedule;
+  assert.deepEqual(sims.map(({ fixed }) => fixed), [0, 1, 2, 3].flatMap((n) => Array(App.SWEEP.length).fill(n)));
+  assert.ok(points.every(({ fixed }) => App.cachedRun(fixed)));
+  state.replay = null;
+  setRange(null);
+  assert.equal(App.trendTimeline().viewing, "live");
+  state.results = rounds(1, 2);
+  const boundary = App.trendTimeline();
+  assert.equal(boundary.points.length, 3);
+  assert.equal(boundary.viewing, "2");
+});
+
+test("the trend scheduler drops superseded work even when the replay cut is unchanged", async () => {
+  const { App, state, drain } = testApp();
+  const oldLive = new Map(state.results), oldViewKey = App.sweepKey();
+  const obsolete = App.scheduleTrend();
+  state.results.set(matchKey(3, 0, 1), 1);
+  assert.equal(App.sweepKey(), oldViewKey);
+  await drain();
+  await obsolete;
+  assert.ok(App.cachedRun(new Map()));
+  assert.equal(App.cachedRun(rounds(1)), null);
+  assert.equal(App.cachedRun(oldLive), null);
+
+  const previousSettings = App.scheduleTrend();
+  state.many.seed++;
+  await drain();
+  await previousSettings;
+  assert.equal(App.cachedRun(rounds(1)), null);
+  const current = App.scheduleTrend();
+  assert.equal(App.cachedRun(state.results), null);
+  await drain();
+  await current;
+  assert.ok(App.cachedRun(state.results));
+  assert.equal(App.cachedRun(oldLive), null);
+});
+
+test("shared history scores every complete Swiss card even when no card markup is mounted", () => {
+  const { App, state } = testApp();
+  state.cards = [
+    { name: "First", slots: [[0, 1], [2, 3, 4, 5, 6, 7], [8, 9]] },
+    { name: "Incomplete", slots: [[0, 1], [], []] },
+    { name: "Friend", slots: [[0, 1], [2, 3, 4, 5, 6, 7], [10, 11]] },
+  ];
+  state.target = 10;
+  state.activeCard = 1;
+  const perfect = { count: 1, codes: Uint8Array.of(0, 0, 1, 1, 1, 2, 2, 2, 5, 5, 3, 3, 3, 4, 4, 4) };
+  const otherView = { count: 1, codes: Uint8Array.of(0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 5, 5, 3, 4, 4, 4) };
+  const lock = { cache: new Map(), pooled: perfect, runs: [otherView] };
+  App.cachedRun = (fixed) => fixed.size ? null : lock;
+  let chart;
+  App.renderProbabilityHistory = (data) => { chart = data; };
+  App.renderTrend();
+  assert.deepEqual([...chart.series.keys()], [0, 2]);
+  assert.deepEqual(Array.from(chart.series.values(), ({ name, color, values }) => [name, color, ...values]), [
+    ["First", App.CARD_COLORS[0], 1, null, null, null], ["Friend", App.CARD_COLORS[2], 0, null, null, null],
+  ]);
+  state.target = 8;
+  App.renderTrend();
+  assert.equal(chart.series.get(2).values[0], 1);
+  state.target = 10;
+  state.many.view = 0;
+  App.renderTrend();
+  assert.equal(chart.series.get(0).values[0], 0);
+  assert.equal(chart.series.get(2).values[0], 1);
+  state.cards[0] = { name: "Renamed", slots: state.cards[2].slots };
+  App.renderTrend();
+  assert.equal(chart.series.get(0).name, "Renamed");
+  assert.equal(chart.series.get(0).values[0], 1);
+  state.cards.pop();
+  App.renderTrend();
+  assert.equal(chart, null);
+});
+
+test("playoff history uses the joint probability of all goals, not the champion odds", () => {
+  const { App, state } = testApp();
+  state.stage.type = "playoffs";
+  state.cards = [
+    { name: "All goals", picks: playoffs.decodeBracket(0) },
+    { name: "Champion only", picks: [0, 4, 6, 5, 0, 6, 0] },
+  ];
+  const run = { cache: new Map(), pooled: { count: 1, codes: Uint8Array.of(3, 2, 1, 1, 0, 0, 0, 0) } };
+  App.cachedRun = () => run;
+  let chart;
+  App.renderProbabilityHistory = (data) => { chart = data; };
+  App.renderTrend();
+  assert.equal(App.playoffForecast(state.cards[1], run).champ, 1);
+  assert.equal(chart.series.get(0).values[0], 1);
+  assert.equal(chart.series.get(1).values[0], 0);
+});
 
 test("Live requests just the destination sweep and includes the partial round", async () => {
   const { App, state, sims, paints, drain } = testApp();
