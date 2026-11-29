@@ -155,12 +155,27 @@
       ],
     },
     {
-      id: "stage-3", startDate: "2026-12-02", label: "Stage 3", type: "swiss", series: "deciders-bo3", // confirm the Bo3 rule when entering teams
+      id: "stage-3", startDate: "2026-12-02", label: "Stage 3", type: "swiss", series: "all-bo3",
       seeds: null,
+      qualification: {
+        from: "stage-2",
+        invites: ["mouz", "vitality", "furia", "aurora", "spirit", "betboom", "falcons", "legacy"],
+      },
+      sources: [
+        { label: "PGL Stage 3 format and rules", url: "https://www.pglesports.com/cs2/pgl-major-singapore-2026/#stages" },
+        { label: "Valve Major rulebook: stage seeding", url: "https://github.com/ValveSoftware/counter-strike_rules_and_regs/blob/main/major-supplemental-rulebook.md#stage-seeding" },
+        { label: "HLTV: Stage 3 direct invites", url: "https://www.hltv.org/news/46076/pgl-major-singapore-stage-2-opening-matches-set" },
+        { label: "Global VRS, Nov 2 2026 (invite seed order)", url: "https://www.hltv.org/valve-ranking/teams/2026/november/2" },
+      ],
     },
     {
+      // Championship bracket only; PGL also schedules a separate Bo3 third-place match.
       id: "playoffs", startDate: "2026-12-10", label: "Playoffs", type: "playoffs", rounds: [3, 3, 5],
       seeds: null,
+      qualification: { from: "stage-3" },
+      sources: [
+        { label: "PGL playoff format and seeding", url: "https://www.pglesports.com/cs2/pgl-major-singapore-2026/#stages" },
+      ],
     },
   ],
 });

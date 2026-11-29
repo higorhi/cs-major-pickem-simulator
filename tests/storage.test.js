@@ -2,6 +2,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const storage = require("../js/storage.js");
+const { QUARTERFINALS } = require("../js/playoffs.js");
 
 global.self = global;
 self.MajorEvents = [];
@@ -185,6 +186,147 @@ test("playoff cards round-trip through team keys", () => {
   const stored = storage.cardsToKeys(cards, keys8);
   assert.deepEqual(stored[0].picks, ["navi", "fut", "the-mongolz", "nemiga", "navi", "the-mongolz", null]);
   assert.deepEqual(storage.cardsFromKeys(stored, keys8), cards);
+});
+
+test("Swiss card edits retain inactive keys across replacement, reorder and reload", () => {
+  const be = fakeBackend();
+  const store = storage.createStore(be);
+  const keyed = [
+    { name: "Same", slots: [["a", "b"], ["c", null, null, null, null, null], [null, null]] },
+    { name: "Same", slots: [["d", null], [null, null, null, null, null, null], [null, "b"]] },
+  ];
+  const changedKeys = ["d", "a", "c", "e"];
+  const { cards, held } = storage.partitionStageCards(keyed, changedKeys, false);
+  const [first, second] = cards;
+  assert.deepEqual(first.slots, [[1, -1], [2, -1, -1, -1, -1, -1], [-1, -1]]);
+  assert.deepEqual(held.get(first), [{ slot: 0, pos: 1, key: "b" }]);
+  assert.deepEqual(held.get(second), [{ slot: 2, pos: 1, key: "b" }]);
+
+  first.name = "Renamed";
+  first.slots[1][1] = 3;
+  const added = { name: "Same", slots: [[-1, -1], [-1, -1, -1, -1, -1, -1], [-1, -1]] };
+  const saved = storage.mergeStageCards([second, added, first], held, changedKeys);
+  assert.deepEqual(saved, [keyed[1], { ...added, slots: added.slots.map((s) => s.map(() => null)) },
+    { name: "Renamed", slots: [["a", "b"], ["c", "e", null, null, null, null], [null, null]] }]);
+  assert.equal(store.writeStage(event.id, "stage-3", { cards: saved }), true);
+
+  const reloaded = storage.createStore(be).readStage(event.id, "stage-3");
+  assert.equal(reloaded.v, storage.STORE_VERSION);
+  const restored = storage.partitionStageCards(reloaded.cards, ["b", "a", "c", "d", "e"], false);
+  assert.equal(restored.held.size, 0);
+  assert.deepEqual(restored.cards.map((c) => c.slots), [
+    [[3, -1], [-1, -1, -1, -1, -1, -1], [-1, 0]], added.slots, [[1, 0], [2, 4, -1, -1, -1, -1], [-1, -1]],
+  ]);
+});
+
+test("card replacement picks, explicit clears and deletion consume only the intended held picks", () => {
+  const keyed = Array.from({ length: 3 }, () => ({
+    name: "Same", slots: [["a", "b"], [null, null, null, null, null, null], [null, null]],
+  }));
+  const keys = ["c"];
+  const { cards, held } = storage.partitionStageCards(keyed, keys, false);
+  const [edit, clear, remove] = cards;
+  edit.slots[0][0] = 0;                      // replaces held a, but not held b
+  held.delete(clear);                         // clear even though the projection already looks empty
+  cards.splice(cards.indexOf(remove), 1);      // removal uses the object, not its duplicate name
+  const merged = storage.mergeStageCards(cards, held, keys);
+  assert.deepEqual(merged.map((c) => c.slots[0]), [["c", "b"], [null, null]]);
+  assert.deepEqual([...held], [[edit, [{ slot: 0, pos: 1, key: "b" }]]]);
+  edit.slots[0][0] = -1;
+  assert.deepEqual(storage.mergeStageCards(cards, held, keys)[0].slots[0], [null, "b"], "an overwritten key never revives");
+  held.delete(edit); // explicit clear of remaining inactive work
+  assert.deepEqual(storage.mergeStageCards(cards, held, keys)[0].slots[0], [null, null]);
+});
+
+test("playoff cards keep their slots and require a reachable feeder path", () => {
+  const keys = ["a", "b", "c", "d", "e", "f", "g", "h"];
+  const saved = [{ name: "Bracket", picks: ["a", "d", "b", "c", "a", "c", "a"] }];
+  const reversedPair = ["h", "b", "c", "d", "e", "f", "g", "a"];
+  const reordered = storage.partitionStageCards(saved, reversedPair, true, QUARTERFINALS);
+  assert.deepEqual(reordered.cards[0].picks, [7, 3, 1, 2, 7, 2, 7]);
+  assert.equal(reordered.held.size, 0, "swapping within a quarterfinal preserves the path");
+
+  const shifted = ["e", "b", "c", "d", "a", "f", "g", "h"];
+  const { cards, held } = storage.partitionStageCards(saved, shifted, true, QUARTERFINALS);
+  const card = cards[0];
+  assert.deepEqual(card.picks, [-1, 3, 1, 2, -1, 2, -1], "the team is still in the same half, but its saved feeder is not");
+  assert.deepEqual(held.get(card), [{ slot: 0, key: "a" }, { slot: 4, key: "a" }, { slot: 6, key: "a" }]);
+  card.picks[2] = 6; // edit the other half without erasing this path
+  const merged = storage.mergeStageCards(cards, held, shifted);
+  assert.deepEqual(merged[0].picks, ["a", "d", "g", "c", "a", "c", "a"]);
+  const be = fakeBackend();
+  assert.equal(storage.createStore(be).writeStage(event.id, "playoffs", { cards: merged }), true);
+  const reloaded = storage.createStore(be).readStage(event.id, "playoffs");
+  const restored = storage.partitionStageCards(reloaded.cards, keys, true, QUARTERFINALS);
+  assert.deepEqual(restored.cards[0].picks, [0, 3, 6, 2, 0, 2, 0]);
+  assert.equal(restored.held.size, 0);
+});
+
+test("keyed results retain changed round pairings and missing teams until the former fixtures return", () => {
+  const later = { round: 2, a: "a", b: "b", winner: "a" };
+  const missing = { round: 1, a: "c", b: "d", winner: "d" };
+  const opener = { round: 1, a: "a", b: "b", winner: "a" };
+  const changed = ["b", "e", "a", "c"];
+  const { active, held } = storage.partitionStageResults([opener, later, missing, { ...opener, winner: "c" }], changed, (r) => r.round === 1);
+  assert.deepEqual(active, [opener]);
+  assert.deepEqual(held, [later, missing]);
+  assert.deepEqual([...storage.resultsFromKeys(active, changed)], [["1:0:2", 2]]);
+  const edit = { ...opener, a: "b", b: "a", winner: "b" };
+  const results = storage.mergeStageResults([edit], [opener, ...held]);
+  assert.deepEqual(results, [edit, later, missing], "only the same unordered pair in the same round is superseded");
+  assert.deepEqual(storage.mergeStageResults([], held.filter((r) => r !== missing)), [later]);
+
+  const be = fakeBackend();
+  storage.createStore(be).writeStage(event.id, "stage-3", { results });
+  const reloaded = storage.createStore(be).readStage(event.id, "stage-3");
+  assert.deepEqual(storage.partitionStageResults(reloaded.results, ["a", "b", "c", "d"]), { active: results, held: [] });
+});
+
+test("keyed draft APIs preserve inactive matchups through a failed save fallback and reload", () => {
+  const old = { round: 2, a: "a", b: "c", winner: "c" };
+  const current = { round: 1, a: "a", b: "b", winner: "a" };
+  const be = fakeBackend();
+  const store = storage.createStore(be);
+  assert.equal(store.writeBracketDraftKeys(event.id, "stage-3", [current, old]), true);
+  const keys = ["b", "a", "d"];
+  const { active, held } = storage.partitionStageResults(store.readBracketDraftKeys(event.id, "stage-3"), keys);
+  assert.deepEqual(active, [current]);
+  assert.deepEqual(held, [old]);
+  const edited = storage.mergeStageResults([{ ...current, winner: "b" }], held);
+  const unavailable = storage.createStore({ ...be, setItem: () => { throw new Error("quota"); } });
+  assert.equal(unavailable.writeBracketDraftKeys(event.id, "stage-3", edited), false);
+  assert.deepEqual(store.readBracketDraftKeys(event.id, "stage-3"), [current, old], "a failed save does not alter disk");
+  assert.deepEqual(storage.partitionStageResults(edited, ["a", "b", "c"]).active, edited, "the caller's keyed fallback can reproject inactive pins");
+  assert.equal(store.writeBracketDraftKeys(event.id, "stage-3", edited), true);
+  const reloaded = storage.createStore(be);
+  assert.deepEqual(reloaded.readBracketDraftKeys(event.id, "stage-3"), edited);
+  assert.deepEqual(reloaded.readBracketDraft(event.id, "stage-3", ["c", "a", "b"]), new Map([["1:1:2", 2], ["2:0:1", 0]]));
+});
+
+test("keyed draft saves guard newer data and cannot replace a draft after failed hydration", () => {
+  const draftKey = `major-sim:${event.id}:stage-2:bracket-draft`;
+  const pin = { round: 1, a: "a", b: "b", winner: "a" };
+  const raw = JSON.stringify({ v: storage.STORE_VERSION, pins: [pin] });
+  const newer = JSON.stringify({ v: storage.STORE_VERSION + 1, pins: [pin] });
+  const be = fakeBackend({ [draftKey]: raw });
+  let blocked = true;
+  const store = storage.createStore({ ...be, getItem: (key) => {
+    if (blocked && key === draftKey) throw new Error("blocked");
+    return be.getItem(key);
+  } });
+  assert.equal(store.writeBracketDraftKeys(event.id, "stage-2", []), false, "the write must check the stored version");
+  assert.equal(store.readBracketDraftKeys(event.id, "stage-2"), null);
+  blocked = false;
+  assert.equal(store.writeBracketDraftKeys(event.id, "stage-2", []), false, "retrying the write cannot substitute for hydration");
+  assert.equal(be.getItem(draftKey), raw);
+  assert.deepEqual(store.readBracketDraftKeys(event.id, "stage-2"), [pin]);
+  assert.equal(store.writeBracketDraftKeys(event.id, "stage-2", []), true);
+  assert.deepEqual(store.readBracketDraftKeys(event.id, "stage-2"), []);
+  be.setItem(draftKey, newer);
+  assert.equal(store.writeBracketDraftKeys(event.id, "stage-2", []), false, "recheck the version even after successful hydration");
+  assert.equal(store.readBracketDraftKeys(event.id, "stage-2"), null);
+  assert.equal(store.newerData, true);
+  assert.equal(be.getItem(draftKey), newer);
 });
 
 // ------------------------------------------------------------------ card export / import

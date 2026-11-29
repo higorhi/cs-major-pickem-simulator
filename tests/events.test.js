@@ -13,7 +13,7 @@ function makeEvent(overrides = {}) {
   return {
     id: "test-major", name: "Test Major", teams,
     stages: [
-      { id: "stage-1", label: "Stage 1", type: "swiss", seeds: seeds16, ratings: ratings(seeds16),
+      { id: "stage-1", label: "Stage 1", startDate: "2026-11-24", type: "swiss", seeds: seeds16, ratings: ratings(seeds16),
         cards: [{ name: "Card A", threeZero: ["t0", "t1"], advance: ["t2", "t3", "t4", "t5", "t6", "t7"], zeroThree: ["t14", "t15"] }] },
       { id: "stage-3", label: "Stage 3", type: "swiss", series: "all-bo3", seeds: null },
       { id: "playoffs", label: "Playoffs", type: "playoffs", seeds: keys.slice(0, 8), ratings: ratings(keys.slice(0, 8)) },
@@ -44,10 +44,7 @@ test("validation errors name the stage and the problem", () => {
   assert.throws(() => events.validateEvent(withStage({ seeds: [...seeds16.slice(0, 15), "t0"] })), /lists team "t0" twice/);
   assert.throws(() => events.validateEvent(withStage({ type: "groups" })), /unknown type "groups"/);
   assert.throws(() => events.validateEvent(withStage({ series: "bo9" })), /unknown series rule "bo9"/);
-  const noRating = ratings(seeds16); delete noRating.values.t7;
-  assert.throws(() => events.validateEvent(withStage({ ratings: noRating })), /no VRS \/ HLTV ratings for "t7"/);
-  assert.throws(() => events.validateEvent(withStage({ results: [{ round: 1, a: "t0", b: "t8", winner: "t3" }] })), /winner "t3" did not play/);
-  assert.throws(() => events.validateEvent(withStage({ results: [{ round: 1, a: "t0", b: "t19", winner: "t0" }] })), /team "t19" not in the stage/);
+  assert.throws(() => events.validateEvent(withStage({ results: {} })), /results must be an array/);
   const dup = makeEvent(); dup.stages[1].id = "stage-1";
   assert.throws(() => events.validateEvent(dup), /duplicate or missing stage id/);
   const pl = makeEvent(); pl.stages[2].seeds = keys.slice(0, 7);
@@ -114,6 +111,8 @@ test("the README example event passes the loader", () => {
   const view = events.stageView(event, "stage-3");
   assert.equal(view.series, "all-bo3");
   assert.equal(view.teams.length, 16);
+  assert.equal(view.ratingReady, true);
+  assert.deepEqual(events.resolveEvent(event).get("stage-3"), view);
   assert.equal(events.checkShippedResults(view).warnings.length, 0);
   assert.equal(events.stageStatus(view, view.results.size), "live");
 });
@@ -166,13 +165,32 @@ test("shipped playoff results are checked against the bracket", () => {
   assert.deepEqual(check.warnings[0], { code: "badResult", values: { round: 2, a: "Team 0", b: "Team 3", winner: "Team 0", playoffs: true } });
 });
 
-test("ratings must be published before the stage starts", () => {
-  const e = withStage({ startDate: "2026-11-24" });
-  events.validateEvent(e); // ratings dated Nov 2 / Nov 23: fine
-  const late = withStage({ startDate: "2026-11-24", ratings: { ...ratings(seeds16), asOf: { vrs: "2026-11-27", hltv: "2026-11-23" } } });
-  assert.throws(() => events.validateEvent(late), /VRS ratings are dated 2026-11-27, not before the stage starts \(2026-11-24\)/);
-  const sameDay = withStage({ startDate: "2026-11-23" });
-  assert.throws(() => events.validateEvent(sameDay), /HLTV ratings are dated 2026-11-23, not before/);
+test("unusable rating snapshots disable only the model, for static and resolved views", () => {
+  const incomplete = ratings(seeds16.slice(0, 15));
+  const invalidPoints = ratings(seeds16);
+  invalidPoints.values.t0.hltv = Infinity;
+  const invalidRatings = [
+    { ratings: undefined }, { ratings: incomplete }, { ratings: invalidPoints }, { startDate: undefined },
+    { startDate: "2026-11-23" }, { startDate: "2026-11-22" }, { startDate: "2026-11-31" },
+    ...[undefined, "2026-2-02", "2026-02-30", "2026-11-23T00:00:00Z"].map((date) => ({
+      ratings: { ...ratings(seeds16), asOf: { vrs: date, hltv: "2026-11-23" } },
+    })),
+  ];
+  const result = { round: 1, a: "t0", b: "t8", winner: "t0" };
+  for (const [patch, ready] of [[{}, true], ...invalidRatings.map((invalid) => [invalid, false])]) {
+    const event = events.validateEvent(withStage({ ...patch, results: [result] }));
+    const legacy = events.stageView(event, "stage-1");
+    const resolved = events.resolveEvent(event).get("stage-1");
+    assert.deepEqual(resolved, legacy);
+    assert.equal(resolved.ratingReady, ready, JSON.stringify(patch));
+    assert.deepEqual(resolved.keys, seeds16);
+    assert.equal(resolved.results.get(engine.matchKey(1, 0, 8)), 0);
+    assert.equal(resolved.warnings.length, 0);
+    if (!ready) assert.ok(resolved.teams.every((t) => t.vrs === null && t.hltv === null));
+  }
+});
+
+test("Singapore Stage 1 and 2 retain their documented rating snapshots", () => {
 
   global.self = global;
   self.MajorEvents = [];

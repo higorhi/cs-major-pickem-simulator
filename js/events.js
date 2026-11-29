@@ -4,7 +4,8 @@
  * Event format (see README):
  *   { id, name, sources?, teams: { key: { name, logo, adjust? } },
  *     stages: [ { id, label, startDate?, type: "swiss" | "playoffs", series?, rounds?, seeds: [key…] | null,
- *                 ratings: { asOf: { vrs, hltv }, values: { key: { vrs, hltv } } },
+ *                 qualification?: { from, invites? },
+ *                 ratings?: { asOf: { vrs, hltv }, values: { key: { vrs, hltv } } },
  *                 results?: [ { round, a, b, winner } ], cards?: [ { name, threeZero, advance, zeroThree } | { name, picks } ],
  *                 sources? } ] }
  * Teams are referenced by key; a stage's seeds are listed best seed first.
@@ -20,72 +21,111 @@
   const STAGE_SIZE = { swiss: 16, playoffs: 8 };
   const STAGE_MATCHES = { swiss: 33, playoffs: 7 };
 
-  /** Throws with a readable message when the event is malformed; returns the event otherwise. */
+  const QUALIFIER_COUNT = 8;
+  const hasOwn = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
+
+  /** Throws for invalid event structure; unusable snapshots and individual results are handled in the view. */
   function validateEvent(event) {
     const fail = (msg) => { throw new Error(`Event "${event && event.id}": ${msg}`); };
     if (!event || typeof event.id !== "string" || !event.id) fail("missing id");
     if (!event.teams || typeof event.teams !== "object") fail("missing teams map");
     if (!Array.isArray(event.stages) || !event.stages.length) fail("missing stages");
-    const stageIds = new Set();
-    for (const stage of event.stages) {
-      const where = `stage "${stage.id}"`;
-      if (!stage.id || stageIds.has(stage.id)) fail(`duplicate or missing stage id "${stage.id}"`);
-      stageIds.add(stage.id);
-      if (!STAGE_SIZE[stage.type]) fail(`${where} has unknown type "${stage.type}"`);
-      if (stage.type === "swiss" && stage.series && !engine.SERIES_RULES[stage.series]) fail(`${where} has unknown series rule "${stage.series}"`);
-      if (stage.seeds == null) continue; // teams not set yet
-      const asOf = (stage.ratings && stage.ratings.asOf) || {};
-      if (stage.startDate) {
-        for (const src of ["vrs", "hltv"]) {
-          if (!asOf[src]) fail(`${where} needs a ${src.toUpperCase()} snapshot date`);
-          if (asOf[src] >= stage.startDate) fail(`${where} ${src.toUpperCase()} ratings are dated ${asOf[src]}, not before the stage starts (${stage.startDate})`);
-        }
-      }
-      if (!Array.isArray(stage.seeds) || stage.seeds.length !== STAGE_SIZE[stage.type]) {
-        fail(`${where} must list ${STAGE_SIZE[stage.type]} teams, found ${Array.isArray(stage.seeds) ? stage.seeds.length : 0}`);
+    const earlierStages = new Map();
+    function checkKeys(list, count, where, kind) {
+      if (!Array.isArray(list) || list.length !== count) {
+        fail(`${where} must list ${count} ${kind}, found ${Array.isArray(list) ? list.length : 0}`);
       }
       const seen = new Set();
-      for (const key of stage.seeds) {
-        if (!event.teams[key]) fail(`${where} references unknown team "${key}"`);
+      for (const key of list) {
+        if (typeof key !== "string" || !hasOwn(event.teams, key) || !event.teams[key]) {
+          fail(`${where} references unknown team "${key}"`);
+        }
         if (seen.has(key)) fail(`${where} lists team "${key}" twice`);
         seen.add(key);
-        const r = stage.ratings && stage.ratings.values && stage.ratings.values[key];
-        if (!r || !Number.isFinite(r.vrs) || !Number.isFinite(r.hltv)) fail(`${where} has no VRS / HLTV ratings for "${key}"`);
       }
-      for (const res of stage.results || []) {
-        for (const k of [res.a, res.b, res.winner]) if (!seen.has(k)) fail(`${where} result references team "${k}" not in the stage`);
-        if (res.winner !== res.a && res.winner !== res.b) fail(`${where} result winner "${res.winner}" did not play`);
+    }
+    for (const stage of event.stages) {
+      const where = `stage "${stage.id}"`;
+      if (typeof stage.id !== "string" || !stage.id || earlierStages.has(stage.id)) fail(`duplicate or missing stage id "${stage.id}"`);
+      if (typeof stage.type !== "string" || !hasOwn(STAGE_SIZE, stage.type)) fail(`${where} has unknown type "${stage.type}"`);
+      if (stage.type === "swiss" && stage.series != null && (typeof stage.series !== "string" || !hasOwn(engine.SERIES_RULES, stage.series))) {
+        fail(`${where} has unknown series rule "${stage.series}"`);
       }
+      if (stage.type === "playoffs" && stage.rounds != null && (!Array.isArray(stage.rounds) || stage.rounds.length !== 3 ||
+        [...stage.rounds].some((bo) => !Number.isSafeInteger(bo) || bo < 1 || bo % 2 === 0))) {
+        fail(`${where} must declare three odd positive playoff series lengths`);
+      }
+      if (stage.seeds != null) checkKeys(stage.seeds, STAGE_SIZE[stage.type], where, "teams");
+      if (stage.qualification != null) {
+        const { from, invites = [] } = stage.qualification;
+        if (earlierStages.get(from) !== "swiss") fail(`${where} qualification must reference an earlier Swiss stage, found "${from}"`);
+        checkKeys(invites, STAGE_SIZE[stage.type] - QUALIFIER_COUNT, where, "qualification invites");
+      }
+      if (stage.results != null && !Array.isArray(stage.results)) fail(`${where} results must be an array`);
+      earlierStages.set(stage.id, stage.type);
     }
     return event;
   }
 
-  /**
-   * Converts one stage into the shape the simulator uses: teams in seed order (index = seed - 1),
-   * results as matchKey -> winner index, cards as index slots. Returns null when the stage has no teams yet.
-   */
-  function stageView(event, stageId) {
-    const stage = event.stages.find((s) => s.id === stageId);
-    if (!stage) throw new Error(`Event "${event.id}" has no stage "${stageId}"`);
+  function isIsoDate(value) {
+    if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    const time = Date.parse(value);
+    return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === value;
+  }
+
+  function buildStageView(event, stage, keys, qualification, savedResults) {
+    const ratingsAsOf = stage.ratings?.asOf || {};
+    const ratings = stage.ratings?.values;
+    const ratingReady = Boolean(keys && ratings && isIsoDate(stage.startDate) &&
+      ["vrs", "hltv"].every((source) => isIsoDate(ratingsAsOf[source]) && ratingsAsOf[source] < stage.startDate) &&
+      keys.every((key) => hasOwn(ratings, key) && Number.isFinite(ratings[key]?.vrs) && Number.isFinite(ratings[key]?.hltv)));
+    const index = new Map((keys || []).map((key, i) => [key, i]));
     const base = {
       eventId: event.id, eventName: event.name, id: stage.id, label: stage.label, type: stage.type, startDate: stage.startDate || null,
       series: stage.series || "deciders-bo3", rounds: stage.rounds || [3, 3, 5],
-      ratingsAsOf: (stage.ratings && stage.ratings.asOf) || {}, sources: [...(event.sources || []), ...(stage.sources || [])],
-      totalMatches: STAGE_MATCHES[stage.type],
+      ratingsAsOf, ratingReady, sources: [...(event.sources || []), ...(stage.sources || [])],
+      totalMatches: STAGE_MATCHES[stage.type], qualification, keys,
     };
-    if (!stage.seeds) return { ...base, teams: null, keys: null, results: new Map(), cards: [] };
-    const keys = stage.seeds;
-    const index = Object.fromEntries(keys.map((k, i) => [k, i]));
-    const teams = keys.map((key) => {
-      const t = event.teams[key], r = stage.ratings.values[key];
-      return { key, name: t.name, logo: t.logo, vrs: r.vrs, hltv: r.hltv, adjust: t.adjust || 0 };
+    const teams = keys && keys.map((key) => {
+      const t = event.teams[key], r = ratingReady ? ratings[key] : null;
+      return { key, name: t.name, logo: t.logo, vrs: r?.vrs ?? null, hltv: r?.hltv ?? null, adjust: t.adjust || 0 };
     });
-    const results = new Map((stage.results || []).map((r) => [engine.matchKey(r.round, index[r.a], index[r.b]), index[r.winner]]));
-    const toIndex = (k) => (k in index ? index[k] : -1);
-    const cards = (stage.cards || []).map((c) => (stage.type === "playoffs"
+    const toIndex = (key) => index.get(key) ?? -1;
+    const cards = !keys ? [] : (stage.cards || []).map((c) => (stage.type === "playoffs"
       ? { name: c.name, picks: (c.picks || []).concat(new Array(7).fill(null)).slice(0, 7).map(toIndex) }
       : { name: c.name, slots: [c.threeZero, c.advance, c.zeroThree].map((list) => (list || []).map(toIndex)) }));
-    return { ...base, teams, keys, results, cards };
+    const settled = settleStage(event, base, index, stage.results || [], savedResults);
+    return { ...base, teams, cards, ...settled };
+  }
+
+  /** Static compatibility path: only this stage's explicit field and bundled results are used. */
+  function stageView(event, stageId) {
+    const stage = event.stages.find((s) => s.id === stageId);
+    if (!stage) throw new Error(`Event "${event.id}" has no stage "${stageId}"`);
+    return buildStageView(event, stage, stage.seeds ?? null, null, []);
+  }
+
+  /** Recompute in event order from canonical, team-key real results. Does not modify event or saved data. */
+  function resolveEvent(event, savedResultsForStage = () => []) {
+    validateEvent(event);
+    const resolved = new Map();
+    for (const stage of event.stages) {
+      let keys = stage.seeds ?? null;
+      let qualification = null;
+      if (stage.qualification) {
+        const { from, invites = [] } = stage.qualification;
+        qualification = { from, settled: true };
+        if (!keys) {
+          const qualifiers = resolved.get(from).qualifiers;
+          if (!qualifiers) qualification = { from, settled: false, reason: "source-incomplete" };
+          else if (invites.some((key) => qualifiers.includes(key))) {
+            qualification = { from, settled: false, reason: "invite-collision" };
+          } else keys = [...invites, ...qualifiers];
+        }
+      }
+      resolved.set(stage.id, buildStageView(event, stage, keys, qualification, savedResultsForStage(stage.id)));
+    }
+    return resolved;
   }
 
   /**
@@ -130,27 +170,81 @@
     return resultCount >= view.totalMatches ? "finished" : "live";
   }
 
-  /**
-   * Checks a stage's shipped results against the pairing rules (Swiss) or the bracket (playoffs).
-   * Returns { kept: Map, warnings: [{ code: "badResult", values: { round, a, b, winner, playoffs } }] }, one per
-   * ignored result, with team names; the UI words them.
-   */
-  function checkShippedResults(view) {
-    if (!view.teams || !view.results.size) return { kept: new Map(view.results), warnings: [] };
-    const flat = view.teams.map(() => view.teams.map(() => 0.5));
-    const playoffs = view.type === "playoffs";
-    const { kept } = playoffs ? bracketEngine().settleBracket(view.results) : engine.settleFixed(flat, view.results, view.series);
-    const warnings = [];
-    for (const [key, winner] of view.results) {
-      if (kept.has(key)) continue;
-      const [round, a, b] = key.split(":").map(Number);
-      warnings.push({ code: "badResult", values: { round, a: view.teams[a].name, b: view.teams[b].name, winner: view.teams[winner].name, playoffs } });
+  function rankQualifiers(keys, { trace, wins, losses }) {
+    const buchholz = keys.map(() => 0);
+    for (const { a, b } of trace) {
+      buchholz[a] += wins[b] - losses[b];
+      buchholz[b] += wins[a] - losses[a];
     }
-    return { kept, warnings };
+    const advancing = keys.map((_, i) => i).filter((i) => wins[i] === 3);
+    if (advancing.length !== QUALIFIER_COUNT) return null;
+    return advancing.sort((a, b) => losses[a] - losses[b] || buchholz[b] - buchholz[a] || a - b).map((i) => keys[i]);
+  }
+
+  function settleStage(event, view, index, bundled, saved) {
+    const results = new Map(), shippedResults = new Map(), warnings = [], replaced = [];
+    const inactive = new Set();
+    const playoffs = view.type === "playoffs";
+    const maxRound = playoffs ? 3 : 5;
+    const teamName = (key) => typeof key !== "string" ? "?" :
+      (hasOwn(event.teams, key) ? event.teams[key]?.name : null) || key;
+    const warn = (r) => warnings.push({ code: "badResult", values: {
+      round: Number.isInteger(r?.round) ? r.round : "?", a: teamName(r?.a), b: teamName(r?.b), winner: teamName(r?.winner), playoffs,
+    } });
+    function candidates(list, official) {
+      const byFixture = new Map();
+      list.forEach((r, pos) => {
+        if (!r || !Number.isInteger(r.round) || r.round < 1 || r.round > maxRound ||
+          typeof r.a !== "string" || !r.a || typeof r.b !== "string" || !r.b || r.a === r.b ||
+          (r.winner !== r.a && r.winner !== r.b)) {
+          warn(r);
+          return;
+        }
+        if (!index.has(r.a) || !index.has(r.b)) {
+          if (official) warn(r);
+          else inactive.add(pos);
+          return;
+        }
+        const key = engine.matchKey(r.round, index.get(r.a), index.get(r.b));
+        if (byFixture.has(key)) warn(r);
+        else byFixture.set(key, { winner: index.get(r.winner), pos, raw: r });
+      });
+      return byFixture;
+    }
+    const savedList = Array.isArray(saved) ? saved : [];
+    const shipped = candidates(bundled, true);
+    const entered = candidates(savedList, false);
+    const fixed = new Map();
+    for (const [key, entry] of entered) fixed.set(key, entry.winner);
+    for (const [key, entry] of shipped) fixed.set(key, entry.winner);
+
+    let qualifiers = null;
+    if (fixed.size) {
+      // Neutral probabilities only serve the partial walkers; no simulated winner or probability leaves this function.
+      const flat = view.keys.map(() => view.keys.map(() => 0.5));
+      const walked = playoffs ? bracketEngine().runPartialBracketScenario(flat, { fixed, rounds: view.rounds })
+        : engine.runPartialScenario(flat, { fixed, series: view.series });
+      for (const { key, winner } of walked.trace) {
+        if (winner === null) continue;
+        results.set(key, winner);
+        if (!shipped.has(key)) continue;
+        shippedResults.set(key, winner);
+        if (entered.has(key) && entered.get(key).winner !== winner) replaced.push(key);
+      }
+      for (const [key, { raw }] of shipped) if (!results.has(key)) warn(raw);
+      for (const [key, { pos }] of entered) if (!results.has(key)) inactive.add(pos);
+      if (!playoffs && results.size === STAGE_MATCHES.swiss && walked.finish) qualifiers = rankQualifiers(view.keys, walked);
+    }
+    return { results, shippedResults, warnings, replaced, qualifiers, inactiveResults: savedList.filter((_, pos) => inactive.has(pos)) };
+  }
+
+  /** Compatibility accessor for callers using a static stage view. */
+  function checkShippedResults(view) {
+    return { kept: new Map(view.shippedResults), warnings: view.warnings };
   }
 
   // The playoff engine loads after this module in the browser; resolve it when needed.
   const bracketEngine = () => (typeof module === "object" && module.exports ? require("./playoffs.js") : engine);
 
-  return { STAGE_SIZE, STAGE_MATCHES, validateEvent, stageView, effectiveAdjusts, isLocked, cardMode, editsByDefault, resultsUpTo, trendPointKey, planTrend, stageStatus, checkShippedResults };
+  return { STAGE_SIZE, STAGE_MATCHES, validateEvent, stageView, resolveEvent, effectiveAdjusts, isLocked, cardMode, editsByDefault, resultsUpTo, trendPointKey, planTrend, stageStatus, checkShippedResults };
 });

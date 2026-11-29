@@ -25,13 +25,18 @@ An event file describes one Major and all its stages. Create `events/<your-event
 
 - `teams`: every team in the event, by short key, with `name`, `logo` and an optional `adjust` (manual Elo tweak for the whole event).
 - `stages[]`: in play order. Each has an `id`, a `label`, a `startDate` (first match, `YYYY-MM-DD`) and a `type` (`swiss` or `playoffs`).
-  - `seeds`: team keys, best seed first (16 for Swiss, 8 for playoffs), or `null` while the teams are not known.
-  - `series` (Swiss): `deciders-bo3` (Bo3 only for advancement / elimination matches) or `all-bo3`. `rounds` (playoffs): best-of per round.
-  - `ratings`: snapshot dates and VRS / HLTV points for every seeded team, from the latest editions published before `startDate` (the loader rejects later dates).
-  - `results` (optional): real results, each `{ round, a, b, winner }` by team key. Results that do not match the pairing rules are ignored with a warning.
+  - `seeds`: team keys, best seed first (16 for Swiss, 8 for playoffs), or `null`. A valid explicit list always wins over qualification; without either source the stage stays unset.
+  - `qualification` (optional): `{ from: "stage-2", invites: [/* eight team keys in seed order */] }` for a Swiss destination, or `{ from: "stage-3" }` for playoffs. The source must be an earlier Swiss stage. Once its 33 real fixtures settle, the eight qualifiers follow the invites (if any), ordered by record, then final Buchholz (opponents’ final wins minus losses), then initial seed. A team cannot appear as both an invite and a qualifier.
+  - `series` (Swiss): `deciders-bo3` (Bo3 only for advancement / elimination matches) or `all-bo3`. `rounds` (playoffs): best-of per round. Declare the organizer’s actual format; the legacy defaults are not evidence of it.
+  - `ratings` (optional): `asOf: { vrs, hltv }` publication dates and `values: { [teamKey]: { vrs, hltv } }` with finite points for every resolved team. Cite the latest pre-stage editions in `sources`. Both dates must be valid `YYYY-MM-DD` dates strictly before `startDate`. Missing, incomplete, or late snapshots disable odds, not fixtures. An invite list is not a rating snapshot.
+  - `results` (optional): real results, each `{ round, a, b, winner }` by team key. Only actual pairings with eligible winners count. Valid bundled results take precedence over saved winners for the same fixture. Replays, what-if picks and projections do not affect qualification.
   - `cards` (optional): default Pick’Em cards by team key.
 
-The loader validates the file and reports the stage and team at fault. A minimal example (this exact block is checked by `npm test`):
+Invalid field definitions fail validation; invalid bundled result entries are ignored with a warning.
+
+`MajorSim.resolveEvent(event, savedResultsForStage)` returns a `Map` by stage ID. Pass the full saved team-key results for each stage, not a replay subset. Each view has settled `results` and its valid bundled subset `shippedResults` (both maps from match key to winner index), `warnings` for rejected entries, and `replaced` match keys for saved winners overridden by bundled winners. `inactiveResults` contains the original, well-formed saved rows whose field or fixture is unavailable; the resolver does not write or discard saved data. `qualifiers` is the final ordered list of team keys for a completed Swiss stage, otherwise `null`. `qualification` is `null` without a dependency; otherwise `{ from, settled, reason? }` describes whether the destination field can open (an explicit list bypasses the dependency). A view with teams but `ratingReady: false` has `null` for both ratings on every team. `stageView(event, stageId)` remains a static, bundled-only lookup.
+
+A minimal static example (this exact block is checked by `npm test`):
 
 ```js
 (self.MajorEvents = self.MajorEvents || []).push({

@@ -42,19 +42,101 @@
     }
     return out;
   }
+  const isKeyedResult = (r) => r && Number.isSafeInteger(r.round) && r.round > 0
+    && typeof r.a === "string" && typeof r.b === "string" && r.a !== r.b
+    && (r.winner === r.a || r.winner === r.b);
+  const resultIdentity = ({ round, a, b }) => JSON.stringify(a < b ? [round, a, b] : [round, b, a]);
+
+  /** Both outputs stay keyed. The caller supplies fixture (not just field) compatibility. */
+  function partitionStageResults(entries, keys, isCompatible = () => true) {
+    const field = new Set(keys), active = [], held = [];
+    for (const r of Array.isArray(entries) ? entries : []) {
+      if (!isKeyedResult(r)) continue;
+      (field.has(r.a) && field.has(r.b) && isCompatible(r) ? active : held).push(r);
+    }
+    return { active, held };
+  }
+
+  /** Active edits win by round and unordered pair. For a scoped clear, omit those entries from both inputs. */
+  function mergeStageResults(active = [], held = []) {
+    const edits = new Map(active.filter(isKeyedResult).map((r) => [resultIdentity(r), r]));
+    return [...edits.values(), ...held.filter((r) => isKeyedResult(r) && !edits.has(resultIdentity(r)))];
+  }
+
   // Swiss cards have `slots` (2 / 6 / 2 teams); playoff cards have 7 bracket `picks`.
-  const toKey = (keys) => (t) => (t >= 0 ? keys[t] : null);
+  const isPlayoffCard = (c) => Array.isArray(c?.picks) && c.picks.length === 7;
+  const isSwissCard = (c) => Array.isArray(c?.slots) && c.slots.length === 3
+    && [2, 6, 2].every((len, i) => Array.isArray(c.slots[i]) && c.slots[i].length === len);
+  const toKey = (keys) => (t) => (t >= 0 ? keys[t] ?? null : null);
   const cardsToKeys = (cards, keys) => cards.map((c) => (c.picks
     ? { name: c.name, picks: c.picks.map(toKey(keys)) }
     : { name: c.name, slots: c.slots.map((s) => s.map(toKey(keys))) }));
   function cardsFromKeys(cards, keys) {
     const index = Object.fromEntries(keys.map((k, i) => [k, i]));
-    const fromKey = (k) => (k != null && k in index ? index[k] : -1);
+    const fromKey = (k) => (k != null && Object.hasOwn(index, k) ? index[k] : -1);
     return (cards || []).flatMap((c) => {
-      if (Array.isArray(c.picks) && c.picks.length === 7) return [{ name: String(c.name), picks: c.picks.map(fromKey) }];
-      if (Array.isArray(c.slots) && c.slots.map((s) => s.length).join() === "2,6,2") return [{ name: String(c.name), slots: c.slots.map((s) => s.map(fromKey)) }];
+      if (isPlayoffCard(c)) return [{ name: String(c.name), picks: c.picks.map(fromKey) }];
+      if (isSwissCard(c)) return [{ name: String(c.name), slots: c.slots.map((s) => s.map(fromKey)) }];
       return [];
     });
+  }
+
+  /** Project keyed cards for the current field. Pass the engine's QUARTERFINALS for playoffs.
+   * `held` maps active card objects to inactive { slot, pos?, key } picks; pos is Swiss-only.
+   * Keep the card object when editing/renaming, or explicitly transfer its metadata on replacement.
+   */
+  function partitionStageCards(saved, keys, playoffs, quarterfinals = []) {
+    const index = new Map(keys.map((k, i) => [k, i]));
+    const held = new Map();
+    const cards = (Array.isArray(saved) ? saved : []).filter(playoffs ? isPlayoffCard : isSwissCard).map((c) => {
+      const card = { name: String(c.name) }, inactive = [];
+      const project = (key, slot, pos, allowed) => {
+        const team = index.get(key);
+        if (team !== undefined && (!allowed || allowed.includes(team))) return team;
+        if (typeof key === "string") inactive.push(pos === undefined ? { slot, key } : { slot, pos, key });
+        return -1;
+      };
+      if (playoffs) {
+        const picks = [];
+        const feeders = [[0, 1], [2, 3], [4, 5]];
+        for (let slot = 0; slot < 7; slot++) {
+          const allowed = slot < 4 ? (quarterfinals[slot] || []) : feeders[slot - 4].map((i) => picks[i]);
+          picks[slot] = project(c.picks[slot], slot, undefined, allowed);
+        }
+        card.picks = picks;
+      } else {
+        card.slots = c.slots.map((group, slot) => group.map((key, pos) => project(key, slot, pos)));
+      }
+      if (inactive.length) held.set(card, inactive);
+      return card;
+    });
+    return { cards, held };
+  }
+
+  /** Rebuild canonical keyed cards and consume held entries overwritten by edits or removed cards.
+   * An active pick replaces a held pick in the same position. Untouched empty positions retain
+   * their held picks. Before merging, delete a card's held metadata for a clear-all, or filter
+   * its entries for a scoped clear that should also affect inactive picks.
+   */
+  function mergeStageCards(cards, held, keys) {
+    const keyed = cardsToKeys(cards, keys);
+    const live = new Set(cards);
+    for (const card of held.keys()) if (!live.has(card)) held.delete(card);
+    cards.forEach((card, i) => {
+      const inactive = held.get(card);
+      if (!inactive) return;
+      const saved = keyed[i];
+      const remaining = inactive.filter(({ slot, pos, key }) => {
+        const row = pos === undefined ? saved.picks : saved.slots?.[slot];
+        const col = pos === undefined ? slot : pos;
+        if (!row || row[col] !== null) return false;
+        row[col] = key;
+        return true;
+      });
+      if (remaining.length) held.set(card, remaining);
+      else held.delete(card);
+    });
+    return keyed;
   }
 
   /**
@@ -80,13 +162,13 @@
     const parse = (text) => {
       try { return JSON.parse(text || "null"); } catch { return null; }
     };
-    const readRaw = (key) => {
-      if (!backend) return null;
-      try { return parse(backend.getItem(key)); } catch { store.available = false; return null; }
+    const readRaw = (key, unreadable = null) => {
+      if (!backend) return unreadable;
+      try { return parse(backend.getItem(key)); } catch { store.available = false; return unreadable; }
     };
-    const read = (key) => {
-      const obj = readRaw(key);
-      if (obj && obj.v > STORE_VERSION) { store.newerData = true; return null; }
+    const read = (key, unreadable = null) => {
+      const obj = readRaw(key, unreadable);
+      if (obj && obj.v > STORE_VERSION) { store.newerData = true; return unreadable; }
       return obj;
     };
     const write = (key, obj) => {
@@ -107,18 +189,27 @@
     store.readStage = (eventId, stageId) => read(stageKey(eventId, stageId));
     store.writeStage = (eventId, stageId, obj) => write(stageKey(eventId, stageId), obj);
 
-    /** Restores explicit what-if pins as a Map(matchKey -> winner index), empty if no draft can be read. */
-    store.readBracketDraft = (eventId, stageId, keys) => {
-      const draft = read(bracketDraftKey(eventId, stageId));
-      const pins = draft && draft.pins;
-      return resultsFromKeys(Array.isArray(pins) ? pins.filter((r) => r
-        && Number.isSafeInteger(r.round) && r.round > 0
-        && typeof r.a === "string" && typeof r.b === "string" && r.a !== r.b
-        && (r.winner === r.a || r.winner === r.b)) : [], keys);
+    const unreadDrafts = new Set(), unreadableDraft = Symbol();
+    /** Read all valid keyed pins, including inactive ones. Null means unreadable; [] means no pins. */
+    store.readBracketDraftKeys = (eventId, stageId) => {
+      const key = bracketDraftKey(eventId, stageId);
+      const draft = read(key, unreadableDraft);
+      if (draft === unreadableDraft) { unreadDrafts.add(key); return null; }
+      unreadDrafts.delete(key);
+      return Array.isArray(draft?.pins) ? draft.pins.filter(isKeyedResult) : [];
     };
+    /** Replace the whole draft. A failed hydration requires a successful reread before replacement. */
+    store.writeBracketDraftKeys = (eventId, stageId, pins) => {
+      const key = bracketDraftKey(eventId, stageId);
+      return !unreadDrafts.has(key) && write(key, { pins: pins.filter(isKeyedResult) });
+    };
+
+    /** Restores explicit what-if pins as a Map(matchKey -> winner index), empty if no draft can be read. */
+    store.readBracketDraft = (eventId, stageId, keys) =>
+      resultsFromKeys(store.readBracketDraftKeys(eventId, stageId), keys);
     /** Saves only explicit pins; an empty Map clears the draft. Returns false if it could not be saved. */
     store.writeBracketDraft = (eventId, stageId, pins, keys) =>
-      write(bracketDraftKey(eventId, stageId), { pins: resultsToKeys(pins, keys) });
+      store.writeBracketDraftKeys(eventId, stageId, resultsToKeys(pins, keys));
 
     /** Upgrades version-1 data for every stage of an event (copy-only for legacy keys). */
     store.migrate = (event) => {
@@ -239,5 +330,9 @@
     return { cards, added, skipped };
   }
 
-  return { STORE_VERSION, SETTING_FIELDS, createStore, CARDS_KIND, exportCards, toShareCode, parseCardsImport, mergeCards, mergeResults, resultsToKeys, resultsFromKeys, cardsToKeys, cardsFromKeys };
+  return {
+    STORE_VERSION, SETTING_FIELDS, createStore, CARDS_KIND, exportCards, toShareCode, parseCardsImport, mergeCards,
+    mergeResults, resultsToKeys, resultsFromKeys, partitionStageResults, mergeStageResults,
+    cardsToKeys, cardsFromKeys, partitionStageCards, mergeStageCards,
+  };
 });
