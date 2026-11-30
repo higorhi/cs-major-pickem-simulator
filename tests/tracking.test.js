@@ -108,7 +108,8 @@ function testApp() {
     tally: () => [],
   };
   const window = {
-    MajorSim: S, MajorI18n: { t: () => "", fmtInt: String },
+    MajorSim: S, MajorI18n: { t: (key, values) => key === "status.bracketProgress" ? `${values.done} / ${values.total}` : "",
+          fmtInt: String, fmtPct: (fraction) => `${Math.round(fraction * 100)}%` },
     matchMedia: () => ({ matches: false, addEventListener() {} }),
   };
   const document = {
@@ -152,7 +153,7 @@ function testApp() {
     for (let i = 0; i < 100; i++) { if (!(await step())) return; }
     assert.fail("simulation did not settle");
   }
-  return { App, state, sims, paints, applied, step, drain,
+  return { App, state, sims, paints, applied, step, drain, nodes,
     setRange: (value) => { range = value; App.timelineRange = () => range; }, setPage: (value) => { page = value; } };
 }
 
@@ -579,8 +580,26 @@ test("a comparison only holds the header height when wrapping is temporary", () 
   assert.equal(width.effect.target, panel);
 });
 
+test("header progress follows a shared run and stays hidden on cache hits", async () => {
+  const { App, state, nodes, drain } = testApp();
+  const original = App.getRun(new Map()); // tracking can launch the run before the foreground request
+  App.requestMany(0);
+  assert.equal(nodes.get("bannerSimulation").hidden, false);
+  assert.equal(nodes.get("bannerSimProgress").value, 0.2);
+  assert.equal(nodes.get("bannerSimFill").style.clipPath, "inset(0 80% 0 0)");
+  assert.equal(nodes.get("bannerSimProgress").ariaValueText, "1 / 5");
+  assert.equal(nodes.get("bannerSimulation").title, "1 / 5");
+  assert.equal(nodes.get("bannerSimPercent").textContent, "20%");
+  await drain();
+  await original;
+  assert.equal(nodes.get("bannerSimulation").hidden, true);
+  state.many.pendingKey = null;
+  App.requestMany(0);
+  assert.equal(nodes.get("bannerSimulation").hidden, true);
+});
+
 test("runMany does not apply an old result during the next run's debounce", async () => {
-  const { App, state, applied, step, drain } = testApp();
+  const { App, state, applied, step, drain, nodes } = testApp();
   App.requestMany(0);
   await step();
   state.replay = 1;
@@ -588,7 +607,10 @@ test("runMany does not apply an old result during the next run's debounce", asyn
   await drain();
   assert.deepEqual(applied, []);
   assert.ok(App.cachedRun(new Map()));
+  assert.equal(nodes.get("bannerSimulation").hidden, false);
+  assert.equal(nodes.get("bannerSimProgress").value, 0, "the superseded run cannot update the banner");
   await step(350);
   await drain();
   assert.deepEqual(applied, [App.sweepKey()]);
+  assert.equal(nodes.get("bannerSimulation").hidden, true);
 });

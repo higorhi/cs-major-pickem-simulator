@@ -7,6 +7,15 @@
   const trend = { token: 0 };
   const W = 132, H = 38, PAD = 5;
   const compact = window.matchMedia("(max-width: 600px)");
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const landings = new WeakMap();
+  function cancelLanding(dot) {
+    landings.get(dot)?.cancel();
+    landings.delete(dot);
+  }
+  reduceMotion.addEventListener("change", ({ matches }) => {
+    if (matches) document.querySelectorAll("#cards .spark circle").forEach(cancelLanding);
+  });
   compact.addEventListener("change", () => {
     document.querySelectorAll(".trend-inspect").forEach((panel) => { panel.hidden = !compact.matches; });
   });
@@ -48,7 +57,32 @@
     setText(panel.lastElementChild, active?.getAttribute("aria-label") ?? "");
   }
 
-  function updateSparkline(el, values, view, color, labels, tracking) {
+  function updateSparkDot(dot, [x, y], i, pending, selected, color, wasVisible) {
+    const { setAttr } = App.trackingTicket;
+    const wasPending = dot.classList.contains("pending");
+    const oldX = dot.getAttribute("cx"), oldY = dot.getAttribute("cy");
+    const moved = oldX !== x || oldY !== y;
+    let from;
+    if (!reduceMotion.matches && wasVisible && !pending && dot.animate && oldX != null && (wasPending || moved)) {
+      // Already-known dots can move too when a new forecast rescales the chart.
+      const transform = getComputedStyle(dot).transform;
+      const offset = transform === "none" ? null : new DOMMatrixReadOnly(transform);
+      from = `translate(${+oldX + (offset?.m41 ?? 0) - +x}px, ${+oldY + (offset?.m42 ?? 0) - +y}px)`;
+    }
+    if (pending || moved || !wasVisible) cancelLanding(dot);
+    dot.classList.toggle("cur", selected);
+    dot.classList.toggle("pending", pending);
+    dot.classList.toggle("landed", !pending && (wasPending || dot.classList.contains("landed")));
+    const delay = pending ? -i * 135 : i === 0 ? 0 : 110 + (i - 1) * 45;
+    setAttr(dot, "style", `${pending ? "" : `fill:${color};`}--spark-delay:${delay}ms`);
+    setAttr(dot, "cx", x); setAttr(dot, "cy", y);
+    setAttr(dot, "r", selected ? "4.2" : pending ? "2.4" : "2.6");
+    if (from) landings.set(dot, dot.animate([{ transform: from }, { transform: "translate(0, 0)" }],
+      { duration: 280, easing: "cubic-bezier(.25, .1, .25, 1)" }));
+  }
+
+  function updateSparkline(el, values, view, color, labels) {
+    const chartWasVisible = !el.hidden;
     el.hidden = values.length < 2;
     if (el.hidden) return;
     const { setAttr, setText } = App.trackingTicket;
@@ -77,7 +111,11 @@
       button.dataset.trendPoint = String(dots.children.length);
       buttons.append(button);
       dot.append(make("title")); dots.append(dot);
-      if (dots.children.length > 1) lines.append(make("polyline"));
+      if (dots.children.length > 1) {
+        const line = make("polyline");
+        line.setAttribute("pathLength", "1");
+        lines.append(line);
+      }
     }
     const known = values.filter((v) => v != null);
     const lo = Math.min(...known, 1), span = Math.max(0.05, Math.max(...known, 0) - lo);
@@ -89,6 +127,7 @@
     for (const [i, dot] of [...dots.children].entries()) {
       const point = points[i], button = buttons.children[i];
       button.hidden = !point;
+      const wasVisible = chartWasVisible && !dot.hasAttribute("hidden");
       dot.toggleAttribute("hidden", !point);
       if (i > 0) {
         const line = lines.children[i - 1];
@@ -96,16 +135,16 @@
         line.toggleAttribute("hidden", !visible);
         if (visible) {
           setAttr(line, "points", `${points[i - 1].join(",")} ${point.join(",")}`);
-          setAttr(line, "style", `stroke:${color}`);
+          setAttr(line, "style", `stroke:${color};--spark-delay:${(i - 1) * 45}ms`);
         }
       }
-      if (!point) continue;
+      if (!point) {
+        cancelLanding(dot);
+        dot.classList.remove("pending", "landed");
+        continue;
+      }
       const pending = values[i] == null, selected = view === i;
-      dot.classList.toggle("cur", selected);
-      dot.classList.toggle("pending", pending);
-      setAttr(dot, "style", `${pending ? "" : `fill:${color};`}${tracking ? "animation:none;" : ""}`);
-      setAttr(dot, "cx", point[0]); setAttr(dot, "cy", point[1]);
-      setAttr(dot, "r", selected ? "4.2" : pending ? "2.4" : "2.6");
+      updateSparkDot(dot, point, i, pending, selected, color, wasVisible);
       const label = pending ? t("trend.pending", { point: labels[i] }) : `${labels[i]}: ${pct(values[i])}`;
       setText(dot.firstElementChild, label);
       setText(button, labels[i]);
@@ -150,7 +189,7 @@
     els.forEach((el) => {
       const line = series.get(+el.dataset.card);
       if (!line) { el.hidden = true; return; }
-      updateSparkline(el, line.values.slice(0, sparkPoints.length), sparkView, line.color, labels, !!tracking);
+      updateSparkline(el, line.values.slice(0, sparkPoints.length), sparkView, line.color, labels);
     });
   }
 

@@ -94,8 +94,24 @@
   /** Win probability of a over b for a single signal (nats array), as Bo1. */
   const pairProb = (nats, a, b) => logistic(nats[a] - nats[b]);
 
+  /** Pick by raw VRS, using the input seed order for ties. Return stable team keys. */
+  function upsetPreviewPair(teams) {
+    if (teams.length < 2 || !teams.every((team) => Number.isFinite(team.vrs))) return null;
+    return rankRatingScores(teams, "vrs").order.slice(0, 2).map((i) => teams[i].key);
+  }
+
+  /** Evaluate the same seeded field and blended Bo1 model at each slider step. */
+  function upsetPreviewCurve(teams, settings, adjusts, [a, b], { min, max, step }) {
+    const samples = [];
+    for (let scale = min; scale <= max; scale += step) {
+      const p = buildModel(teams, { ...settings, vrsScale: scale }, adjusts).prob[a][b];
+      samples.push({ scale, a: p, b: 1 - p });
+    }
+    return samples;
+  }
+
   return {
-    GLICKO_G, DEFAULT_SETTINGS, rankRatingScores,
+    GLICKO_G, DEFAULT_SETTINGS, rankRatingScores, upsetPreviewPair, upsetPreviewCurve,
     eloToNats, natsToElo, logistic,
     calibrateHltvScale, vrsHltvCorrelation, buildModel, pairProb,
   };

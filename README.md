@@ -14,7 +14,9 @@
 - **Enter results** from the timeline: a short list of the round’s matches; simulations and cards update right away. Shipped results (finished stages) are read-only; a model check scores each ranking blend against them.
 - **Bracket**: pick winners to reveal later matches, or turn on **Show projected results** to preview how the favorites would advance. What-if picks are saved per event and stage in this browser, not in the HTML file. Historical replay is read-only.
 - **Odds**: finish (or round) odds, insights, whose fate depends on the ranking, and the model check.
-- **Model lab**: upsets level, ranking trust, bracket count and seed, team adjustments, ratings, head-to-head and the ranking-bias explainer.
+- **Simulation progress**: a blue fill moves across the header while the current odds are calculating. The subtitle shows the percentage, with the bracket count available on hover or to screen readers.
+- **Model lab**: upsets level with a live Bo1 preview of the selected stage’s two highest-VRS teams, ranking trust, bracket count and seed, editable team adjustments, head-to-head and the ranking-bias explainer.
+- **Teams**: published global VRS and HLTV ranks and points at invite time, sortable for the selected stage or the entire Major. Hover or focus a logo tile to preview the lineup. Open it for points, sources, confirmed stand-ins, and read-only stage model strength when available.
 - Glass interface with the CS2 logo and a blurred backdrop; liquid refraction in Chromium; motion respects “reduce motion”.
 
 ## Run
@@ -32,6 +34,8 @@ An event file describes one Major and all its stages. Create `events/<your-event
 `<script src="events/<your-event>.js"></script>` line in `index.html` after `js/events.js` and before `js/app.js`.
 
 - `teams`: every team in the event, by short key, with `name`, `logo` and an optional `adjust` (manual Elo tweak for the whole event).
+- `majorRankings` (optional, display-only): `vrs` and `hltv` each provide `{ asOf, source: { label, url }, entries: { [teamKey]: { rank?, points? } } }`. Use the global VRS invite edition and the closest global HLTV edition before the Major opens (earlier if tied). These same editions apply to both Teams scopes and never replace stage model points. Omit values the edition does not verify.
+- `majorRoster` (optional, display-only): by team key, `{ asOf, sources: [{ label, url }], players: [{ name, standIn?, replaces? }], corrections? }`. Bundle a dated, sourced playing five per team. An optional correction has its own date, sources and playing five, and can specify a `stage` ID. Use ISO dates and HTTP(S) source links; leave unverified lineups out rather than filling them with current rosters.
 - `stages[]`: in play order. Each has an `id`, a `label`, a `startDate` (first match, `YYYY-MM-DD`) and a `type` (`swiss` or `playoffs`).
   - `seeds`: team keys, best seed first (16 for Swiss, 8 for playoffs), or `null`. A valid explicit list always wins over qualification; without either source the stage stays unset.
   - `qualification` (optional): `{ from: "stage-2", invites: [/* eight team keys in seed order */] }` for a Swiss destination, or `{ from: "stage-3" }` for playoffs. The source must be an earlier Swiss stage. Once its 33 real fixtures settle, the eight qualifiers follow the invites (if any), ordered by record, then final Buchholz (opponents’ final wins minus losses), then initial seed. A team cannot appear as both an invite and a qualifier.
@@ -41,6 +45,8 @@ An event file describes one Major and all its stages. Create `events/<your-event
   - `cards` (optional): default Pick’Em cards by team key.
 
 Invalid field definitions fail validation; invalid bundled result entries are ignored with a warning.
+
+Singapore’s Teams data covers all 32 teams in both November 2 global editions. Its November 30 lineup snapshot uses the [HLTV Major coverage hub](https://www.hltv.org/major), its stage lineup pages, and dated substitution reporting. The published playing fives include five confirmed stand-ins, not unused reserves or coaches.
 
 `MajorSim.resolveEvent(event, savedResultsForStage)` returns a `Map` by stage ID. Pass the full saved team-key results for each stage, not a replay subset. Each view has settled `results` and its valid bundled subset `shippedResults` (both maps from match key to winner index), `warnings` for rejected entries, and `replaced` match keys for saved winners overridden by bundled winners. `inactiveResults` contains the original, well-formed saved rows whose field or fixture is unavailable; the resolver does not write or discard saved data. `qualifiers` is the final ordered list of team keys for a completed Swiss stage, otherwise `null`. `qualification` is `null` without a dependency; otherwise `{ from, settled, reason? }` describes whether the destination field can open (an explicit list bypasses the dependency). A view with teams but `ratingReady: false` has `null` for both ratings on every team. `stageView(event, stageId)` remains a static, bundled-only lookup.
 

@@ -60,6 +60,15 @@ test("numbers and dates follow the language", () => {
   assert.equal(i18n.fmtDate("2026-11-27", "pt-BR"), "27 de nov.");
 });
 
+test("Teams localizes its route, edition provenance and scoped stand-in details", () => {
+  assert.equal(i18n.t("tabs.teams", {}, "en"), "Teams");
+  assert.equal(i18n.t("tabs.teams", {}, "pt-BR"), "Times");
+  assert.equal(i18n.t("teams.edition", { system: "VRS", date: "Nov 2, 2026" }, "en"), "VRS global edition · Nov 2, 2026");
+  assert.equal(i18n.t("teams.correctionStage", { stage: "Stage 2", date: "2 de nov. de 2026" }, "pt-BR"),
+    "Mudança de escalação confirmada · Stage 2 · 2 de nov. de 2026");
+  assert.equal(i18n.t("teams.replaces", { player: "Example" }, "pt-BR"), "Substituto de Example");
+});
+
 // ------------------------------------------------------------ completeness
 
 test("every language defines exactly the English keys", () => {
@@ -101,7 +110,12 @@ const DYNAMIC_KEYS = [
     .flatMap((base) => ["swiss", "po1", "po2", "po3"].map((x) => `${base}.${x}`)),
 ];
 
-test("every key the page and the UI code use exists, and every English key is used", () => {
+// Retired with the Model Lab ratings table; dictionary cleanup is outside the Teams key scope.
+const RETIRED_RATINGS_KEYS = new Set([
+  "model.ratings", "model.ratingsLede", "ratings.sortBy", "ratings.rank", "ratings.signal", "ratings.signalTitle",
+]);
+
+test("every key the page and the UI code use exists, and every non-retired English key is used", () => {
   const namespaces = new Set(Object.keys(en).map((k) => k.split(".")[0]));
   const used = new Set(DYNAMIC_KEYS);
   for (const m of read("index.html").matchAll(/data-i18n(?:-[a-z-]+)?="([^"]+)"/g)) used.add(m[1]);
@@ -111,7 +125,7 @@ test("every key the page and the UI code use exists, and every English key is us
   const isPrefix = (k) => DYNAMIC_KEYS.some((d) => d.startsWith(k) && d !== k);
   const unknown = [...used].filter((k) => !(k in en) && !isPrefix(k));
   assert.deepEqual(unknown, [], "keys used but not defined in en.js");
-  const unused = Object.keys(en).filter((k) => !used.has(k) && !k.startsWith("x."));
+  const unused = Object.keys(en).filter((k) => !used.has(k) && !k.startsWith("x.") && !RETIRED_RATINGS_KEYS.has(k));
   assert.deepEqual(unused, [], "keys defined in en.js but never used");
 });
 

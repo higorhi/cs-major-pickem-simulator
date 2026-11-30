@@ -21,17 +21,64 @@
   sources: [
     { label: "Valve Major supplemental rulebook", url: "https://github.com/ValveSoftware/counter-strike_rules_and_regs/blob/main/major-supplemental-rulebook.md" },
   ],
+  // Published global ranks and points, not stage ratings or seed positions.
+  majorRankings: {
+    vrs: {
+      asOf: "2026-11-02",
+      source: { label: "Valve global ranking (HLTV archive)", url: "https://www.hltv.org/valve-ranking/teams/2026/november/2" },
+      entries: {
+        mouz: { rank: 1, points: 1960 }, vitality: { rank: 2, points: 1922 },
+        furia: { rank: 3, points: 1912 }, aurora: { rank: 4, points: 1860 },
+        spirit: { rank: 5, points: 1842 }, betboom: { rank: 6, points: 1786 },
+        falcons: { rank: 7, points: 1764 }, fut: { rank: 8, points: 1721 },
+        legacy: { rank: 9, points: 1662 }, nemiga: { rank: 10, points: 1650 },
+        g2: { rank: 11, points: 1616 }, "1win": { rank: 12, points: 1598 },
+        navi: { rank: 13, points: 1589 }, astralis: { rank: 14, points: 1572 },
+        nip: { rank: 15, points: 1564 }, parivision: { rank: 16, points: 1560 },
+        "the-mongolz": { rank: 17, points: 1554 }, heroic: { rank: 18, points: 1548 },
+        mibr: { rank: 19, points: 1546 }, faze: { rank: 20, points: 1539 },
+        liquid: { rank: 21, points: 1528 }, "eternal-fire": { rank: 22, points: 1513 },
+        "100-thieves": { rank: 23, points: 1511 }, "9z": { rank: 24, points: 1490 },
+        m80: { rank: 25, points: 1489 }, dendele: { rank: 29, points: 1466 },
+        imperial: { rank: 35, points: 1406 }, wildcard: { rank: 38, points: 1391 },
+        "bc-game": { rank: 45, points: 1337 }, flyquest: { rank: 48, points: 1318 },
+        "chinggis-warriors": { rank: 55, points: 1272 }, "lynn-vision": { rank: 56, points: 1267 },
+      },
+    },
+    hltv: {
+      asOf: "2026-11-02",
+      source: { label: "HLTV World Ranking", url: "https://www.hltv.org/ranking/teams/2026/november/2" },
+      entries: {
+        furia: { rank: 1, points: 944 }, vitality: { rank: 2, points: 897 },
+        spirit: { rank: 3, points: 818 }, mouz: { rank: 4, points: 777 },
+        aurora: { rank: 5, points: 588 }, falcons: { rank: 6, points: 477 },
+        betboom: { rank: 7, points: 392 }, fut: { rank: 8, points: 380 },
+        nemiga: { rank: 9, points: 351 }, navi: { rank: 10, points: 314 },
+        g2: { rank: 11, points: 288 }, legacy: { rank: 12, points: 262 },
+        parivision: { rank: 13, points: 195 }, mibr: { rank: 14, points: 182 },
+        "the-mongolz": { rank: 15, points: 172 }, "1win": { rank: 16, points: 158 },
+        "9z": { rank: 17, points: 147 }, liquid: { rank: 18, points: 128 },
+        astralis: { rank: 19, points: 123 }, faze: { rank: 20, points: 120 },
+        m80: { rank: 21, points: 104 }, "eternal-fire": { rank: 22, points: 104 },
+        nip: { rank: 23, points: 103 }, heroic: { rank: 26, points: 89 },
+        dendele: { rank: 31, points: 67 }, "100-thieves": { rank: 33, points: 64 },
+        wildcard: { rank: 44, points: 41 }, "lynn-vision": { rank: 46, points: 37 },
+        "bc-game": { rank: 49, points: 36 }, imperial: { rank: 50, points: 35 },
+        flyquest: { rank: 60, points: 20 }, "chinggis-warriors": { rank: 65, points: 19 },
+      },
+    },
+  },
   teams: {
     "fut": { name: "FUT", logo: "assets/logos/fut.png" },
     "nemiga": { name: "Nemiga", logo: "assets/logos/nemiga.png" },
     "g2": { name: "G2", logo: "assets/logos/g2.png" },
     "1win": { name: "1win", logo: "assets/logos/1win.png" },
     "navi": { name: "NAVI", logo: "assets/logos/navi.png" },
-    "astralis": { name: "Astralis", logo: "assets/logos/astralis.png", adjust: -30 },
+    "astralis": { name: "Astralis", logo: "assets/logos/astralis.png" },
     "the-mongolz": { name: "The MongolZ", logo: "assets/logos/the-mongolz.png" },
     "mibr": { name: "MIBR", logo: "assets/logos/mibr.png" },
-    "flyquest": { name: "FlyQuest", logo: "assets/logos/flyquest.png", adjust: 31 },
-    "nip": { name: "NIP", logo: "assets/logos/nip.png", adjust: 24 },
+    "flyquest": { name: "FlyQuest", logo: "assets/logos/flyquest.png" },
+    "nip": { name: "NIP", logo: "assets/logos/nip.png" },
     "liquid": { name: "Liquid", logo: "assets/logos/liquid.png" },
     "eternal-fire": { name: "Eternal Fire", logo: "assets/logos/eternal-fire.png" },
     "parivision": { name: "PARIVISION", logo: "assets/logos/parivision.png" },
@@ -54,6 +101,187 @@
     "falcons": { name: "Falcons", logo: "assets/logos/falcons.png" },
     "furia": { name: "FURIA", logo: "assets/logos/furia.png" },
     "legacy": { name: "Legacy", logo: "assets/logos/legacy.png" },
+  },
+  // Playing fives captured from HLTV's Singapore coverage hub (https://www.hltv.org/major)
+  // and its event pages. Unused registered reserves and coaches are not part of these fives.
+  majorRoster: {
+    "nip": {
+      asOf: "2026-11-30",
+      sources: [{ label: "HLTV Singapore Stage 1 lineups", url: "https://www.hltv.org/events/9303/pgl-major-singapore-2026-stage-1" }],
+      players: [{ name: "stavn" }, { name: "sjuush" }, { name: "Krimbo" }, { name: "adamb" }, { name: "xKacpersky" }],
+    },
+    "parivision": {
+      asOf: "2026-11-30",
+      sources: [{ label: "HLTV Singapore Stage 1 lineups", url: "https://www.hltv.org/events/9303/pgl-major-singapore-2026-stage-1" }],
+      players: [{ name: "HObbit" }, { name: "FL1T" }, { name: "Jame" }, { name: "xiELO" }, { name: "zweih" }],
+    },
+    "heroic": {
+      asOf: "2026-11-30",
+      sources: [{ label: "HLTV Singapore Stage 1 lineups", url: "https://www.hltv.org/events/9303/pgl-major-singapore-2026-stage-1" }],
+      players: [{ name: "Brollan" }, { name: "nilo" }, { name: "susp" }, { name: "MartinezSa" }, { name: "Chr1zN" }],
+    },
+    "faze": {
+      asOf: "2026-11-30",
+      sources: [{ label: "HLTV Singapore Stage 1 lineups", url: "https://www.hltv.org/events/9303/pgl-major-singapore-2026-stage-1" }],
+      players: [{ name: "frozen" }, { name: "Twistzz" }, { name: "Neityu" }, { name: "jcobbb" }, { name: "JBOEN" }],
+    },
+    "liquid": {
+      asOf: "2026-11-30",
+      sources: [{ label: "HLTV Singapore Stage 1 lineups", url: "https://www.hltv.org/events/9303/pgl-major-singapore-2026-stage-1" }],
+      players: [{ name: "NAF" }, { name: "EliGE" }, { name: "malbsMd" }, { name: "JT" }, { name: "Jorko" }],
+    },
+    "eternal-fire": {
+      asOf: "2026-11-30",
+      sources: [{ label: "HLTV Singapore Stage 1 lineups", url: "https://www.hltv.org/events/9303/pgl-major-singapore-2026-stage-1" }],
+      players: [{ name: "MisteM" }, { name: "regali" }, { name: "soulfly" }, { name: "Kvem" }, { name: "jottAAA" }],
+    },
+    "100-thieves": {
+      asOf: "2026-11-30",
+      sources: [{ label: "HLTV Singapore Stage 1 lineups", url: "https://www.hltv.org/events/9303/pgl-major-singapore-2026-stage-1" }],
+      players: [{ name: "device" }, { name: "rain" }, { name: "Gizmy" }, { name: "sirah" }, { name: "poiii" }],
+    },
+    "9z": {
+      asOf: "2026-11-30",
+      sources: [
+        { label: "HLTV Singapore Stage 1 lineups", url: "https://www.hltv.org/events/9303/pgl-major-singapore-2026-stage-1" },
+        { label: "HLTV: 9z confirm history as Major stand-in (Nov 7)", url: "https://www.hltv.org/news/45940/9z-bench-meyern-add-history-as-major-stand-in" },
+      ],
+      players: [{ name: "max" }, { name: "dgt" }, { name: "luchov" }, { name: "history", standIn: true, replaces: "meyern" }, { name: "HUASOPEEK" }],
+    },
+    "m80": {
+      asOf: "2026-11-30",
+      sources: [{ label: "HLTV Singapore Stage 1 lineups", url: "https://www.hltv.org/events/9303/pgl-major-singapore-2026-stage-1" }],
+      players: [{ name: "slaxz-" }, { name: "Swisher" }, { name: "s1n" }, { name: "JBa" }, { name: "Lake" }],
+    },
+    "dendele": {
+      asOf: "2026-11-30",
+      sources: [{ label: "HLTV Singapore Stage 1 lineups", url: "https://www.hltv.org/events/9303/pgl-major-singapore-2026-stage-1" }],
+      players: [{ name: "gafolo" }, { name: "koala" }, { name: "maxxkor" }, { name: "rdnzao" }, { name: "doc" }],
+    },
+    "imperial": {
+      asOf: "2026-11-30",
+      sources: [{ label: "HLTV Singapore Stage 1 lineups", url: "https://www.hltv.org/events/9303/pgl-major-singapore-2026-stage-1" }],
+      players: [{ name: "chelo" }, { name: "VINI" }, { name: "decenty" }, { name: "noway" }, { name: "saadzin" }],
+    },
+    "wildcard": {
+      asOf: "2026-11-30",
+      sources: [{ label: "HLTV Singapore Stage 1 lineups", url: "https://www.hltv.org/events/9303/pgl-major-singapore-2026-stage-1" }],
+      players: [{ name: "nEMANHA" }, { name: "Cxzi" }, { name: "reck" }, { name: "HexT" }, { name: "fr3nd" }],
+    },
+    "bc-game": {
+      asOf: "2026-11-30",
+      sources: [{ label: "HLTV Singapore Stage 1 lineups", url: "https://www.hltv.org/events/9303/pgl-major-singapore-2026-stage-1" }],
+      players: [{ name: "s1mple" }, { name: "Magisk" }, { name: "asap" }, { name: "Senzu" }, { name: "mzinho" }],
+    },
+    "flyquest": {
+      asOf: "2026-11-30",
+      sources: [{ label: "HLTV Singapore Stage 1 lineups", url: "https://www.hltv.org/events/9303/pgl-major-singapore-2026-stage-1" }],
+      players: [{ name: "jks" }, { name: "aliStair" }, { name: "INS" }, { name: "Vexite" }, { name: "nettik" }],
+    },
+    "chinggis-warriors": {
+      asOf: "2026-11-30",
+      sources: [{ label: "HLTV Singapore Stage 1 lineups", url: "https://www.hltv.org/events/9303/pgl-major-singapore-2026-stage-1" }],
+      players: [{ name: "sk0R" }, { name: "ROUX" }, { name: "cool4st" }, { name: "fury5k" }, { name: "tikuak" }],
+    },
+    "lynn-vision": {
+      asOf: "2026-11-30",
+      sources: [{ label: "HLTV Singapore Stage 1 lineups", url: "https://www.hltv.org/events/9303/pgl-major-singapore-2026-stage-1" }],
+      players: [{ name: "Westmelon" }, { name: "z4KR" }, { name: "Starry" }, { name: "EmiliaQAQ" }, { name: "C4LLM3SU3" }],
+    },
+    "fut": {
+      asOf: "2026-11-30",
+      sources: [
+        { label: "HLTV Singapore Stage 2 lineups", url: "https://www.hltv.org/events/9304/pgl-major-singapore-2026-stage-2" },
+        { label: "HLTV: PGL reveals Singapore Major rosters (Nov 9)", url: "https://www.hltv.org/news/45950/pgl-reveals-singapore-major-rosters" },
+      ],
+      players: [{ name: "SunPayus", standIn: true, replaces: "cmtry" }, { name: "xfl0ud" }, { name: "dem0n" }, { name: "Krabeni" }, { name: "dziugss" }],
+    },
+    "nemiga": {
+      asOf: "2026-11-30",
+      sources: [{ label: "HLTV Singapore Stage 2 lineups", url: "https://www.hltv.org/events/9304/pgl-major-singapore-2026-stage-2" }],
+      players: [{ name: "KaiR0N-" }, { name: "Xant3r" }, { name: "robo" }, { name: "khaN" }, { name: "syph0" }],
+    },
+    "g2": {
+      asOf: "2026-11-30",
+      sources: [{ label: "HLTV Singapore Stage 2 lineups", url: "https://www.hltv.org/events/9304/pgl-major-singapore-2026-stage-2" }],
+      players: [{ name: "huNter-" }, { name: "NertZ" }, { name: "r1nkle" }, { name: "HeavyGod" }, { name: "MATYS" }],
+    },
+    "1win": {
+      asOf: "2026-11-30",
+      sources: [{ label: "HLTV Singapore Stage 2 lineups", url: "https://www.hltv.org/events/9304/pgl-major-singapore-2026-stage-2" }],
+      players: [{ name: "Ax1Le" }, { name: "nafany" }, { name: "BELCHONOKK" }, { name: "fame" }, { name: "ArtFr0st" }],
+    },
+    "navi": {
+      asOf: "2026-11-30",
+      sources: [{ label: "HLTV Singapore Stage 2 lineups", url: "https://www.hltv.org/events/9304/pgl-major-singapore-2026-stage-2" }],
+      players: [{ name: "Aleksib" }, { name: "iM" }, { name: "b1t" }, { name: "w0nderful" }, { name: "makazze" }],
+    },
+    "astralis": {
+      asOf: "2026-11-30",
+      sources: [
+        { label: "HLTV Singapore Stage 2 lineups", url: "https://www.hltv.org/events/9304/pgl-major-singapore-2026-stage-2" },
+        { label: "HLTV: Astralis confirm Anlelele loan for the Major (Nov 7)", url: "https://www.hltv.org/news/45939/official-anlelele-joins-astralis-on-loan-for-major" },
+        { label: "HLTV: PGL reveals Singapore Major rosters (Nov 9)", url: "https://www.hltv.org/news/45950/pgl-reveals-singapore-major-rosters" },
+      ],
+      // PGL's roster lists jabbi's spot; cmtry was the ineligible regular, not the Major registration.
+      players: [{ name: "phzy" }, { name: "siuhy" }, { name: "Staehr" }, { name: "Anlelele", standIn: true, replaces: "jabbi" }, { name: "ryu" }],
+    },
+    "mibr": {
+      asOf: "2026-11-30",
+      sources: [{ label: "HLTV Singapore Stage 2 lineups", url: "https://www.hltv.org/events/9304/pgl-major-singapore-2026-stage-2" }],
+      players: [{ name: "LNZ" }, { name: "nqz" }, { name: "insani" }, { name: "venomzera" }, { name: "tomaszin" }],
+    },
+    "the-mongolz": {
+      asOf: "2026-11-30",
+      sources: [{ label: "HLTV Singapore Stage 2 lineups", url: "https://www.hltv.org/events/9304/pgl-major-singapore-2026-stage-2" }],
+      players: [{ name: "nin9" }, { name: "bLitz" }, { name: "Techno" }, { name: "910" }, { name: "cobrazera" }],
+    },
+    "mouz": {
+      asOf: "2026-11-30",
+      sources: [{ label: "HLTV Singapore Stage 3 and Playoffs lineups", url: "https://www.hltv.org/events/8302/pgl-major-singapore-2026" }],
+      players: [{ name: "torzsi" }, { name: "Spinx" }, { name: "xertioN" }, { name: "PR" }, { name: "xelex" }],
+    },
+    "vitality": {
+      asOf: "2026-11-30",
+      sources: [
+        { label: "HLTV Singapore Stage 3 and Playoffs lineups", url: "https://www.hltv.org/events/8302/pgl-major-singapore-2026" },
+        { label: "HLTV: PGL reveals Singapore Major rosters (Nov 9)", url: "https://www.hltv.org/news/45950/pgl-reveals-singapore-major-rosters" },
+      ],
+      players: [{ name: "apEX", standIn: true, replaces: "jL" }, { name: "ropz" }, { name: "ZywOo" }, { name: "flameZ" }, { name: "mezii" }],
+    },
+    "aurora": {
+      asOf: "2026-11-30",
+      sources: [{ label: "HLTV Singapore Stage 3 and Playoffs lineups", url: "https://www.hltv.org/events/8302/pgl-major-singapore-2026" }],
+      players: [{ name: "XANTARES" }, { name: "woxic" }, { name: "Jimpphat" }, { name: "kyxsan" }, { name: "Wicadia" }],
+    },
+    "spirit": {
+      asOf: "2026-11-30",
+      sources: [{ label: "HLTV Singapore Stage 3 and Playoffs lineups", url: "https://www.hltv.org/events/8302/pgl-major-singapore-2026" }],
+      players: [{ name: "sh1ro" }, { name: "magixx" }, { name: "tN1R" }, { name: "zont1x" }, { name: "donk" }],
+    },
+    "betboom": {
+      asOf: "2026-11-30",
+      sources: [{ label: "HLTV Singapore Stage 3 and Playoffs lineups", url: "https://www.hltv.org/events/8302/pgl-major-singapore-2026" }],
+      players: [{ name: "Boombl4" }, { name: "zorte" }, { name: "S1ren" }, { name: "d1Ledez" }, { name: "Magnojez" }],
+    },
+    "falcons": {
+      asOf: "2026-11-30",
+      sources: [{ label: "HLTV Singapore Stage 3 and Playoffs lineups", url: "https://www.hltv.org/events/8302/pgl-major-singapore-2026" }],
+      players: [{ name: "karrigan" }, { name: "NiKo" }, { name: "TeSeS" }, { name: "m0NESY" }, { name: "kyousuke" }],
+    },
+    "furia": {
+      asOf: "2026-11-30",
+      sources: [{ label: "HLTV Singapore Stage 3 and Playoffs lineups", url: "https://www.hltv.org/events/8302/pgl-major-singapore-2026" }],
+      players: [{ name: "FalleN" }, { name: "yuurih" }, { name: "YEKINDAR" }, { name: "KSCERATO" }, { name: "molodoy" }],
+    },
+    "legacy": {
+      asOf: "2026-11-30",
+      sources: [
+        { label: "HLTV Singapore Stage 3 and Playoffs lineups", url: "https://www.hltv.org/events/8302/pgl-major-singapore-2026" },
+        { label: "HLTV: PGL reveals Singapore Major rosters (Nov 9)", url: "https://www.hltv.org/news/45950/pgl-reveals-singapore-major-rosters" },
+      ],
+      players: [{ name: "arT" }, { name: "dumau" }, { name: "latto" }, { name: "try" }, { name: "ksloks", standIn: true, replaces: "n1ssim" }],
+    },
   },
   stages: [
     {

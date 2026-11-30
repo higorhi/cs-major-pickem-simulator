@@ -1,0 +1,20 @@
+#upsetPreview { min-width: 0; display: grid; gap: 5px; overflow-wrap: anywhere; }
+#upsetPreview[hidden] { display: none; }
+#upsetPreview p { margin: 0; }
+#upsetHeadToHead { justify-self: start; min-height: 32px; text-align: start; }
+.upset-chart { display: block; width: 100%; max-width: 400px; height: auto; }
+.upset-chart text { fill: var(--muted); font-size: 11px; text-anchor: middle; }
+.upset-chart .upset-y { text-anchor: end; }
+.upset-chart .upset-grid { stroke: var(--line-2); }
+.upset-chart .upset-even { stroke: var(--muted); stroke-dasharray: 3 3; }
+.upset-chart .upset-series { fill: none; stroke-width: 2; stroke-linejoin: round; }
+.upset-chart .upset-a { stroke: var(--accent-2); }
+.upset-chart .upset-b { stroke: var(--warn); stroke-dasharray: 5 3; }
+.upset-chart .upset-reference, .upset-chart .upset-current { stroke: var(--text); fill: none; }
+.upset-chart .upset-reference line { stroke-dasharray: 2 3; }
+.upset-chart .upset-current circle { fill: var(--panel); }
+.upset-chart .upset-current { stroke-width: 1.5; }
+.upset-samples { min-width: 0; font-weight: 400; }
+.upset-samples summary { cursor: pointer; width: fit-content; font-size: .78rem; }
+.upset-samples table { width: 100%; table-layout: fixed; font-variant-numeric: tabular-nums; }
+.upset-samples table :is(th, td) { padding: 4px 6px; white-space: normal; text-align: end; }

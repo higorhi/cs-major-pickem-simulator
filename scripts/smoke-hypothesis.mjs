@@ -167,6 +167,140 @@ try {
   await until(() => evaluate(() => !!window.App?.state.stage && document.readyState === 'complete'), 'app boot');
   await evaluate(setup);
 
+  phase = 'tracking sparkline draws in without replaying on unchanged data';
+  await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+  await evaluate(() => {
+    const { q, check } = smoke;
+    const cachedRun = App.cachedRun, forecast = App.swissForecast;
+    const tracking = App.trackingContext();
+    const chart = () => q('#cards .trend .spark');
+    const draws = () => chart().getAnimations({ subtree: true }).filter(({ animationName }) => animationName === 'spark-draw');
+    try {
+      App.cachedRun = () => null;
+      App.renderTrend(tracking);
+      check(draws().length === 0, 'pending values do not draw invented segments');
+      const dot = chart().querySelector('circle.pending');
+      const bob = dot.getAnimations().find(({ animationName }) => animationName === 'spark-bob');
+      check(!!bob, 'a pending dot bobs');
+      const visualY = (point = dot) => {
+        const { transform } = getComputedStyle(point);
+        return +point.getAttribute('cy') + (transform === 'none' ? 0 : new DOMMatrixReadOnly(transform).m42);
+      };
+      bob.pause();
+      bob.currentTime = 337.5;
+      const beforeLanding = visualY();
+      check(beforeLanding < +dot.getAttribute('cy') - 3, 'the bob visibly lifts the dot');
+      App.cachedRun = (fixed) => ({ trendFixture: .45 + .02 * fixed.size });
+      App.swissForecast = (card, run) => run?.trendFixture != null ? { pAtLeast: run.trendFixture } : forecast(card, run);
+      App.renderTrend(tracking);
+      const started = draws();
+      check(started.length > 0 && q('#cards .spark polyline').getAttribute('pathLength') === '1', 'newly available segments draw in');
+      const landing = dot.getAnimations().find(({ effect }) => effect.getTiming().duration === 280);
+      check(!!landing && !dot.classList.contains('pending'), 'the resolved dot glides to its forecast');
+      landing.pause();
+      landing.currentTime = 0;
+      check(Math.abs(visualY() - beforeLanding) < .25, 'the glide starts at the dot’s current position');
+      App.renderTrend(tracking);
+      check(dot.getAnimations().includes(landing), 'an unchanged render preserves the glide');
+      check(draws().every((animation) => started.includes(animation)), 'repainting does not restart the draw');
+      landing.finish();
+      check(Math.abs(visualY() - +dot.getAttribute('cy')) < .25, 'the dot lands at its exact forecast position');
+      const endpoints = [dot, [...chart().querySelectorAll('circle:not([hidden])')].at(-1)];
+      endpoints.forEach((point) => point.getAnimations().filter(({ effect }) => effect.getTiming().duration === 280).forEach((animation) => animation.finish()));
+      const oldY = endpoints.map((point) => visualY(point));
+      App.cachedRun = (fixed) => ({ trendFixture: .95 - .02 * fixed.size });
+      App.renderTrend(tracking);
+      endpoints.forEach((point, i) => {
+        const glide = point.getAnimations().find(({ effect }) => effect.getTiming().duration === 280);
+        check(!!glide, 'already-known endpoints glide when the chart changes');
+        glide.pause();
+        glide.currentTime = 0;
+        check(Math.abs(visualY(point) - oldY[i]) < .25, 'the endpoint does not snap to its new position');
+        glide.finish();
+        check(Math.abs(visualY(point) - +point.getAttribute('cy')) < .25, 'the endpoint settles at its updated forecast');
+      });
+    } finally {
+      App.cachedRun = cachedRun;
+      App.swissForecast = forecast;
+      App.renderTrend(tracking);
+    }
+  });
+  phase = 'shared probability history reveals new lines and dots once in view';
+  await evaluate(async () => {
+    const { q, check, wait } = smoke;
+    const box = q('#probabilityHistory');
+    const data = { points: [0, 1, 2].map((round) => ({ key: String(round), round, label: `Point ${round}` })), viewing: '2',
+      series: new Map([[0, { name: 'Card A', color: 'blue', values: [.2, .5, .8] }],
+        [1, { name: 'Card B', color: 'orange', values: [.3, .4, .5] }]]) };
+    App.renderProbabilityHistory(null);
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    box.style.marginBlockStart = '120vh';
+    try {
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      App.renderProbabilityHistory(data);
+      const line = box.querySelector('.history-series line'), dot = box.querySelector('.history-series circle');
+      check(getComputedStyle(line).opacity === '0' && getComputedStyle(dot).opacity === '0' && line.getAnimations().length === 0,
+        'first reveal waits while the plot is below the fold');
+      q('#probabilityHistory .history-plane').scrollIntoView({ block: 'center', behavior: 'instant' });
+      const lineDraw = () => line.getAnimations().find(({ id }) => id === 'history-draw');
+      await wait(() => !!lineDraw() && dot.getAnimations().some(({ id }) => id === 'history-point-in'), 'visible chart draws its line and brings in the dots');
+      const draw = lineDraw();
+      draw.pause();
+      draw.currentTime = 190;
+      const offset = parseFloat(getComputedStyle(line).strokeDashoffset);
+      check(offset > 0 && offset < 1 && line.getAttribute('pathLength') === '1', 'segment is only partly drawn during the reveal');
+      App.renderProbabilityHistory(data);
+      check(lineDraw() === draw, 'unchanged data does not restart the reveal');
+      draw.finish();
+    } finally {
+      box.style.removeProperty('margin-block-start');
+      window.scrollTo({ top: 0, behavior: 'instant' });
+      App.renderProbabilityHistory(null);
+      App.renderTrend(App.trackingContext());
+    }
+  });
+  phase = 'shared probability history keeps its endpoints attached while they glide';
+  await evaluate(() => {
+    const { check, q } = smoke;
+    const points = [0, 1, 2].map((round) => ({ key: String(round), round, label: `Point ${round}` }));
+    const data = (values) => ({ points, viewing: '2', series: new Map([
+      [0, { name: 'Card A', color: 'blue', values }], [1, { name: 'Card B', color: 'orange', values: [.3, .4, .5] }],
+    ]) });
+    const saved = window.requestAnimationFrame;
+    const frames = [];
+    App.renderProbabilityHistory(null);
+    window.requestAnimationFrame = (fn) => frames.push(fn);
+    try {
+      App.renderProbabilityHistory(data([.2, .5, .8]));
+      const series = q('.history-lines [data-series="0"]');
+      const ends = [series.querySelector('[data-point="0"]'), series.querySelector('[data-point="2"]')];
+      const y = (node, attr = 'cy') => parseFloat(node.getAttribute(attr));
+      const initial = ends.map((end) => y(end));
+      const next = data([.8, .4, .2]);
+      App.renderProbabilityHistory(next);
+      check(series === q('.history-lines [data-series="0"]') && ends.every((end, i) => y(end) === initial[i]), 'known endpoints start at their previous positions');
+      const frame = frames.shift();
+      check(!!frame, 'the shared chart schedules a glide');
+      const now = performance.now();
+      frame(now + 140);
+      check(y(ends[0]) < initial[0] && y(ends[0]) > 20 && y(ends[1]) > initial[1] && y(ends[1]) < 80, 'both endpoints are between their old and new positions');
+      const lines = series.querySelectorAll('line');
+      check(y(lines[0], 'y1') === y(ends[0]) && y(lines[1], 'y2') === y(ends[1]), 'segments follow the moving endpoints');
+      App.renderProbabilityHistory(next);
+      check(frames.length === 1, 'identical renders do not queue an extra frame');
+      frames.shift()(now + 300);
+      check(Math.abs(y(ends[0]) - 20) < .1 && Math.abs(y(ends[1]) - 80) < .1, 'both endpoints settle at their exact forecasts');
+    } finally {
+      window.requestAnimationFrame = saved;
+      App.renderTrend(App.trackingContext());
+    }
+  });
+  await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  await evaluate(() => {
+    const { q, check } = smoke;
+    check(!q('#cards .spark').getAnimations({ subtree: true }).some(({ animationName }) => animationName?.startsWith('spark-')), 'reduced motion skips the sparkline animation');
+  });
+
   phase = 'ticket eligibility, hover and keyboard activation';
   await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 0, y: 0 });
   const cardPoint = await evaluate(async () => {
@@ -292,6 +426,29 @@ try {
     }
   });
 
+  phase = 'Bracket action fade';
+  await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+  await evaluate(() => {
+    const { q, check, page, click } = smoke;
+    page('bracket');
+    const actions = q('.bracket-card-actions');
+    getComputedStyle(actions).display;
+    click('#bracketCard [data-focus-card="0"]');
+    const fade = () => actions.getAnimations().find(({ transitionProperty }) => transitionProperty === 'opacity');
+    check(fade()?.effect.getTiming().duration === 160, 'newly visible what-if actions fade in briefly');
+    actions.getAnimations().forEach((animation) => animation.finish());
+    click('#bracketCard [data-focus-card="-1"]');
+    const closing = fade();
+    check(closing?.effect.getTiming().duration === 160, 'hidden what-if actions fade out briefly');
+    closing.pause();
+    closing.currentTime = 80;
+    const opacity = +getComputedStyle(actions).opacity;
+    check(opacity > 0 && opacity < 1 && getComputedStyle(q('#bracketExplore')).display !== 'none', 'button remains visible mid-fade');
+    actions.getAnimations({ subtree: true }).forEach((animation) => animation.finish());
+    check(getComputedStyle(actions).display === 'none', 'finished fade removes the action group');
+  });
+  await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+
   phase = 'autonomous Bracket at 50% and both examples';
   await evaluate(async () => {
     const { q, all, equal, check, visible, text, page, click, odds, jobs, example, wait, preview, summary, show, trigger } = smoke;
@@ -324,7 +481,13 @@ try {
     click('.bracket-model summary');
     check(visible('#scenarioWeight'), 'model disclosure exposes the blend slider');
     click('.bracket-model summary');
+    const beforeFocus = q('#bracketCard').getBoundingClientRect();
     q(tile).focus(); click(tile);
+    const afterFocus = q('#bracketCard').getBoundingClientRect();
+    const actions = q('.bracket-card-actions').getBoundingClientRect();
+    check(actions.right <= afterFocus.left && actions.bottom > afterFocus.top, 'what-if actions appear on the left of the card tiles');
+    check(Math.abs(beforeFocus.left - afterFocus.left) < 1 && Math.abs(beforeFocus.top - afterFocus.top) < 1, 'card tiles do not shift');
+    equal(q('.bracket-card-actions').getAnimations().length, 0, 'reduced motion skips the fade');
     equal(q(tile).getAttribute('aria-pressed'), 'true', 'card tile focuses its card');
     equal(document.activeElement, q(tile), 'focus stays on selected tile');
     check(text(tile).includes('/10'), 'what-if score appears on the tile');

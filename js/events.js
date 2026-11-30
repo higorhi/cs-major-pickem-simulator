@@ -73,6 +73,61 @@
     return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === value;
   }
 
+  const publishedText = (value) => typeof value === "string" && value.trim().length > 0;
+  function publishedSource(source) {
+    if (!publishedText(source?.label) || !publishedText(source?.url) || !/^https?:\/\//i.test(source.url)) return null;
+    try {
+      const url = new URL(source.url);
+      return url.username || url.password ? null : { label: source.label, url: url.href };
+    } catch { return null; }
+  }
+
+  function publishedLineup(snapshot) {
+    if (!isIsoDate(snapshot?.asOf) || !Array.isArray(snapshot.sources) || !Array.isArray(snapshot.players)) return null;
+    const sources = snapshot.sources.map(publishedSource).filter(Boolean);
+    const { players } = snapshot;
+    if (!sources.length || players.length !== 5 || !players.every((player) => publishedText(player?.name)) ||
+        new Set(players.map(({ name }) => name.trim().toLowerCase())).size !== 5) return null;
+    return { asOf: snapshot.asOf, sources, players: players.map(({ name, standIn, replaces }) => ({ name,
+      ...(standIn === true ? { standIn, ...(publishedText(replaces) ? { replaces } : {}) } : {}),
+    })) };
+  }
+
+  /** Display-only projection. Ranking editions do not follow stage model snapshots. */
+  function majorTeamDirectory(event, stageKeys, { all = false, sort = "vrs" } = {}) {
+    const systems = ["vrs", "hltv"];
+    const editions = {}, entries = {};
+    const opens = event.stages[0]?.startDate;
+    for (const system of systems) {
+      const edition = event.majorRankings?.[system], source = publishedSource(edition?.source);
+      editions[system] = source && isIsoDate(edition.asOf) && (!isIsoDate(opens) || edition.asOf < opens)
+        ? { source, asOf: edition.asOf } : null;
+      entries[system] = editions[system] ? edition.entries : null;
+    }
+    const rows = (all ? Object.keys(event.teams) : stageKeys || []).filter((key) => hasOwn(event.teams, key)).map((key) => {
+      const { name, logo } = event.teams[key];
+      const snapshot = event.majorRoster && hasOwn(event.majorRoster, key) ? event.majorRoster[key] : null;
+      const roster = publishedLineup(snapshot);
+      if (roster) roster.corrections = (Array.isArray(snapshot.corrections) ? snapshot.corrections : []).flatMap((item) => {
+        const correction = publishedLineup(item);
+        if (!correction || (item.stage != null && !event.stages.some(({ id }) => id === item.stage))) return [];
+        return [{ ...correction, ...(item.stage != null ? { stage: item.stage } : {}) }];
+      }).sort((a, b) => a.asOf.localeCompare(b.asOf));
+      const row = { key, name, logo, roster };
+      for (const system of systems) {
+        const map = entries[system];
+        const { rank, points } = (map && hasOwn(map, key) ? map[key] : null) ?? {};
+        row[system] = { rank: Number.isSafeInteger(rank) && rank > 0 ? rank : null,
+          points: Number.isFinite(points) && points >= 0 ? points : null };
+      }
+      return row;
+    });
+    const by = sort === "hltv" ? "hltv" : "vrs";
+    rows.sort((a, b) => (a[by].rank ?? Infinity) - (b[by].rank ?? Infinity) ||
+      (b[by].points ?? -Infinity) - (a[by].points ?? -Infinity) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+    return { editions, rows, pending: !all && stageKeys == null };
+  }
+
   function buildStageView(event, stage, keys, qualification, savedResults) {
     const ratingsAsOf = stage.ratings?.asOf || {};
     const ratings = stage.ratings?.values;
@@ -246,5 +301,5 @@
   // The playoff engine loads after this module in the browser; resolve it when needed.
   const bracketEngine = () => (typeof module === "object" && module.exports ? require("./playoffs.js") : engine);
 
-  return { STAGE_SIZE, STAGE_MATCHES, validateEvent, stageView, resolveEvent, effectiveAdjusts, isLocked, cardMode, editsByDefault, resultsUpTo, trendPointKey, planTrend, stageStatus, checkShippedResults };
+  return { STAGE_SIZE, STAGE_MATCHES, validateEvent, stageView, resolveEvent, majorTeamDirectory, effectiveAdjusts, isLocked, cardMode, editsByDefault, resultsUpTo, trendPointKey, planTrend, stageStatus, checkShippedResults };
 });

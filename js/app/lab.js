@@ -24,29 +24,104 @@
     document.querySelectorAll("#hltvMode button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === s.hltvScaleMode)));
     $("hltvManual").disabled = s.hltvScaleMode !== "manual";
     document.querySelectorAll("#countPresets button").forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.count === state.many.count)));
-    const gap100 = S.logistic(100 * Math.LN10 * S.GLICKO_G / s.vrsScale);
-    $("upsetsReadout").textContent = t(s.vrsScale === 400 ? "upsets.valve" : s.vrsScale < 400 ? "upsets.fewer" : "upsets.more");
+    const valveScale = S.DEFAULT_SETTINGS.vrsScale;
+    $("upsetsReadout").textContent = t(s.vrsScale === valveScale ? "upsets.valve" : s.vrsScale < valveScale ? "upsets.fewer" : "upsets.more");
+    renderUpsetPreview();
     if (!App.modelReady()) return;
-    let fav = 0;
-    const n = state.teams.length;
-    const pairs = state.stage.type === "playoffs" ? S.QUARTERFINALS : [...Array(n / 2).keys()].map((i) => [i, i + n / 2]);
-    SWEEP.forEach((w) => {
-      const prob = S.buildModel(state.teams, { ...s, vrsWeight: w }, state.adjusts).prob;
-      for (const [a, b] of pairs) fav += Math.max(prob[a][b], prob[b][a]);
-    });
-    fav /= SWEEP.length * pairs.length;
-    $("upsetsExample").innerHTML = t("upsets.example", { gap: pct(gap100, 0), fav: pct(fav, 0) });
     const auto = S.calibrateHltvScale(state.teams, s);
     const r = S.vrsHltvCorrelation(state.teams);
     $("hltvNote").textContent = t(s.hltvScaleMode === "auto" ? "hltv.autoNote" : "hltv.manualNote", { auto: fmtNum(auto), r: fmtNum(r) });
   }
 
+  let upsetField, upsetPair, upsetCurve;
+  const upsetY = (p, span) => 54 - 36 * (p - 0.5) / span;
+  const upsetScaleText = (scale) => scale.toLocaleString(App.I18N.getLocale(), { maximumSignificantDigits: 17 });
+  function renderUpsetPreview() {
+    const preview = $("upsetPreview"), slider = $("upsets");
+    const { model, settings, teams, adjusts } = state;
+    if (!App.modelReady() || !model || teams.length < 2) {
+      preview.hidden = true;
+      slider.removeAttribute("aria-valuetext");
+      return;
+    }
+    // Control sync can run before recompute. Stage loads replace the field and model before syncing.
+    if (Object.keys(S.DEFAULT_SETTINGS).some((k) => model.settings[k] !== settings[k]) ||
+      adjusts.some((elo, i) => S.eloToNats(elo) !== model.adjustNats[i])) return;
+
+    const field = JSON.stringify([state.event.id, state.stage.id, state.stage.ratingsAsOf,
+      teams.map(({ key, vrs, hltv }) => [key, vrs, hltv])]);
+    if (field !== upsetField) {
+      upsetField = field;
+      upsetPair = S.upsetPreviewPair(teams)?.map((key) => teams.findIndex((team) => team.key === key));
+    }
+    if (!upsetPair) {
+      preview.hidden = true;
+      slider.removeAttribute("aria-valuetext");
+      return;
+    }
+
+    const [i, j] = upsetPair, a = teams[i].name, b = teams[j].name;
+    const min = +slider.min, max = +slider.max, step = +slider.step;
+    const { vrsScale: scale, vrsWeight, hltvScaleMode, hltvScaleManual } = model.settings;
+    const valveScale = S.DEFAULT_SETTINGS.vrsScale;
+    const key = JSON.stringify([field, vrsWeight, hltvScaleMode, hltvScaleManual, adjusts, min, max, step]);
+    const locale = App.I18N.getLocale();
+    const x = (value) => 39 + 262 * (value - min) / (max - min);
+    if (upsetCurve?.key !== key || upsetCurve.locale !== locale) {
+      const samples = upsetCurve?.key === key ? upsetCurve.samples : S.upsetPreviewCurve(teams, model.settings, adjusts, upsetPair, { min, max, step });
+      const defaults = samples.find((sample) => sample.scale === valveScale);
+      // Center the axis on even odds and keep it fixed throughout a drag.
+      const extent = Math.max(...samples.map(({ a }) => Math.abs(a - 0.5)));
+      const span = Math.min(0.5, Math.ceil((extent + 0.005) * 20) / 20);
+      upsetCurve = { key, locale, samples, defaults, span,
+        delta: new Intl.NumberFormat(locale, { maximumFractionDigits: 1, signDisplay: "exceptZero" }) };
+      const vx = x(valveScale), y = (p) => upsetY(p, span);
+      const low = 0.5 - span, high = 0.5 + span;
+      $("upsetChartGuide").textContent = t("upsets.previewChartGuide", { min: pct(low, 0), max: pct(high, 0) });
+      $("upsetCurve").innerHTML = [low, 0.5, high].map((p) =>
+        `<line class="upset-grid${p === 0.5 ? " upset-even" : ""}" x1="${x(min)}" x2="${x(max)}" y1="${y(p)}" y2="${y(p)}"/>
+         <text class="upset-y" x="34" y="${y(p) + 4}">${pct(p, 0)}</text>`).join("") +
+        [min, max].map((value) => `<text x="${x(value)}" y="109">${upsetScaleText(value)}</text>`).join("") +
+        ["a", "b"].map((side) => `<polyline class="upset-series upset-${side}" points="${samples.map((s) => `${x(s.scale)},${y(s[side])}`).join(" ")}"/>`).join("") +
+        `<g class="upset-reference"><line x1="${vx}" x2="${vx}" y1="13" y2="90"/>
+          <path d="M ${vx} 4 l 4 4 -4 4 -4 -4 z"/></g>`;
+      $("upsetLegend").textContent = t("upsets.previewLegend", { a, b });
+      $("upsetSamples").innerHTML = `<thead><tr><th scope="col">${t("upsets.previewScale")}</th>
+        <th scope="col">${esc(a)}</th><th scope="col">${esc(b)}</th></tr></thead><tbody>` + samples.map((s) =>
+        `<tr><th scope="row">${upsetScaleText(s.scale)}</th><td>${pct(s.a)}</td><td>${pct(s.b)}</td></tr>`).join("") + "</tbody>";
+    }
+    const p = model.prob[i][j], scaleText = upsetScaleText(scale), overlap = scale === valveScale;
+    const below = scale < min, above = scale > max;
+    const currentKey = below ? "upsets.previewBelow" : above ? "upsets.previewAbove" : "upsets.previewCurrent";
+    const current = t(currentKey, { scale: scaleText, a, b, pa: pct(p), pb: pct(1 - p) });
+    if ($("upsetCurrent").textContent !== current) $("upsetCurrent").textContent = current;
+    // A native range may snap or clamp the thumb; announce the effective setting instead.
+    slider.setAttribute("aria-valuetext", t("upsets.previewScaleValue", { scale: scaleText }));
+    const { defaults, delta, span } = upsetCurve;
+    const difference = (p - defaults.a) * 100;
+    $("upsetDelta").textContent = t("upsets.previewDelta", { a, b, da: delta.format(difference), db: delta.format(-difference) });
+    $("upsetDefault").textContent = t("upsets.previewValve", {
+      scale: upsetScaleText(valveScale), a, b, pa: pct(defaults.a), pb: pct(defaults.b),
+    }) + (overlap ? ` ${t("upsets.previewOverlap")}` : "");
+    const cx = x(below ? min : above ? max : scale);
+    $("upsetCurrentSymbol").textContent = below ? "←" : above ? "→" : "○";
+    const direction = below ? -1 : 1;
+    $("upsetMarker").innerHTML = `<g class="upset-current">${below || above
+      ? `<path d="M ${cx - direction * 5} 96 h ${direction * 14} m ${-direction * 4} -4 l ${direction * 4} 4 ${-direction * 4} 4"/>`
+      : `${overlap ? "" : `<line x1="${cx}" x2="${cx}" y1="18" y2="91"/>`}
+        <circle cx="${cx}" cy="96" r="3"/><circle cx="${cx}" cy="${upsetY(p, span)}" r="3"/>
+        <circle cx="${cx}" cy="${upsetY(1 - p, span)}" r="3"/>`}</g>`;
+    preview.hidden = false;
+  }
+
   function bindModelControls() {
-    $("ratingsSort").addEventListener("change", () => {
-      if (!App.modelReady()) return;
-      renderRatingsTable();
-      updateRatings();
+    $("upsetTicks").append(new Option("", S.DEFAULT_SETTINGS.vrsScale));
+    $("upsetHeadToHead").addEventListener("click", () => {
+      const target = $("gridA").querySelector(".sel");
+      target?.focus({ preventScroll: true });
+      $("gridA").scrollIntoView({ behavior: App.reducedMotion() ? "instant" : "smooth", block: "center" });
     });
+
     const bindModelRange = (id, field, divisor = 1) => {
       const update = (e) => {
         state.settings[field] = +e.target.value / divisor;
@@ -188,24 +263,6 @@
 
   // ------------------------------------------------------------ model tab views
 
-  function renderRatingsTable() {
-    const system = $("ratingsSort").value === "hltv" ? "hltv" : "vrs";
-    const { order, ranks } = App.ratingRanks(system);
-    const scoreHead = (key) => `<th scope="col"${system === key ? ' aria-sort="descending"' : ""}>${key.toUpperCase()}</th>`;
-    $("ratingsTable").innerHTML = `<thead><tr><th scope="col">${th("ratings.rank", { system: system.toUpperCase() })}</th><th scope="col">${t("common.team")}</th>${scoreHead("vrs")}${scoreHead("hltv")}
-      <th scope="col" title="${th("ratings.signalTitle", { rank: "VRS" })}">${t("ratings.signal", { rank: "VRS" })}</th><th scope="col" title="${th("ratings.signalTitle", { rank: "HLTV" })}">${t("ratings.signal", { rank: "HLTV" })}</th></tr></thead><tbody>` +
-      order.map((i) => {
-        const { vrs, hltv } = state.teams[i];
-        return `<tr><td class="seed num">#${ranks[i]}</td><td>${teamChip(i)}</td><td class="num">${vrs}</td><td class="num">${hltv}</td>
-          <td class="num" id="rv${i}"></td><td class="num" id="rh${i}"></td></tr>`;
-      }).join("") + "</tbody>";
-  }
-
-  function buildRatingsTable() {
-    if (!App.modelReady()) return;
-    renderRatingsTable();
-    renderAdjustTable();
-  }
 
   function renderAdjustTable() {
     const stage = state.stage.label;
@@ -222,14 +279,6 @@
       }).join("") + "</tbody>";
   }
 
-  function updateRatings() {
-    if (!App.modelReady()) return;
-    const m = state.model;
-    state.teams.forEach((_, i) => {
-      $("rv" + i).textContent = signed(S.natsToElo(m.vrsNats[i]));
-      $("rh" + i).textContent = signed(S.natsToElo(m.hltvNats[i]));
-    });
-  }
 
   function renderMatchup() {
     if (!App.modelReady()) return;
@@ -393,5 +442,5 @@
     });
   }
 
-  Object.assign(App, { renderPlayoffOdds, syncControls, updateModelLabels, bindModelControls, buildRatingsTable, renderAdjustTable, updateRatings, renderMatchup, renderMatrix, renderAbout, teamRows, renderMany, renderSensitivity, bindManyControls });
+  Object.assign(App, { renderPlayoffOdds, syncControls, updateModelLabels, bindModelControls, renderAdjustTable, renderMatchup, renderMatrix, renderAbout, teamRows, renderMany, renderSensitivity, bindManyControls });
 })();

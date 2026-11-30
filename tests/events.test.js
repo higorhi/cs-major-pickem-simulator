@@ -23,6 +23,39 @@ function makeEvent(overrides = {}) {
 }
 const withStage = (patch) => { const e = makeEvent(); e.stages[0] = { ...e.stages[0], ...patch }; return e; };
 
+test("directory uses only verified published cells and lineups, including when model ratings are unavailable", () => {
+  const event = withStage({ ratings: undefined });
+  const baseline = events.resolveEvent(event);
+  const source = { label: "Dated source", url: "https://example.org/source" };
+  const edition = { asOf: "2026-11-02", source, entries: {
+    t0: { rank: 18, points: 800 }, t1: { rank: 0, points: 900 }, t2: { rank: 10, points: Infinity },
+    t3: { points: 950 }, t999: { rank: 1, points: 2000 },
+  } };
+  const players = ["One", "Two", "Three", "Four", "Five"].map((name) => ({ name }));
+  event.majorRankings = { vrs: edition, hltv: { ...edition, source: { ...source, url: "javascript:alert(1)" } } };
+  event.majorRoster = { t0: { asOf: "2026-11-23", sources: [source], players,
+    corrections: [{ asOf: "2026-11-24", stage: "stage-1", sources: [source],
+      players: [...players.slice(0, 4), { name: "Reserve", standIn: true, replaces: "Five" }] }] },
+  t1: { asOf: "2026-11-31", sources: [source], players }, t2: { asOf: "2026-11-23", sources: [source], players: players.slice(1) } };
+  assert.deepEqual(events.resolveEvent(event), baseline);
+  const stage = events.resolveEvent(event).get("stage-1");
+  assert.equal(stage.ratingReady, false);
+  const { rows, editions, pending } = events.majorTeamDirectory(event, stage.keys);
+  assert.equal(pending, false);
+  assert.deepEqual(editions, { vrs: { asOf: edition.asOf, source }, hltv: null });
+  assert.deepEqual(rows.slice(0, 4).map(({ key, vrs }) => [key, vrs]), [
+    ["t2", { rank: 10, points: null }], ["t0", { rank: 18, points: 800 }],
+    ["t3", { rank: null, points: 950 }], ["t1", { rank: null, points: 900 }],
+  ]);
+  assert.deepEqual(rows[1].hltv, { rank: null, points: null });
+  assert.deepEqual(rows[1].roster.corrections[0].players[4], { name: "Reserve", standIn: true, replaces: "Five" });
+  assert.equal(rows[0].roster, null);
+  assert.equal(rows[3].roster, null);
+  assert.deepEqual(stage.keys, seeds16);
+  assert.equal(events.majorTeamDirectory(event, null).pending, true);
+  assert.equal(events.majorTeamDirectory(event, null, { all: true }).rows.length, keys.length);
+});
+
 test("a valid event loads and converts a stage to seed-ordered indices", () => {
   const event = events.validateEvent(makeEvent());
   const view = events.stageView(event, "stage-1");
@@ -95,7 +128,9 @@ test("the Singapore event file is valid and Stage 2 keeps its seeds, ratings and
   assert.equal(s2.teams[4].name, "NAVI");
   assert.equal(s2.teams[4].vrs, 1764);
   assert.equal(s2.teams[15].name, "100 Thieves");
-  assert.equal(s2.teams.find((t) => t.name === "Astralis").adjust, -30);
+  const allTeams = Object.entries(event.teams).map(([key, team]) => ({ key, ...team }));
+  assert.deepEqual(events.effectiveAdjusts(allTeams, {}, {}), allTeams.map(() => 0),
+    "all Singapore teams start with zero Elo adjustment when no saved adjustments apply");
   assert.equal(s2.cards.length, 2);
   assert.ok(s2.cards.every((c) => c.slots.flat().every((t) => t >= 0)));
   assert.equal(events.stageStatus(events.stageView(event, "stage-3"), 0), "unset");
@@ -200,6 +235,20 @@ test("Singapore Stage 1 and 2 retain their documented rating snapshots", () => {
   const s1 = events.stageView(sg, "stage-1"), s2 = events.stageView(sg, "stage-2");
   assert.deepEqual(s1.ratingsAsOf, { vrs: "2026-11-23", hltv: "2026-11-23" });
   assert.deepEqual(s2.ratingsAsOf, { vrs: "2026-11-27", hltv: "2026-11-23" });
+  const all = events.majorTeamDirectory(sg, null, { all: true });
+  assert.equal(all.rows.length, 32);
+  assert.equal(all.editions.vrs.asOf, "2026-11-02");
+  assert.equal(all.editions.hltv.asOf, "2026-11-02");
+  assert.deepEqual(all.rows.slice(0, 3).map(({ key }) => key), ["mouz", "vitality", "furia"]);
+  assert.equal(events.majorTeamDirectory(sg, null, { all: true, sort: "hltv" }).rows[0].key, "furia");
+  assert.equal(all.rows.find(({ key }) => key === "furia").vrs.points, 1912);
+  assert.ok(all.rows.every(({ vrs, hltv, roster }) => vrs.rank && hltv.rank && roster?.players.length === 5));
+  assert.equal(all.rows.flatMap(({ roster }) => roster.players).filter(({ standIn }) => standIn).length, 5);
+  for (const stage of [s1, s2]) {
+    const directory = events.majorTeamDirectory(sg, stage.keys);
+    assert.deepEqual(directory.editions, all.editions);
+    assert.deepEqual(directory.rows, all.rows.filter(({ key }) => stage.keys.includes(key)));
+  }
 });
 
 test("picks lock at the first result or once the start day has passed; card modes follow", () => {

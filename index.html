@@ -7,6 +7,7 @@
 <meta name="color-scheme" content="dark">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Cdefs%3E%3ClinearGradient id=%27g%27 x1=%270%27 y1=%270%27 x2=%270%27 y2=%271%27%3E%3Cstop offset=%270%27 stop-color=%27%23ff6ec7%27/%3E%3Cstop offset=%271%27 stop-color=%27%2319d3ff%27/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width=%2732%27 height=%2732%27 rx=%277%27 fill=%27%23120a24%27/%3E%3Ctext x=%2716%27 y=%2723%27 font-size=%2719%27 font-family=%27sans-serif%27 font-weight=%27900%27 font-style=%27italic%27 text-anchor=%27middle%27 fill=%27url(%23g)%27%3EU%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="css/styles.css">
+<link rel="stylesheet" href="css/upset-preview.css">
 </head>
 <body>
 <canvas class="glass-backdrop" id="glassBackdrop" aria-hidden="true"></canvas>
@@ -23,9 +24,20 @@
 <header class="topbar">
   <div class="topbar-inner">
     <div class="header-glass glass" aria-hidden="true"></div>
+    <div class="header-sim-meter" aria-hidden="true"><div id="bannerSimFill"></div></div>
     <div class="brand">
       <img class="cs2" src="assets/brand/cs2-logo.svg" alt="Counter-Strike 2">
-      <div><strong id="eventLabel"></strong><span class="sub" data-i18n="header.sub"></span></div>
+      <div class="brand-copy">
+        <strong id="eventLabel"></strong>
+        <div class="brand-status">
+          <span class="sub" data-i18n="header.sub"></span>
+          <span class="banner-sim" id="bannerSimulation" hidden>
+            <span id="bannerSimLabel" data-i18n="status.calculatingOdds"></span>
+            <span class="num" id="bannerSimPercent" aria-hidden="true"></span>
+            <progress id="bannerSimProgress" value="0" max="1" aria-labelledby="bannerSimLabel"></progress>
+          </span>
+        </div>
+      </div>
     </div>
     <div class="uscg" role="img" data-i18n-aria-label="header.uscgLabel" title="Us Cara Gaming">
       <span class="uscg-word" aria-hidden="true">USCG</span>
@@ -64,6 +76,7 @@
       </fieldset>
     </div>
     </div>
+
   </div>
 </header>
 
@@ -79,10 +92,11 @@
 
   <nav class="tabs glass" id="pageTabs" role="tablist" data-i18n-aria-label="tabs.label">
       <span class="page-tab-pill" id="pageTabPill" aria-hidden="true"><canvas></canvas></span>
-    <button class="tab-btn" role="tab" data-tab="picks" aria-selected="true" data-i18n="tabs.picks"></button>
-    <button class="tab-btn" role="tab" data-tab="bracket" aria-selected="false" data-i18n="tabs.bracket"></button>
-    <button class="tab-btn" role="tab" data-tab="odds" aria-selected="false" data-i18n="tabs.odds"></button>
-    <button class="tab-btn" role="tab" data-tab="model" aria-selected="false" data-i18n="tabs.model"></button>
+    <button class="tab-btn" role="tab" id="page-tab-picks" data-tab="picks" aria-controls="tab-picks" aria-selected="true" data-i18n="tabs.picks"></button>
+    <button class="tab-btn" role="tab" id="page-tab-bracket" data-tab="bracket" aria-controls="tab-bracket" aria-selected="false" tabindex="-1" data-i18n="tabs.bracket"></button>
+    <button class="tab-btn" role="tab" id="page-tab-odds" data-tab="odds" aria-controls="tab-odds" aria-selected="false" tabindex="-1" data-i18n="tabs.odds"></button>
+    <button class="tab-btn" role="tab" id="page-tab-model" data-tab="model" aria-controls="tab-model" aria-selected="false" tabindex="-1" data-i18n="tabs.model"></button>
+    <button class="tab-btn" role="tab" id="page-tab-teams" data-tab="teams" aria-controls="tab-teams" aria-selected="false" tabindex="-1" data-i18n="tabs.teams"></button>
   </nav>
 
 <main>
@@ -91,7 +105,7 @@
   <p class="panel" id="stageInactive" role="status" hidden></p>
 
   <!-- ===================================================== MY PICKS -->
-  <section class="tab" id="tab-picks" role="tabpanel">
+  <section class="tab" id="tab-picks" role="tabpanel" aria-labelledby="page-tab-picks">
     <section class="panel" id="pickemPanel" data-i18n-aria-label="picks.panelLabel">
       <div class="panel-head">
         <div class="titles">
@@ -197,7 +211,7 @@
   </section>
 
   <!-- ===================================================== BRACKET -->
-  <section class="tab" id="tab-bracket" role="tabpanel" hidden>
+  <section class="tab" id="tab-bracket" role="tabpanel" aria-labelledby="page-tab-bracket" hidden>
     <div id="bracketHypothesis" hidden></div>
     <div class="panel">
       <div class="panel-head bracket-head">
@@ -260,7 +274,7 @@
   </section>
 
   <!-- ===================================================== ODDS -->
-  <section class="tab" id="tab-odds" role="tabpanel" hidden>
+  <section class="tab" id="tab-odds" role="tabpanel" aria-labelledby="page-tab-odds" hidden>
     <div class="lab-right">
         <div class="insights" id="insights"></div>
         <div class="panel sens">
@@ -291,7 +305,7 @@
   </section>
 
   <!-- ===================================================== MODEL LAB -->
-  <section class="tab" id="tab-model" role="tabpanel" hidden>
+  <section class="tab" id="tab-model" role="tabpanel" aria-labelledby="page-tab-model" hidden>
     <div class="model-cols">
       <div class="model-col">
       <div class="panel controls">
@@ -300,26 +314,43 @@
           <h2 data-i18n="model.title"></h2>
           <p class="note"><span data-i18n="model.note"></span> <span class="tip" tabindex="0"><span class="tipicon">?</span><span class="tipbox" role="tooltip" data-i18n="model.noteTip"></span></span></p>
         </div>
-        <div class="toolbar">
-          <div class="field"><span data-i18n="model.perWeight"></span>
-            <div class="seg" role="group" data-i18n-aria-label="model.perWeight" id="countPresets">
-              <button data-count="10000">10k</button><button data-count="50000">50k</button><button data-count="100000">100k</button><button data-count="200000">200k</button>
+        <div class="sim-settings">
+          <div class="sim-count">
+            <div class="field"><span data-i18n="model.perWeight"></span>
+              <div class="seg" role="group" data-i18n-aria-label="model.perWeight" id="countPresets">
+                <button data-count="10000">10k</button><button data-count="50000">50k</button><button data-count="100000">100k</button><button data-count="200000">200k</button>
+              </div>
             </div>
+            <label class="field"><span data-i18n="model.custom"></span><input id="count" type="number" min="100" max="200000" step="100"></label>
           </div>
-          <label class="field"><span data-i18n="model.custom"></span><input id="count" type="number" min="100" max="200000" step="100"></label>
+          <div class="sim-seed">
+            <label class="field"><span data-i18n="model.seed"></span><input id="seed" type="number" min="0" max="4294967295" step="1"></label>
+            <button class="btn primary" id="run" data-i18n="model.run"></button>
+          </div>
+          <label class="field sim-odds"><span data-i18n="model.oddsFrom"></span><select id="oddsViewLab" data-i18n-aria-label="common.oddsFrom"></select></label>
+          <div class="runline"><span class="status" id="status" role="status"></span><div class="progress" aria-hidden="true"><i id="progress"></i></div></div>
         </div>
-        <div class="toolbar">
-          <label class="field"><span data-i18n="model.seed"></span><input id="seed" type="number" min="0" max="4294967295"></label>
-          <button class="btn primary" id="run" style="align-self:flex-end" data-i18n="model.run"></button>
-        </div>
-        <div class="runline"><div class="progress" aria-hidden="true"><i id="progress"></i></div><span class="status" id="status" role="status"></span></div>
-        <label class="field"><span data-i18n="model.oddsFrom"></span><select id="oddsViewLab" data-i18n-aria-label="common.oddsFrom"></select></label>
         <hr class="sep">
         <div class="field upsets"><span data-i18n="model.upsets"></span>
           <div class="labels"><span data-i18n="model.chalk"></span><span class="readout-md num" id="upsetsReadout"></span><span data-i18n="model.chaos"></span></div>
-          <input type="range" id="upsets" min="250" max="900" step="10" list="upsetTicks" data-i18n-aria-label="model.upsets" aria-describedby="upsetsExample">
-          <datalist id="upsetTicks"><option value="400"></option></datalist>
-          <span class="note" id="upsetsExample"></span>
+          <input type="range" id="upsets" min="250" max="900" step="10" list="upsetTicks" data-i18n-aria-label="model.upsets" aria-describedby="upsetPreviewIntro">
+          <datalist id="upsetTicks"></datalist>
+          <div id="upsetPreview" hidden>
+            <p class="note" id="upsetPreviewIntro" data-i18n="upsets.previewIntro"></p>
+            <p role="status" aria-atomic="true"><span id="upsetCurrentSymbol" aria-hidden="true"></span> <span id="upsetCurrent"></span></p>
+            <p class="note" id="upsetDelta"></p>
+            <p class="note" id="upsetChartGuide"></p>
+            <svg class="upset-chart" viewBox="0 0 320 112" aria-hidden="true" focusable="false">
+              <g id="upsetCurve"></g><g id="upsetMarker"></g>
+            </svg>
+            <p class="note upset-legend" id="upsetLegend"></p>
+            <p class="note upset-reference"><span aria-hidden="true">◇</span> <span id="upsetDefault"></span></p>
+            <details class="upset-samples">
+              <summary data-i18n="upsets.previewSamples"></summary>
+              <table class="data" id="upsetSamples"></table>
+            </details>
+            <button type="button" class="linkbtn" id="upsetHeadToHead" data-i18n="upsets.previewHeadToHead"></button>
+          </div>
         </div>
         <details class="advanced">
           <summary data-i18n="model.advanced"></summary>
@@ -343,17 +374,7 @@
           <button class="btn small" id="resetModel" data-i18n="model.reset"></button>
         </div>
       </div>
-      <div class="panel" id="ratingsPanel">
-        <div class="panel-head"><div class="titles">
-          <h2 data-i18n="model.ratings"></h2>
-          <p class="lede" id="ratingsLede" data-i18n="model.ratingsLede"></p>
-        </div>
-          <label class="field"><span data-i18n="ratings.sortBy"></span>
-            <select id="ratingsSort"><option value="vrs">VRS</option><option value="hltv">HLTV</option></select>
-          </label>
-        </div>
-        <div class="table-wrap"><table class="data" id="ratingsTable" aria-describedby="ratingsLede"></table></div>
-      </div>
+
       </div>
       <div class="model-col">
       <div class="panel" id="adjustPanel">
@@ -363,7 +384,6 @@
         </div></div>
         <div class="table-wrap"><table class="data" id="adjustTable"></table></div>
       </div>
-      <div class="panel about" id="about"></div>
       </div>
     </div>
     <div class="panel h2h">
@@ -410,6 +430,29 @@
       </div>
       <div class="table-wrap"><table class="data matrix" id="matrix"></table></div>
     </div>
+    <div class="panel about" id="about"></div>
+  </section>
+  <!-- ===================================================== TEAMS -->
+  <section class="tab" id="tab-teams" role="tabpanel" aria-labelledby="page-tab-teams" hidden>
+    <div class="panel" id="ratingsPanel">
+      <div class="panel-head">
+        <div class="titles">
+          <h2 data-i18n="teams.title"></h2>
+          <p class="lede" id="ratingsLede" data-i18n="teams.lede"></p>
+        </div>
+        <div class="teams-controls">
+          <label class="field"><span data-i18n="teams.scope"></span>
+            <select id="teamsScope"><option value="stage" data-i18n="teams.stage"></option><option value="all" data-i18n="teams.all"></option></select>
+          </label>
+          <label class="field"><span data-i18n="teams.sort"></span>
+            <select id="teamsSort"><option value="vrs">VRS</option><option value="hltv">HLTV</option></select>
+          </label>
+        </div>
+      </div>
+      <ul class="teams-editions" id="teamsEditions"></ul>
+      <p class="note teams-empty" id="teamsEmpty" role="status" hidden></p>
+      <ul class="team-grid" id="teamGrid" role="list" aria-describedby="ratingsLede teamsEditions"></ul>
+    </div>
   </section>
 </main>
 </div>
@@ -453,6 +496,7 @@
 <script src="js/app/share-results.js"></script>
 <script src="js/app/picks-image.js"></script>
 <script src="js/app/lab.js"></script>
+<script src="js/app/teams.js"></script>
 <script src="js/app/backtest.js"></script>
 </body>
 </html>

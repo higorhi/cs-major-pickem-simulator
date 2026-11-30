@@ -5,13 +5,13 @@
   const App = window.App;
   const { $, pct, state, t } = App;
   const { setAttr, setText } = App.trackingTicket;
-  const ticks = [0, 25, 50, 75, 100];
+  const ticks = [0, 25, 50, 75, 100], GLIDE_MS = 280;
   let ui;
 
   function mount(box) {
     const find = (selector) => box.querySelector(selector);
-    find(".history-grid").innerHTML = ticks.map((y) =>
-      `<line x1="0%" x2="100%" y1="${y}%" y2="${y}%"></line>`).join("");
+    const grid = find(".history-grid");
+    grid.innerHTML = ticks.map((y) => `<line y1="${y}%" y2="${y}%"></line>`).join("");
     const axis = find(".history-axis");
     axis.innerHTML = ticks.map((y) => `<span class="num" style="top:${y}%"></span>`).join("");
     const view = find(".history-view"), scrub = find(".history-scrub"), lines = find(".history-lines");
@@ -43,28 +43,146 @@
     legend.addEventListener("pointerleave", () => { ui.hoverSeries = null; paintEmphasis(); });
     legend.addEventListener("focusin", (e) => { ui.focusSeries = rowOf(e.target); paintEmphasis(); });
     legend.addEventListener("focusout", (e) => { ui.focusSeries = rowOf(e.relatedTarget); paintEmphasis(); });
-    return { axis, lines, view, scrub, points, legend, rows: new Map(), metric: find(".history-metric"),
+    const chart = { axis, grid, lines, view, scrub, points, legend, rows: new Map(), plots: new Map(),
+      frame: 0, reveals: new Map(), plotVisible: typeof IntersectionObserver === "undefined", metric: find(".history-metric"),
       title: find("#historyReadoutTitle"), viewLabel: find(".history-view-label") };
+    if (typeof IntersectionObserver !== "undefined") {
+      new IntersectionObserver(([entry]) => {
+        chart.plotVisible = entry.intersectionRatio >= .15;
+        if (chart.plotVisible) revealPlots(chart);
+      }, { threshold: .15 }).observe(plane);
+    }
+    return chart;
   }
 
-  const xAt = (i, count) => `${100 * i / (count - 1)}%`;
-  const yAt = (chance) => `${100 * (1 - chance)}%`;
-  function plotSeries(series, count) {
-    return Array.from(series, ([index, { color, values }]) => {
-      const segments = [], dots = [];
-      values.forEach((chance, i) => {
-        if (chance == null) return;
-        const x = xAt(i, count), y = yAt(chance);
-        dots.push(`<circle cx="${x}" cy="${y}" r="4"></circle>`);
-        if (i > 0 && values[i - 1] != null) {
-          segments.push(`<line x1="${xAt(i - 1, count)}" y1="${yAt(values[i - 1])}" x2="${x}" y2="${y}"></line>`);
+  const xAt = (i, count) => 100 * (i + .5) / count;
+  const yAt = (chance) => 100 * (1 - chance);
+  const svgNode = (tag) => document.createElementNS(ui.lines.namespaceURI, tag);
+
+  function clearPlots() {
+    if (ui.frame) cancelAnimationFrame(ui.frame);
+    ui.frame = 0;
+    ui.plots.clear();
+    ui.reveals.clear();
+    ui.lines.replaceChildren();
+  }
+
+  function pruneNodes(nodes, keep) {
+    for (const [key, entry] of nodes) {
+      if (keep.has(key)) continue;
+      entry.node.remove();
+      nodes.delete(key);
+    }
+  }
+
+  function queueReveal(node, delay, segment) {
+    if (!node.animate || App.reducedMotion()) return;
+    node.classList.add("history-awaiting-reveal");
+    ui.reveals.set(node, { delay, segment });
+  }
+
+  function revealPlots(chart) {
+    const reduced = App.reducedMotion();
+    for (const [node, { delay, segment }] of chart.reveals) {
+      if (!chart.lines.contains(node)) continue;
+      node.classList.remove("history-awaiting-reveal");
+      if (reduced) continue;
+      const frames = segment
+        ? [{ strokeDasharray: "1 1", strokeDashoffset: 1, opacity: 0 }, { strokeDasharray: "1 1", strokeDashoffset: 0, opacity: 1 }]
+        : [{ opacity: 0, transform: "translateY(4px)" }, { opacity: 1, transform: "translateY(0)" }];
+      const animation = node.animate(frames, { duration: segment ? 380 : 240, delay, easing: "ease-out", fill: "backwards" });
+      animation.id = segment ? "history-draw" : "history-point-in";
+    }
+    chart.reveals.clear();
+  }
+
+  function syncPlots(series, points, animate) {
+    pruneNodes(ui.plots, series);
+    const now = performance.now();
+    for (const [index, { color, values }] of series) {
+      let plot = ui.plots.get(index);
+      const card = state.cards[index];
+      if (!plot || plot.card !== card) {
+        plot?.node.remove();
+        const node = svgNode("g"), lines = svgNode("g"), circles = svgNode("g");
+        setAttr(node, "class", "history-series");
+        node.dataset.series = index;
+        node.append(lines, circles);
+        ui.lines.append(node);
+        ui.plots.set(index, plot = { card, node, lines, circles, dots: new Map(), segments: new Map() });
+      }
+      setAttr(plot.node, "style", `color:${color}`);
+      const keepDots = new Set(), keepSegments = new Set();
+      let revealDelay = 0;
+      for (const [i, { key }] of points.entries()) {
+        const chance = values[i];
+        if (chance == null) continue;
+        const x = xAt(i, points.length), y = yAt(chance);
+        keepDots.add(key);
+        const previous = points[i - 1]?.key;
+        const segmentKey = previous != null && values[i - 1] != null ? `${previous}:${key}` : null;
+        let dot = plot.dots.get(key);
+        if (!dot) {
+          const node = svgNode("circle");
+          node.dataset.point = key;
+          setAttr(node, "r", "4");
+          plot.circles.append(node);
+          plot.dots.set(key, dot = { node, x, y });
+          queueReveal(node, segmentKey ? revealDelay + 130 : 0, false);
         }
-      });
-      return `<g class="history-series" data-series="${index}" style="color:${color}">${segments.join("")}${dots.join("")}</g>`;
-    }).join("");
+        if (!animate) { dot.x = x; dot.y = y; dot.glide = null; }
+        else if (dot.targetX !== x || dot.targetY !== y) {
+          dot.glide = (dot.x !== x || dot.y !== y) ? { x: dot.x, y: dot.y, started: now } : null;
+        }
+        dot.targetX = x; dot.targetY = y;
+        if (!segmentKey) continue;
+        keepSegments.add(segmentKey);
+        if (!plot.segments.has(segmentKey)) {
+          const node = svgNode("line");
+          setAttr(node, "pathLength", "1");
+          plot.lines.append(node);
+          plot.segments.set(segmentKey, { node, a: plot.dots.get(previous), b: dot });
+          queueReveal(node, revealDelay, true);
+          revealDelay += 80;
+        }
+      }
+      pruneNodes(plot.segments, keepSegments);
+      pruneNodes(plot.dots, keepDots);
+    }
+    paintPlots(now);
   }
 
-  const setX = (line, x) => { setAttr(line, "x1", x); setAttr(line, "x2", x); };
+  function paintPlots(now) {
+    let moving = false;
+    const reduce = App.reducedMotion();
+    for (const { dots, segments } of ui.plots.values()) {
+      for (const dot of dots.values()) {
+        if (dot.glide) {
+          const progress = reduce ? 1 : Math.max(0, Math.min(1, (now - dot.glide.started) / GLIDE_MS));
+          if (progress >= 1) { dot.x = dot.targetX; dot.y = dot.targetY; dot.glide = null; }
+          else {
+            const eased = progress * progress * (3 - 2 * progress);
+            dot.x = dot.glide.x + (dot.targetX - dot.glide.x) * eased;
+            dot.y = dot.glide.y + (dot.targetY - dot.glide.y) * eased;
+            moving = true;
+          }
+        }
+        setAttr(dot.node, "cx", `${dot.x}%`);
+        setAttr(dot.node, "cy", `${dot.y}%`);
+      }
+      // Connect the moving positions, not their targets, so lines and dots never separate.
+      for (const { node, a, b } of segments.values()) {
+        setAttr(node, "x1", `${a.x}%`); setAttr(node, "y1", `${a.y}%`);
+        setAttr(node, "x2", `${b.x}%`); setAttr(node, "y2", `${b.y}%`);
+      }
+    }
+    if (moving && !ui.frame) ui.frame = requestAnimationFrame((time) => {
+      ui.frame = 0;
+      paintPlots(time);
+    });
+  }
+
+  const setX = (line, x) => { setAttr(line, "x1", `${x}%`); setAttr(line, "x2", `${x}%`); };
 
   function shortLabel({ key, round, label }) {
     if (key === "live") return label;
@@ -160,6 +278,7 @@
     if (stage !== ui.stage) {
       ui.stage = stage;
       ui.data = null;
+      clearPlots();
       ui.hoverSeries = ui.focusSeries = null;
       box.open = true;
     }
@@ -171,7 +290,7 @@
       }
     }
     ui.data = data;
-    if (!data) return;
+    if (!data) { clearPlots(); return; }
     const { points, viewing, series } = data;
     const count = points.length;
     box.style.setProperty("--history-points", count);
@@ -180,11 +299,14 @@
     const viewed = points.findIndex(({ key }) => key === viewing);
     setX(ui.view, xAt(viewed, count));
     setText(ui.viewLabel, t("timeline.viewing", { point: points[viewed].label }));
-    const markup = plotSeries(series, count);
-    if (markup !== ui.markup) {
-      ui.lines.innerHTML = markup;
-      ui.markup = markup;
+    for (const line of ui.grid.children) {
+      setAttr(line, "x1", `${xAt(0, count)}%`);
+      setAttr(line, "x2", `${xAt(count - 1, count)}%`);
     }
+    const showingPlot = box.open && !box.closest(".tab")?.hidden;
+    syncPlots(series, points, showingPlot && !App.reducedMotion());
+    if (showingPlot && ui.plotVisible && ui.reveals.size) revealPlots(ui);
+    else for (const node of ui.reveals.keys()) if (!ui.lines.contains(node)) ui.reveals.delete(node);
     paintPoints(points, viewing);
     syncLegend(series);
     paintEmphasis();

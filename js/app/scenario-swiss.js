@@ -402,7 +402,7 @@
     paintCardFocus(index);
     const score = $("bracketDraftScore");
     score.hidden = !focusedCard || !!finish;
-    const text = score.hidden ? "" : copy("draftIncomplete");
+    const text = copy("draftIncomplete");
     if (score.textContent !== text) score.textContent = text;
   }
 

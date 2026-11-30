@@ -45,7 +45,7 @@
     model: null,
     single: newSingle(),
     results: new Map(),   // real results: matchKey -> winner index
-    many: { count: 50000, seed: DEFAULT_SEED, token: 0, running: false, data: null, pendingKey: null, view: "avg", sort: { key: "qual", dir: -1 }, timer: 0, status: null },
+    many: { count: 50000, seed: DEFAULT_SEED, token: 0, running: false, data: null, pendingKey: null, view: "avg", sort: { key: "qual", dir: -1 }, timer: 0, status: null, progress: null },
     sweepMetric: "p",
     maxGoal: "p",
     cards: [],
@@ -203,7 +203,7 @@
 
   // ------------------------------------------------------------ event and stage loading
 
-  const PAGES = ["picks", "bracket", "odds", "model"];
+  const PAGES = ["picks", "bracket", "odds", "model", "teams"];
   const LEGACY_PAGES = { scenario: "bracket", lab: "model" };
   /** Starter cards from the event file; their "Card A"-style names follow the language they are created in. */
   const defaultCards = (view) => view.cards.map((c) => ({
@@ -407,11 +407,12 @@
     App.renderBracketHypothesis?.();
     $("oddsView").value = $("oddsViewLab").value = String(state.many.view);
     $("rankChipLabel").textContent = state.many.view === "avg" ? t("common.blendAll") : weightLabel(SWEEP[state.many.view]);
+    App.renderTeams();
     if (!simulatable(view)) return;
     App.renderPickem();
     App.renderAbout();
     App.syncControls();
-    if (modelReady(view)) App.buildRatingsTable();
+    if (modelReady(view)) App.renderAdjustTable();
     renderModel(true);
     if (App.resultsDrawerOpen?.()) App.renderResultsDrawer();
   }
@@ -549,7 +550,11 @@
       pageRevision++;
       App.cancelPickPlacement?.();
     }
-    document.querySelectorAll(".tab-btn").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === name)));
+    const tabs = $("pageTabs");
+    const selected = $("page-tab-" + name);
+    tabs.querySelectorAll('[role="tab"]').forEach((b) => b.setAttribute("aria-selected", String(b === selected)));
+    setTabStop(selected);
+    if (tabs.contains(document.activeElement)) selected.focus({ preventScroll: true });
     document.querySelectorAll("main > .tab").forEach((sec) => {
       sec.hidden = sec.id !== "tab-" + name;
       if (!sec.hidden && changed) { sec.classList.remove("entering"); void sec.offsetWidth; sec.classList.add("entering"); }
@@ -579,7 +584,7 @@
     App.renderScenario();
     if (!modelReady()) return;
     App.updateModelLabels();
-    App.updateRatings();
+    App.updateTeamStrengths();
     App.renderMatchup();
     App.renderMatrix();
     App.renderSweep();
@@ -617,21 +622,29 @@
   function resetRuns() {
     const m = state.many;
     clearTimeout(m.timer);
-    Object.assign(m, { timer: 0, token: m.token + 1, running: false, data: null, pendingKey: null, status: null });
+    Object.assign(m, { timer: 0, token: m.token + 1, running: false, data: null, pendingKey: null, status: null, progress: null });
     trackingRequest = null;
     document.body.classList.remove("simulating");
     $("run").disabled = !modelReady();
-    $("progress").style.width = "0";
+    renderRunProgress();
     renderStatus();
   }
 
   /** The run for a set of fixed results: from the cache, from a run already in flight, or simulated now. */
-  function getRun(fixed, onProgress = null) {
+  function getRun(fixed) {
     if (!modelReady()) return Promise.resolve(null);
     const base = baseKey(), key = base + "|" + JSON.stringify([...fixed].sort());
     if (runCache.has(key)) { const d = runCache.get(key); runCache.delete(key); runCache.set(key, d); return Promise.resolve(d); }
-    if (inflight.has(key)) return inflight.get(key);
-    const job = simulateSweep({ fixed, count: state.many.count, seed: state.many.seed, onProgress, isStale: () => baseKey() !== base })
+    if (inflight.has(key)) return inflight.get(key).promise;
+    const job = { progress: 0 };
+    const onProgress = (fraction) => {
+      job.progress = fraction;
+      const m = state.many;
+      if (m.pendingKey !== key || m.progress == null) return;
+      m.progress = fraction;
+      renderRunProgress();
+    };
+    job.promise = simulateSweep({ fixed, count: state.many.count, seed: state.many.seed, onProgress, isStale: () => baseKey() !== base })
       .then((data) => {
         if (data) {
           runCache.set(key, data);
@@ -641,7 +654,7 @@
       })
       .finally(() => inflight.delete(key));
     inflight.set(key, job);
-    return job;
+    return job.promise;
   }
 
   function trackingSelection() {
@@ -691,6 +704,8 @@
     clearTimeout(state.many.timer);
     if (runCache.has(key)) { state.many.token++; applyRun(runCache.get(key), key, null); return; } // already simulated: instant
     document.body.classList.add("simulating"); // numbers on screen are from the previous run until this one lands
+    state.many.progress = inflight.get(key)?.progress ?? 0;
+    renderRunProgress();
     state.many.timer = setTimeout(runMany, delay);
   }
 
@@ -698,6 +713,9 @@
     const m = state.many;
     m.data = { ...data, key };
     m.running = false;
+    const settleBanner = ms != null && m.progress != null && canWaitForPaint() && !reducedMotion();
+    m.progress = settleBanner ? 1 : null;
+    renderRunProgress();
     document.body.classList.remove("simulating");
     $("run").disabled = false;
     m.status = { count: m.count, ms };
@@ -705,6 +723,21 @@
     App.renderMany();
     App.renderPickem();
     if (modelReady()) App.scheduleTrend?.();
+    if (settleBanner) {
+      const token = m.token;
+      // Start fading the completed fill after the odds redraw paints.
+      afterNextPaint(() => setTimeout(() => {
+        if (m.token !== token || m.pendingKey !== key) return;
+        m.progress = null;
+        renderRunProgress();
+      }, 180));
+    }
+  }
+
+  const canWaitForPaint = () => typeof requestAnimationFrame === "function" && !document.hidden;
+  function afterNextPaint(callback) {
+    const fallback = setTimeout(() => { cancelAnimationFrame(frame); callback(); }, 100);
+    const frame = requestAnimationFrame(() => { clearTimeout(fallback); setTimeout(callback); });
   }
 
   /** Simulation results behind the odds shown in the Pick'Em panel and finish table: one weight, or all weights pooled. */
@@ -713,6 +746,21 @@
     if (!modelReady() || !d) return null;
     return state.many.view === "avg" ? d.pooled : d.runs[state.many.view];
   }
+  function renderRunProgress() {
+    const { progress, count } = state.many;
+    $("bannerSimulation").hidden = progress == null;
+    $("progress").style.width = ((progress ?? 0) * 100) + "%";
+    if (progress == null) return;
+    const total = count * SWEEP.length;
+    const meter = $("bannerSimProgress");
+    meter.value = progress;
+    $("bannerSimFill").style.clipPath = `inset(0 ${(1 - progress) * 100}% 0 0)`;
+    const countText = t("status.bracketProgress", { done: fmtInt(Math.round(progress * total)), total: fmtInt(total) });
+    meter.ariaValueText = countText;
+    $("bannerSimulation").title = countText;
+    $("bannerSimPercent").textContent = pct(progress, 0);
+  }
+
   /** Simulation status line: the last finished run, or "Simulating…" while one is in progress. */
   function renderStatus() {
     const m = state.many;
@@ -756,6 +804,11 @@
     const total = count * SWEEP.length;
     const CHUNK = 5000;
     let progress = 0;
+    // Give the header a paint before the first batch; do not wait for a frame in background tabs.
+    if (canWaitForPaint()) {
+      await new Promise(afterNextPaint);
+      if (isStale()) return null;
+    }
     for (let k = 0; k < SWEEP.length; k++) {
       const rng = S.mulberry32(seed); // same random numbers at every weight, so differences come from the model alone
       for (let done = 0; done < count;) {
@@ -789,10 +842,17 @@
     $("run").disabled = true;
     renderStatus();
     const current = () => token === m.token && key === m.pendingKey;
-    const data = await getRun(activeResults(), (f) => { if (current()) $("progress").style.width = (100 * f) + "%"; });
-    if (!data || !current() || key !== sweepKey()) return; // superseded; the run stays cached for later
-    applyRun(data, key, Math.round(performance.now() - started));
-    setTimeout(() => { if (token === m.token) $("progress").style.width = "0"; }, 400);
+    let data;
+    try { data = await getRun(activeResults()); }
+    catch (error) { console.error(error); }
+    if (!current() || key !== sweepKey()) return; // superseded; the run stays cached for later
+    if (data) { applyRun(data, key, Math.round(performance.now() - started)); return; }
+    m.running = false;
+    m.pendingKey = m.progress = null;
+    document.body.classList.remove("simulating");
+    $("run").disabled = false;
+    renderRunProgress();
+    renderStatus();
   }
 
   // ------------------------------------------------------------ picks lock
@@ -871,16 +931,18 @@
 
   /** Redraws every view in the current language from the current state; simulations are not re-run. */
   function relocalize() {
+    renderRunProgress();
     renderOddsOptions();
     $("rankChipLabel").textContent = state.many.view === "avg" ? t("common.blendAll") : weightLabel(SWEEP[state.many.view]);
     renderStageBar();
     renderStageTexts();
     App.renderTimeline();
+    App.renderTeams({ keepView: true });
     if (!simulatable(state.stage)) return;
     renderStatus();
     App.renderAbout(); App.syncControls(); App.renderScenario(); App.renderPickem();
     if (modelReady()) {
-      App.buildRatingsTable(); App.updateRatings(); App.renderMatchup(); App.renderMatrix(); App.renderBacktest(); App.renderMany();
+      App.renderAdjustTable(); App.renderMatchup(); App.renderMatrix(); App.renderBacktest(); App.renderMany();
     }
     if (App.resultsDrawerOpen()) App.renderResultsDrawer();
   }
@@ -919,10 +981,29 @@
 
   // ------------------------------------------------------------ tabs & boot
 
+  function setTabStop(target) {
+    $("pageTabs").querySelectorAll('[role="tab"]').forEach((b) => { b.tabIndex = b === target ? 0 : -1; });
+  }
+
   function bindTabs() {
     bindBackgroundPicker();
     App.bindTabGlass?.();
-    document.querySelectorAll(".tab-btn").forEach((b) => b.addEventListener("click", () => showPage(b.dataset.tab)));
+    const bar = $("pageTabs");
+    const tabs = [...bar.querySelectorAll('[role="tab"]')];
+    tabs.forEach((b) => b.addEventListener("click", () => showPage(b.dataset.tab)));
+    bar.addEventListener("keydown", (e) => {
+      const i = tabs.indexOf(e.target);
+      if (i < 0 || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      const last = tabs.length - 1;
+      const next = { ArrowLeft: i > 0 ? i - 1 : last, ArrowRight: i < last ? i + 1 : 0, Home: 0, End: last }[e.key];
+      if (!Number.isInteger(next)) return;
+      e.preventDefault();
+      setTabStop(tabs[next]);
+      tabs[next].focus();
+    });
+    bar.addEventListener("focusout", (e) => {
+      if (!bar.contains(e.relatedTarget)) setTabStop($("page-tab-" + currentPage()));
+    });
     $("stageBar").addEventListener("click", (e) => {
       const btn = e.target.closest("[data-stage]"); if (!btn || btn.dataset.stage === state.stage.id) return;
       loadStage(state.event.id, btn.dataset.stage);
@@ -959,6 +1040,7 @@
     bindDetailsMotion();
     bindTabs(); App.bindTimeline(); App.bindResults(); App.bindShareCards(); App.bindShareResults(); App.bindModelControls(); App.bindScenarioControls(); App.bindPlayoffScenario(); App.bindManyControls(); App.bindPickem(); App.bindPlayoffCards(); bindViewMode();
     App.bindPicksImage();
+    App.bindTeams();
     openRoute();
     if (events.length > 1) select.value = state.event.id;
   }

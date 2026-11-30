@@ -1124,6 +1124,7 @@
         drag.tile.classList.add("dragging");
         drag.ghost = drag.tile.cloneNode(true);
         drag.ghost.classList.add("ghost");
+        drag.ghost.style.inlineSize = `${drag.tile.offsetWidth}px`;
         drag.ghost.removeAttribute("tabindex");
         document.body.appendChild(drag.ghost);
         document.body.classList.add("is-dragging");

@@ -130,6 +130,16 @@ test("only known Swiss rounds and real playoff feeder paths are accepted", () =>
   assert.deepEqual(view.inactiveResults, [wrongHalf]);
 });
 
+test("directory metadata does not participate in field resolution, fixtures or qualification", () => {
+  const event = withStages(stage1, target, finals);
+  const without = { ...event, majorRankings: undefined, majorRoster: undefined };
+  assert.deepEqual(resolveEvent(event), resolveEvent(without));
+  const view = resolveEvent(event).get(target.id);
+  assert.equal(view.ratingReady, false);
+  const { rows } = require("../js/events.js").majorTeamDirectory(event, view.keys);
+  assert.ok(rows.every(({ roster, vrs }) => roster?.players.length === 5 && vrs.rank != null));
+});
+
 test("Singapore Stage 1 reproduces Stage 2 seeds 9–16 by record, final Buchholz and initial seed", () => {
   const source = resolveEvent(singapore).get(stage1.id);
   assert.equal(source.shippedResults.size, 33);
