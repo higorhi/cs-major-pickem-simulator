@@ -20,7 +20,18 @@
   }
 
   function snapshot() {
-    const cards = $("cards"), bounds = cards.getBoundingClientRect();
+    const cards = $("cards");
+    // Measure the export layout without the interactive shortcut, then restore before yielding.
+    cards.classList.add("picks-image-layout");
+    try {
+      return snapshotLayout(cards);
+    } finally {
+      cards.classList.remove("picks-image-layout");
+    }
+  }
+
+  function snapshotLayout(cards) {
+    const bounds = cards.getBoundingClientRect();
     const width = Math.ceil(Math.max(bounds.width, cards.scrollWidth)) + 2 * MARGIN;
     const height = Math.ceil(Math.max(bounds.height, cards.scrollHeight)) + HEADER_HEIGHT + MARGIN;
     const styles = new Map(), lenses = [], logos = [];

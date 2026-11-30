@@ -32,17 +32,21 @@
 
   const playoffRoundKeys = ["round.qfs", "round.sfs", "round.final"];
   const isPlayoffs = () => state.stage.type === "playoffs";
-  const scenarioRoundName = (round) => isPlayoffs() ? t(playoffRoundKeys[round - 1]) : t("round.n", { n: round });
+  const scenarioRoundName = (round) => isPlayoffs() ? t(playoffRoundKeys[round - 1]) : t("tracking.roundShort", { n: round });
   const compactBracket = matchMedia("(max-width: 600px)");
   const realEntry = () => !compactBracket.matches && state.single.entry === "real";
   const realOpenRound = () => state.single.openRound ?? App.completeRounds() + 1;
-  const bracketLayout = () => (state.single.bracketLayout ??= { round: null, overview: false });
-  const roundList = () => compactBracket.matches && !bracketLayout().overview;
+  const bracketLayout = () => preview?.layout ?? state.single.bracketLayout;
+  const editBracketLayout = () => bracketLayout() ?? (state.single.bracketLayout = { round: null, overview: false });
+  const displayedRound = () => bracketLayout()?.round ?? initialBracketRound;
+  const roundList = () => compactBracket.matches && !bracketLayout()?.overview;
+  const bracketFlow = () => preview ?? state.single;
+  let initialBracketRound;
   const currentBracket = () => $(isPlayoffs() ? "pbracket" : "bracket");
 
   function applyBracketPresentation(bracket) {
     const list = roundList(), compact = compactBracket.matches;
-    const { round } = bracketLayout();
+    const round = displayedRound();
     $("tab-bracket").classList.toggle("is-round-list", list);
     $("bracketPhone").hidden = !compact;
     const select = $("bracketRound");
@@ -60,8 +64,9 @@
     }
   }
 
-  function renderBracketPresentation(bracket, initialRound, roundNames) {
-    if (compactBracket.matches) bracketLayout().round ??= initialRound;
+  function renderBracketPresentation(bracket, initialRound, roundNames, preserveLayout = false) {
+    initialBracketRound = initialRound;
+    if (compactBracket.matches && !preserveLayout) editBracketLayout().round ??= initialRound;
     const select = $("bracketRound");
     select.setAttribute("aria-label", t("bracket.selectRound"));
     select.replaceChildren(...roundNames.map((label, i) => new Option(label, i + 1)));
@@ -130,7 +135,7 @@
   }
 
   function editBracketMatch(btn) {
-    if (!btn || btn.disabled || state.replay != null) return;
+    if (preview || !btn || btn.disabled || btn.getAttribute("aria-disabled") === "true" || state.replay != null) return;
     const { key, team: index } = btn.dataset, team = +index;
     // Ignore a stale control if the viewport changed before the bracket was repainted.
     const realMode = realEntry();
@@ -151,16 +156,18 @@
     renderScenario(animate);
   }
 
-  function scenarioSide(m, i, seed = "", reveal = "") {
+  function scenarioSide(m, i, seed = "", reveal = "", pins = state.single.forced, readOnly = false) {
     const { a, key, round, winner, chance, fixed } = m;
     const name = state.teams[i].name, won = winner === i;
-    const kind = !won ? "" : fixed ? "real" : state.single.forced.get(key) === i ? "pin" : "projected";
-    const markerKey = { real: "bracket.realMarker", pin: "bracket.pickMarker", projected: "bracket.projectionMarker" }[kind];
+    const kind = !won ? "" : fixed ? "real" : pins.get(key) === i ? "pin" : "projected";
+    const markerKey = readOnly ? (fixed ? "hypothesis.recorded" : "hypothesis.hypothetical")
+      : { real: "bracket.realMarker", pin: "bracket.pickMarker", projected: "bracket.projectionMarker" }[kind];
     const marker = kind ? t(markerKey) : "";
-    const unsettled = realEntry() && round > realOpenRound();
+    const realMode = !readOnly && realEntry();
+    const unsettled = realMode && round > realOpenRound();
     const official = fixed && state.shippedResults.has(key);
-    const title = state.replay != null ? t("bracket.replayReadOnly") : official ? t("drawer.officialTitle")
-      : realEntry() ? (unsettled ? t(isPlayoffs() ? "bracket.unsettledPo" : "bracket.unsettledSwiss", { round, open: realOpenRound() })
+    const title = readOnly ? name : state.replay != null ? t("bracket.replayReadOnly") : official ? t("drawer.officialTitle")
+      : realMode ? (unsettled ? t(isPlayoffs() ? "bracket.unsettledPo" : "bracket.unsettledSwiss", { round, open: realOpenRound() })
         : t(won ? "bracket.removeReal" : "bracket.markReal", { team: name }))
       : fixed ? (compactBracket.matches ? "" : t("bracket.realWon", { team: state.teams[winner].name }))
       : t(kind === "pin" ? "bracket.unpin" : "bracket.pin", { team: name });
@@ -168,9 +175,10 @@
     const probability = fixed || !rated ? null : i === a ? chance : 1 - chance;
     const odds = probability == null ? "" : pct(probability, 0);
     const cls = [kind && `winner-${kind}`, fixed && !won && "real-lost", unsettled && "unsettled"].filter(Boolean).join(" ");
+    // Keep read-only tiles focusable so keyboard users can inspect their result and odds.
     return `<button type="button" data-key="${key}" data-team="${i}" data-round="${round}" class="${cls}" style="--v:${(probability ?? 0).toFixed(2)}"
       ${reveal ? `data-bracket-reveal="${esc(reveal)}" data-bracket-ready` : ""}
-      ${state.replay != null || official || unsettled || (fixed && !realEntry()) ? "disabled" : ""}
+      ${readOnly ? 'aria-disabled="true"' : state.replay != null || official || unsettled || (fixed && !realMode) ? "disabled" : ""}
       aria-pressed="${won && (kind === "pin" || kind === "real")}" aria-label="${esc([name, odds, marker].filter(Boolean).join(" · "))}"
       title="${esc([marker, title].filter(Boolean).join(" · "))}">${seed}${teamChip(i)}${rated ? `<span class="odds">${odds}</span>` : ""}${scenarioScores(i)}${kind ? '<span class="bracket-winner-icon" aria-hidden="true"></span>' : ""}</button>`;
   }
@@ -223,29 +231,46 @@
   }
 
   function cardBadgesFor(team, finish) {
-    return state.cards.map((card) => {
+    return state.cards.map((card, c) => {
       const slot = card.slots.findIndex((teams) => teams.includes(team));
       if (slot < 0) return "";
       const ok = S.SLOT_HIT[slot][finish[team]] === 1;
-      return `<span class="pickbadge ${ok ? "ok" : "no"}" title="${th(ok ? "bracket.badgeOk" : "bracket.badgeNo", { card: card.name, slot: App.slotName(slot) })}">${esc(App.cardTag(card))}</span>`;
+      return `<span class="pickbadge ${ok ? "ok" : "no"}" data-bracket-card="${c}" title="${th(ok ? "bracket.badgeOk" : "bracket.badgeNo", { card: card.name, slot: App.slotName(slot) })}">${esc(App.cardTag(card))}</span>`;
     }).join("");
   }
 
   function renderScenario(animate = false) {
-    if (isPlayoffs()) { App.renderPlayoffScenario(animate); return; }
-    const s = state.single;
+    renderBracketHypothesis({ refresh: true, animate });
+    if (App.simulatable(state.stage) && isPlayoffs()) App.renderPlayoffScenario(animate);
+  }
+
+  function renderDraftSwiss(animate, preserveLayout) {
     const bracket = $("bracket"), restoreFocus = preserveBracketFocus(bracket);
     const reveal = prepareBracketMotion(bracket, animate, $("board"));
-    const { res, manual, manualKeys } = bracketView();
+    const view = bracketView();
+    const blocker = view.res === view.manual && view.manual.openRound <= SWISS_LAYOUT.length ? view.manual.openRound : null;
+    Object.assign(state.single, paintSwissBracket(bracket, view, state.single.forced, blocker));
+    renderSwissPresentation(bracket, blocker ?? Math.min(realOpenRound(), SWISS_LAYOUT.length), preserveLayout);
+    renderScenarioToolbar(bracket, blocker);
+    restoreFocus();
+    reveal();
+  }
+
+  function renderSwissPresentation(bracket, initialRound, preserveLayout) {
+    renderBracketPresentation(bracket, initialRound,
+      [...SWISS_LAYOUT.map((_, i) => scenarioRoundName(i + 1)), t("bracket.result")], preserveLayout);
+  }
+
+  function paintSwissBracket(bracket, { res, manualKeys }, pins, blocker = null, readOnly = false) {
     const { trace, finish, wins, losses } = res;
-    const blocker = res === manual && manual.openRound <= SWISS_LAYOUT.length ? manual.openRound : null;
+
     const bestOf = S.SERIES_RULES[seriesRule()];
     const unresolved = blocker == null ? 0 : trace.filter((m) => m.round === blocker && m.winner === null).length;
 
     const rounds = SWISS_LAYOUT.map((groups, index) => {
       const round = index + 1;
       const matches = trace.filter((m) => m.round === round);
-      const picked = matches.filter((m) => m.fixed || s.forced.get(m.key) === m.winner).length;
+      const picked = matches.filter((m) => m.fixed || pins.get(m.key) === m.winner).length;
       const blocked = blocker != null && round > blocker;
       const waiting = blocked ? t("bracket.waitSwiss", { n: unresolved, round: scenarioRoundName(round) }) : "";
       const jump = blocked ? `<button type="button" class="btn small bracket-round-jump" data-round-jump="${blocker}" data-round-list-only hidden>${esc(t("bracket.goRound", { round: scenarioRoundName(blocker) }))}</button>` : "";
@@ -255,7 +280,7 @@
         const record = `${w}–${l}`, bo = bestOf(w, l);
         const inGroup = matches.filter((m) => m.record === record);
         return `<div class="group"><h4>${record}<small class="${bo > 1 ? "bo3" : ""}">${t("common.bo", { n: bo })}</small></h4>${inGroup.map((m) =>
-          `<div class="match ${m.fixed ? "is-real" : ""} ${manualKeys.has(m.key) ? "" : "projected-fixture"}" data-bracket-reveal="match:${m.key}">${scenarioSide(m, m.a)}${scenarioSide(m, m.b)}</div>`).join("")}${EMPTY_MATCH.repeat(Math.max(0, count - inGroup.length))}</div>`;
+          `<div class="match ${m.fixed ? "is-real" : ""} ${manualKeys.has(m.key) ? "" : "projected-fixture"}" data-bracket-reveal="match:${m.key}">${scenarioSide(m, m.a, "", "", pins, readOnly)}${scenarioSide(m, m.b, "", "", pins, readOnly)}</div>`).join("")}${EMPTY_MATCH.repeat(Math.max(0, count - inGroup.length))}</div>`;
       }).join("")}</div></div>`;
     }).join("");
 
@@ -273,8 +298,7 @@
       }).join("")}</div></div>`;
     bracket.innerHTML = rounds + results;
     bracket.classList.remove("tracing");
-    s.focused = null;
-    s.flow = state.teams.flatMap((_, team) => {
+    const flow = state.teams.flatMap((_, team) => {
       const route = [...bracket.querySelectorAll(`[data-team="${team}"]`)];
       return route.slice(0, -1).map((from, i) => ({
         team, from, to: route[i + 1], win: trace.find((m) => m.key === from.dataset.key).winner === team,
@@ -282,32 +306,271 @@
     });
     // Aggregate individual team moves into group-to-group ribbons.
     const ribbons = [];
-    for (const { from, to, win } of s.flow) {
+    for (const { from, to, win } of flow) {
       const g1 = from.closest(".group"), g2 = to.closest(".group");
       const found = ribbons.find((r) => r.from === g1 && r.to === g2 && r.win === win);
       if (found) found.count++; else ribbons.push({ from: g1, to: g2, win, count: 1 });
     }
-    s.ribbons = ribbons;
-    renderBracketPresentation(bracket, blocker ?? Math.min(realOpenRound(), SWISS_LAYOUT.length),
-      [...SWISS_LAYOUT.map((_, i) => scenarioRoundName(i + 1)), t("bracket.result")]);
-    renderScenarioToolbar(bracket, blocker);
-    renderWhatIf();
-    restoreFocus();
-    reveal();
+    return { flow, ribbons, focused: null };
   }
 
-  /** Each card's score on the bracket shown (what-if), on the Bracket page. */
+  /** Playoff scores stay in the header; Swiss scores live on the card tiles. */
   function renderWhatIf() {
-    const res = state.single.result;
-    const playoffs = state.stage.type === "playoffs";
-    const cards = state.cards.map((card, c) => ({ card, c })).filter(({ card }) => (playoffs ? card.picks && S.isPlayoffCardValid(card.picks) : card.slots && S.isCardValid(card.slots)));
-    const complete = playoffs ? res?.reach != null : res?.finish != null;
-    $("whatifScores").innerHTML = complete && cards.length ? `<span class="whatif-k">${t("bracket.onThis")}</span>` + cards.map(({ card, c }) => {
-      let score, of;
-      if (playoffs) { const h = S.playoffHits(card.picks, S.outcomeCode(res.reach, 0)); score = h.qf + h.sf + h.champ; of = 7; }
-      else { score = S.hitsFor(res.finish, S.flattenCard(card.slots)); of = 10; }
-      return `<span class="whatif-card"><i class="swatch-dot" style="background:${App.CARD_COLORS[c % App.CARD_COLORS.length]}"></i>${esc(card.name)} <b class="num">${score}/${of}</b></span>`;
+    const reach = state.single.result?.reach;
+    const cards = state.cards.map((card, c) => ({ card, c })).filter(({ card }) => card.picks && S.isPlayoffCardValid(card.picks));
+    $("whatifScores").innerHTML = reach && cards.length ? `<span class="whatif-k">${t("bracket.onThis")}</span>` + cards.map(({ card, c }) => {
+      const h = S.playoffHits(card.picks, S.outcomeCode(reach, 0));
+      return `<span class="whatif-card"><i class="swatch-dot" style="background:${App.CARD_COLORS[c % App.CARD_COLORS.length]}"></i>${esc(card.name)} <b class="num">${h.qf + h.sf + h.champ}/7</b></span>`;
     }).join("") : "";
+  }
+
+  // The preview owns its pins, layout, and canvas flow; none belong to the draft.
+  let focusedCard = null, focusStage = "";
+  let preview = null, previewNeedsFocus = false;
+  const outcomeDirections = ["hit", "miss"];
+  const bracketHypothesis = () => state.stage?.type === "swiss" && App.simulatable(state.stage)
+    ? App.hypothesis?.current("bracket") : null;
+  const copy = (key) => t(`hypothesis.${key}`);
+  const hypothesisMarkup = new WeakMap();
+
+  function paintHypothesis(node, html) {
+    if (hypothesisMarkup.get(node) === html) return;
+    node.innerHTML = html;
+    hypothesisMarkup.set(node, html);
+  }
+
+  function bracketCardControls(panel) {
+    let controls = $("bracketCardFocus");
+    if (controls) return controls;
+    controls = document.createElement("div");
+    controls.id = "bracketCardFocus";
+    controls.className = "bracket-card-focus";
+    controls.innerHTML = `<h3 class="eyebrow" id="bracketCardLabel"></h3>
+      <div class="bracket-card-row">
+        <div class="bracket-card-tiles" id="bracketCard" role="group" aria-labelledby="bracketCardLabel"></div>
+        <div class="bracket-card-actions">
+          <span class="status" id="bracketDraftScore" role="status"></span>
+          <button type="button" class="btn small hypothesis-trigger" id="bracketExplore" aria-controls="bracketHypothesis" aria-expanded="false"></button>
+        </div>
+      </div>`;
+    panel.querySelector(".bracket-head").append(controls);
+    $("bracketCard").addEventListener("click", (event) => {
+      const button = event.target.closest("button[data-focus-card]");
+      if (!button) return;
+      const card = state.cards[Number(button.dataset.focusCard)] ?? null;
+      if (card === focusedCard) return;
+      focusedCard = card;
+      if (bracketHypothesis()) App.hypothesis.close();
+      else renderBracketHypothesis();
+    });
+    $("bracketExplore").addEventListener("click", () => {
+      if (bracketHypothesis()?.card === focusedCard) App.hypothesis.close();
+      else if (focusedCard && App.hypothesis?.canExplore(focusedCard)) App.hypothesis.start(focusedCard, "bracket");
+    });
+    return controls;
+  }
+
+  function updateBracketCardControls(panel, enabled, session) {
+    const stage = `${state.event?.id}/${state.stage?.id}`;
+    if (stage !== focusStage || !enabled || !state.cards.includes(focusedCard)) focusedCard = null;
+    focusStage = stage;
+    const controls = enabled ? bracketCardControls(panel) : $("bracketCardFocus");
+    if (!controls) return;
+    controls.hidden = !enabled;
+    if (!enabled) return;
+    const index = state.cards.indexOf(focusedCard);
+    $("bracketCardLabel").textContent = copy("card");
+    const tiles = $("bracketCard"), finish = state.single.result?.finish;
+    const focusedIndex = tiles.contains(document.activeElement) ? document.activeElement.dataset.focusCard : undefined;
+    const tile = (c, name, score = "") => `<button type="button" class="bracket-card-tile glass" data-focus-card="${c}"
+        style="--card-color:${App.CARD_COLORS[c] ?? "var(--accent)"}">
+      ${c < 0 ? "" : '<i class="swatch-dot" aria-hidden="true"></i>'}<span>${esc(name)}</span>
+      ${score ? `<b class="num" title="${esc(copy("draftScore"))}">${score}</b>` : ""}</button>`;
+    paintHypothesis(tiles, tile(-1, copy("allCards")) + state.cards.map((card, c) => {
+      const score = finish && S.isCardValid(card.slots) ? `${App.fmtInt(S.hitsFor(finish, S.flattenCard(card.slots)))}/${App.fmtInt(S.TOTAL_PICKS)}` : "";
+      return tile(c, card.name, score);
+    }).join(""));
+    for (const button of tiles.children) button.setAttribute("aria-pressed", String(+button.dataset.focusCard === index));
+    if (focusedIndex !== undefined && !tiles.contains(document.activeElement)) {
+      (tiles.querySelector(`[data-focus-card="${focusedIndex}"]`) || tiles.querySelector('[aria-pressed="true"]'))?.focus({ preventScroll: true });
+    }
+    const explore = $("bracketExplore");
+    explore.textContent = copy("explore");
+    explore.hidden = !focusedCard || !App.hypothesis?.canExplore(focusedCard);
+    explore.setAttribute("aria-expanded", String(!!session && session.card === focusedCard));
+
+    paintCardFocus(index);
+    const score = $("bracketDraftScore");
+    score.hidden = !focusedCard || !!finish;
+    const text = score.hidden ? "" : copy("draftIncomplete");
+    if (score.textContent !== text) score.textContent = text;
+  }
+
+  function paintCardFocus(index) {
+    const bracket = $("bracket");
+    bracket.classList.toggle("has-card-focus", index >= 0);
+    bracket.querySelectorAll("[data-bracket-card]").forEach((badge) => {
+      badge.classList.toggle("is-card-focused", +badge.dataset.bracketCard === index);
+    });
+  }
+
+  function renderPreviewSwiss(session, opening) {
+    const bracket = $("bracket"), restoreFocus = preserveBracketFocus(bracket);
+    prepareBracketMotion(bracket, false);
+    const res = runBracketView(session.fixed, preview.pins);
+    const manualKeys = new Set(res.trace.map((m) => m.key));
+    bracket.classList.remove("real-entry", "replaying");
+    Object.assign(preview, paintSwissBracket(bracket, { res, manualKeys }, preview.pins, null, true));
+    paintCardFocus(state.cards.indexOf(session.card));
+    renderSwissPresentation(bracket, preview.layout.round);
+    if (!opening) restoreFocus();
+  }
+
+  function renderPreviewLegend(panel, active) {
+    for (const [kind, key] of [["pin", active ? "hypothesis.hypothetical" : "bracket.pickMarker"],
+      ["real", active ? "hypothesis.recorded" : "bracket.realMarker"]]) {
+      const label = panel.querySelector(`.bracket-legend .winner-${kind} [data-i18n]`);
+      label.dataset.i18n = key;
+      label.textContent = t(key);
+    }
+    panel.querySelector(".bracket-legend .winner-projected").hidden = active;
+    $("whatifScores").hidden = active;
+  }
+
+  function pickPreviewRound(session, trace) {
+    const proof = session.result?.proofs?.[session.direction];
+    if (proof?.length && proof.every(({ key, winner }) => trace.some((m) => m.key === key && m.winner === winner))) {
+      return proof[0].round;
+    }
+    return trace.find((m) => !m.fixed)?.round ?? 1;
+  }
+
+
+  function bindBracketHypothesis(host) {
+    host.innerHTML = `<section class="panel hypothesis-panel" aria-labelledby="bracketHypothesisHeading">
+      <p id="bracketPreviewLabel" class="hypothesis-preview-label" hidden></p>
+      <h2 id="bracketHypothesisHeading" tabindex="-1"></h2>
+      <div class="hypothesis-directions">${outcomeDirections.map((direction) => `<section class="hypothesis-direction ${direction}">
+        <h3 id="bracketOutcome-${direction}"></h3><div class="hypothesis-proof" id="bracketProof-${direction}"></div>
+        <div id="bracketRequirements-${direction}"></div><div class="hypothesis-score" id="bracketScore-${direction}"></div>
+        <span id="bracketStatus-${direction}" role="status"></span><div id="bracketAction-${direction}"></div>
+      </section>`).join("")}</div>
+      <div class="hypothesis-actions" id="bracketHypothesisNav"></div>
+    </section>`;
+    host.addEventListener("click", (event) => {
+      const button = event.target.closest("button[data-hypothesis-action]");
+      if (!button || !bracketHypothesis()) return;
+      const { hypothesisAction: action, direction } = button.dataset;
+      if (action === "example") App.hypothesis.openExample(direction);
+      if (action === "find") App.hypothesis.findOther(direction);
+      if (action === "back") App.hypothesis.backToDraft();
+      if (action === "ticket") App.hypothesis.toTicket();
+      if (action === "close") App.hypothesis.close();
+    });
+  }
+
+  function hypothesisButton(action, label, direction = "", pressed = null) {
+    return `<button type="button" class="btn" id="bracketHypothesis-${action}${direction ? `-${direction}` : ""}"
+      data-hypothesis-action="${action}" data-direction="${direction}"${pressed === null ? "" : ` aria-pressed="${pressed}"`}>${esc(label)}</button>`;
+  }
+
+  function renderBracketHypothesis({ refresh = false, animate = false } = {}) {
+    const host = $("bracketHypothesis"), tab = $("tab-bracket");
+    const panel = tab?.querySelector(":scope > .panel");
+    if (!host || !panel) return;
+    const enabled = state.stage?.type === "swiss" && App.simulatable(state.stage);
+    const session = bracketHypothesis();
+    const trace = session?.preview && session.result?.examples?.[session.direction]?.trace || null;
+    const priorPreview = preview;
+    const opening = !!trace && !priorPreview;
+    const changingExample = !!trace && trace !== priorPreview?.trace;
+    const previousFocus = document.activeElement;
+    const focusedInHost = host.contains(previousFocus);
+    const scroll = $("board").closest(".bracket-scroll");
+    const focusedInPreview = priorPreview && (focusedInHost || scroll.contains(previousFocus)
+      || $("bracketPhone").contains(previousFocus) || previousFocus === document.body);
+    if (opening) {
+      preview = { layout: { round: null, overview: false }, focused: null, flow: [], ribbons: [],
+        draftScroll: scroll.scrollLeft, opener: `bracketHypothesis-example-${session.direction}` };
+      previewNeedsFocus = true;
+    }
+    if (changingExample) {
+      preview.trace = trace;
+      preview.pins = new Map(trace.filter((m) => !m.fixed).map((m) => [m.key, m.winner]));
+      preview.layout.round = pickPreviewRound(session, trace);
+    }
+    if (!trace) {
+      preview = null;
+      previewNeedsFocus = false;
+    }
+    tab.classList.toggle("is-hypothesis-preview", !!preview);
+    host.hidden = !session;
+    if (preview || priorPreview) renderPreviewLegend(panel, !!preview);
+
+    if (preview) {
+      if (changingExample || refresh) renderPreviewSwiss(session, opening);
+      if (opening) scroll.scrollLeft = 0;
+    } else {
+      if (enabled && (refresh || priorPreview)) renderDraftSwiss(animate && !priorPreview, !!priorPreview);
+      if (priorPreview) scroll.scrollLeft = priorPreview.draftScroll;
+      updateBracketCardControls(panel, enabled, session);
+    }
+    const visibleControl = (el) => el?.isConnected && !el.disabled && !el.closest("[hidden]");
+    const draftFallback = () => [$("bracketExplore"), $("bracketCard")?.querySelector('[aria-pressed="true"]'), $("bracketRound"), $("showProjected"),
+      document.querySelector('.tab-btn[data-tab="bracket"]')].find(visibleControl);
+    if (!session) {
+      const removedCardControl = previousFocus?.matches('[data-focus-card], #bracketExplore') && !visibleControl(previousFocus);
+      if (!tab.hidden && (focusedInHost || focusedInPreview || removedCardControl)) {
+        draftFallback()?.focus({ preventScroll: true });
+      }
+      return;
+    }
+
+    if (!$("bracketHypothesisHeading")) bindBracketHypothesis(host);
+    const { heading, proofHTML, requirementsHTML, exampleHTML, statusText, outcomeLabel, sectionLabel } = App.hypothesis;
+    const title = $("bracketHypothesisHeading");
+    title.textContent = heading(session);
+    const previewLabel = $("bracketPreviewLabel");
+    previewLabel.textContent = copy("preview");
+    previewLabel.hidden = !trace;
+    if (trace) title.setAttribute("aria-describedby", previewLabel.id);
+    else title.removeAttribute("aria-describedby");
+    for (const direction of outcomeDirections) {
+      const selected = !!trace && session.direction === direction;
+      $(`bracketOutcome-${direction}`).textContent = sectionLabel(direction);
+      paintHypothesis($(`bracketProof-${direction}`), proofHTML(session, direction));
+      paintHypothesis($(`bracketRequirements-${direction}`), requirementsHTML(session, direction));
+      const score = $(`bracketScore-${direction}`);
+      score.toggleAttribute("data-selected-example", selected);
+      paintHypothesis(score, selected ? exampleHTML(session, direction) : "");
+      const status = $(`bracketStatus-${direction}`);
+      const found = !!session.result?.examples?.[direction];
+      const canFind = !session.pending && session.result?.statuses?.[direction] === "not-requested";
+      const label = outcomeLabel(direction);
+      const message = found ? label : statusText(session, direction);
+      status.classList.toggle("hypothesis-found", found);
+      if (status.textContent !== (message || "")) status.textContent = message || "";
+      paintHypothesis($(`bracketAction-${direction}`), found
+        ? hypothesisButton("example", label, direction, trace ? session.direction === direction : null)
+        : canFind ? hypothesisButton("find", copy(direction === "hit" ? "findHit" : "findMiss"), direction) : "");
+    }
+    paintHypothesis($("bracketHypothesisNav"),
+      (trace ? hypothesisButton("back", copy("backDraft")) : "") +
+      (session.result && !session.pending ? hypothesisButton("ticket", copy("ticket")) : "") +
+      hypothesisButton("close", copy("close")));
+
+
+    if (tab.hidden) return;
+    if (trace && previewNeedsFocus) {
+      previewNeedsFocus = false;
+      title.focus();
+    } else if (!trace && focusedInPreview) {
+      const opener = $(priorPreview.opener);
+      (visibleControl(opener) ? opener : draftFallback())?.focus({ preventScroll: true });
+    } else if (focusedInHost && (document.activeElement !== previousFocus || !visibleControl(previousFocus))) {
+      const replacement = previousFocus.id && $(previousFocus.id);
+      (visibleControl(replacement) ? replacement : title).focus({ preventScroll: true });
+    }
   }
 
   /** Text of one event data warning ({ code, values } from the data checks). */
@@ -324,7 +587,7 @@
       || $("entryMode").contains(prev);
     const { key, team, round, roundFocus, feederFocus, feederJump, roundJump } = prev?.dataset ?? {};
     const containingRound = (el) => el?.closest("[data-round-column]")?.dataset.roundColumn;
-    const currentRound = round ?? containingRound(prev) ?? String(bracketLayout().round ?? "");
+    const currentRound = round ?? containingRound(prev) ?? String(displayedRound() ?? "");
     const usable = (el) => el && !el.disabled && !el.closest("[hidden]");
     return () => {
       if (!inside && !toolbar) return;
@@ -341,6 +604,11 @@
       }) : prev.id ? $(prev.id) : null;
       const nearby = items("button[data-round]:not(:disabled)").find((el) => el.dataset.round === currentRound);
       const heading = items("[data-round-focus]").find((el) => el.dataset.roundFocus === currentRound);
+      if (preview) {
+        const selected = bracket.querySelector(`[data-round-focus="${displayedRound()}"]`);
+        [same, nearby, heading, selected, $("bracketHypothesisHeading")].find(usable)?.focus({ preventScroll: true });
+        return;
+      }
       const draftFallback = prev.id === "clearPins" ? $("undoPins") : prev.id === "undoPins" ? $("clearPins") : null;
       [same, nearby, heading, draftFallback, $("bracketLatest"), $("bracketRound"), $("bracketViewSwitch"), $("showProjected"), $("entryMode").querySelector('button[aria-pressed="true"]'), $("scenarioWeight")]
         .find(usable)?.focus({ preventScroll: true });
@@ -356,16 +624,17 @@
       : (isPlayoffs() ? "bracket.manualPlayoffs" : "bracket.manualSwiss"));
     $("showProjected").checked = rated && !realMode && !!s.projected;
     $("showProjected").disabled = !rated || realMode;
-    $("clearPins").hidden = replay || realMode;
+    $("showProjected").closest("label").hidden = realMode;
+    $("clearPins").hidden = replay || realMode || (!isPlayoffs() && !s.forced.size);
     $("clearPins").disabled = !s.forced.size;
     $("undoPins").hidden = replay || realMode || !s.undoPins;
     s.jumpRound = blocker;
     const next = $("bracketNext");
-    next.hidden = blocker == null;
+    next.hidden = blocker == null || (!isPlayoffs() && !compactBracket.matches);
     next.textContent = next.hidden ? "" : t("bracket.goRound", { round: feeder?.label ?? scenarioRoundName(blocker) });
     next.dataset.feederJump = feeder?.id ?? "";
     $("draftWarning").hidden = !s.draftUnavailable;
-    $("entryMode").hidden = compactBracket.matches;
+    $("entryMode").hidden = compactBracket.matches || replay;
     const results = $("bracketRealResults");
     results.textContent = t("bracket.entryReal");
     results.hidden = replay;
@@ -382,11 +651,12 @@
     latest.classList.add("btn", "small");
     latest.textContent = t("timeline.backToLatest");
     latest.hidden = !replay;
-    note.textContent = [replay ? t("bracket.replayReadOnly") : realMode ? App.roundT("bracket.realHint", Math.min(realOpenRound(), lastRound)) : "", App.noticeText(s.notice), pinNotice].filter(Boolean).join(" ");
-    note.append(" ", latest);
+    const message = [replay ? t("bracket.replayReadOnly") : realMode ? App.roundT("bracket.realHint", Math.min(realOpenRound(), lastRound)) : "", App.noticeText(s.notice), pinNotice].filter(Boolean).join(" ");
+    if (note.firstChild?.textContent !== message) note.replaceChildren(document.createTextNode(message), latest);
+    note.closest(".results-bar").hidden = !message && latest.hidden;
     $("dataWarnings").hidden = !state.dataWarnings.length;
     $("dataWarnings").innerHTML = state.dataWarnings.map((w) => `<div>⚠ ${esc(dataWarningText(w))}</div>`).join("");
-    $("clearReal").hidden = compactBracket.matches || replay || !App.ownResults().size;
+    $("clearReal").hidden = compactBracket.matches || replay || (!isPlayoffs() && !realMode) || !App.ownResults().size;
     bracketEl.classList.toggle("replaying", replay);
     App.renderTimeline();
     if (App.resultsDrawerOpen()) App.renderResultsDrawer();
@@ -398,7 +668,7 @@
       : bracket.querySelector(`[data-round-focus="${round}"]`);
     if (!target) return;
     if (roundList()) {
-      bracketLayout().round = +target.closest("[data-round-column]").dataset.roundColumn;
+      editBracketLayout().round = +target.closest("[data-round-column]").dataset.roundColumn;
       applyBracketPresentation(bracket);
     }
     target.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -436,11 +706,11 @@
     canvas.height = Math.round(bounds.height * density);
     const ctx = canvas.getContext("2d");
     ctx.scale(density, density);
-    const focused = state.single.focused;
+    const { focused, ribbons, flow } = bracketFlow();
 
     // Default view: one wide arrow per record-to-record move (e.g. 0–0 → 1–0).
     ctx.globalAlpha = focused === null ? 1 : 0.07;
-    for (const { from, to, win, count } of state.single.ribbons) {
+    for (const { from, to, win, count } of ribbons) {
       const a = from.getBoundingClientRect(), b = to.getBoundingClientRect();
       const toResult = to.classList.contains("qualified") || to.classList.contains("eliminated");
       // Winners leave through the upper part of a group, losers through the lower part (and vice versa on arrival).
@@ -452,7 +722,7 @@
     // Highlighted team: its own path through the matches.
     if (focused === null) return;
     ctx.globalAlpha = 0.98;
-    for (const { team, from, to, win } of state.single.flow) {
+    for (const { team, from, to, win } of flow) {
       if (team !== focused) continue;
       const a = (from.closest(".match") ?? from).getBoundingClientRect();
       const b = (to.closest(".match") ?? to).getBoundingClientRect();
@@ -468,8 +738,9 @@
 
   function highlightTeam(team) {
     if (roundList()) team = null;
-    if (team === state.single.focused) return;
-    state.single.focused = team;
+    const flow = bracketFlow();
+    if (team === flow.focused) return;
+    flow.focused = team;
     $("bracket").classList.toggle("tracing", team !== null);
     $("bracket").querySelectorAll("[data-team]").forEach((el) => el.classList.toggle("traced", team !== null && +el.dataset.team === team));
     drawFlow();
@@ -483,23 +754,24 @@
     phone.innerHTML = `<select id="bracketRound" class="btn"></select>
       <button type="button" id="bracketViewSwitch" class="btn"></button>
       <button type="button" id="bracketRealResults" class="btn" aria-controls="resultsDrawer"></button>`;
-    $("entryMode").closest(".results-bar").after(phone);
+    $("resultsNote").closest(".results-bar").after(phone);
     $("bracketRound").addEventListener("change", (e) => {
-      bracketLayout().round = +e.currentTarget.value;
+      editBracketLayout().round = +e.currentTarget.value;
       applyBracketPresentation(currentBracket());
     });
     $("bracketViewSwitch").addEventListener("click", () => {
-      bracketLayout().overview = !bracketLayout().overview;
+      const layout = editBracketLayout();
+      layout.overview = !layout.overview;
       applyBracketPresentation(currentBracket());
     });
     $("bracketRealResults").addEventListener("click", (e) => {
-      if (state.replay == null) App.openResults(e.currentTarget);
+      if (!preview && state.replay == null) App.openResults(e.currentTarget);
     });
     compactBracket.addEventListener("change", () => {
       if (!state.stage || !App.simulatable(state.stage)) return;
       const bracket = currentBracket();
       const activeRound = document.activeElement?.closest("[data-round-column]");
-      if (roundList() && bracket.contains(activeRound)) bracketLayout().round = +activeRound.dataset.roundColumn;
+      if (roundList() && bracket.contains(activeRound)) editBracketLayout().round = +activeRound.dataset.roundColumn;
       renderScenario();
     });
     const b = $("bracket");
@@ -514,20 +786,20 @@
     });
     new ResizeObserver(drawFlow).observe($("board"));
     $("showProjected").addEventListener("change", (e) => {
-      if (!App.modelReady() || realEntry()) return;
+      if (preview || !App.modelReady() || realEntry()) return;
       state.single.projected = e.target.checked;
       renderScenario();
     });
     $("clearPins").addEventListener("click", () => {
       const s = state.single;
-      if (state.replay != null || realEntry() || !s.forced.size) return;
+      if (preview || state.replay != null || realEntry() || !s.forced.size) return;
       s.undoPins = new Map(s.forced);
       s.forced.clear();
       updatePins(false);
     });
     $("undoPins").addEventListener("click", () => {
       const s = state.single;
-      if (state.replay != null || realEntry() || !s.undoPins) return;
+      if (preview || state.replay != null || realEntry() || !s.undoPins) return;
       for (const [key, team] of s.undoPins) if (!s.forced.has(key)) s.forced.set(key, team);
       s.undoPins = null;
       updatePins();
@@ -535,18 +807,18 @@
     $("resultsNote").addEventListener("click", (e) => {
       if (e.target.closest("#bracketLatest") && state.replay != null) App.setViewingPoint(App.completeRounds());
     });
-    $("bracketNext").addEventListener("click", (e) => jumpToBlocker(e.currentTarget.dataset.feederJump));
+    $("bracketNext").addEventListener("click", (e) => { if (!preview) jumpToBlocker(e.currentTarget.dataset.feederJump); });
     $("entryMode").addEventListener("click", (e) => {
-      const btn = e.target.closest("button[data-entry]"); if (!btn || state.replay != null || compactBracket.matches) return;
+      const btn = e.target.closest("button[data-entry]"); if (!btn || preview || state.replay != null || compactBracket.matches) return;
       state.single.entry = btn.dataset.entry; state.single.notice = ""; renderScenario();
     });
     $("clearReal").addEventListener("click", () => {
       const own = App.ownResults().size;
-      if (state.replay != null || !own || !confirm(t("bracket.confirmClear", { n: own }))) return;
+      if (preview || state.replay != null || !own || !confirm(t("bracket.confirmClear", { n: own }))) return;
       state.results = new Map(state.shippedResults);
       updateRealResults(false);
     });
   }
 
-  Object.assign(App, { notice, dataWarningText, seriesRule, renderWhatIf, renderBracketPresentation, renderScenarioToolbar, settleResults, realRecords, setRealResult, cardBadgesFor, renderScenario, drawRibbon, drawFlow, highlightTeam, bindScenarioControls, reconcileBracketPins, bracketView, scenarioSide, scenarioScores, scenarioRoundName, editBracketMatch, preserveBracketFocus, prepareBracketMotion, jumpToBlocker });
+  Object.assign(App, { notice, dataWarningText, seriesRule, renderWhatIf, renderBracketPresentation, renderScenarioToolbar, settleResults, realRecords, setRealResult, cardBadgesFor, renderScenario, renderBracketHypothesis, drawRibbon, drawFlow, highlightTeam, bindScenarioControls, reconcileBracketPins, bracketView, scenarioSide, scenarioScores, scenarioRoundName, editBracketMatch, preserveBracketFocus, prepareBracketMotion, jumpToBlocker });
 })();

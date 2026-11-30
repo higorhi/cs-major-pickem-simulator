@@ -135,6 +135,7 @@
     }
     if (drag.active) return;
     const mode = App.cardModeNow();
+    App.hypothesis?.current("picks");
     if (!changedField && renamingNow() && mode !== "tracking") { deferredRender = true; return; }
     cancelPlacement();
     const wasCompact = compactPickBuilder();
@@ -351,6 +352,7 @@
   function renderSwissCards(tracking) {
     const compact = !tracking && compactPickBuilder(), active = activeCard();
     const total = state.cards.length;
+    const hypothesisCard = tracking ? null : App.hypothesis?.current("picks")?.card;
     const P = tracking ? null : slotProbs();
     const rec = !tracking && activeResults().size ? App.realRecords() : null;
     $("addCard").disabled = total >= App.MAX_CARDS;
@@ -377,13 +379,22 @@
       return `<article class="pcard ${c === active && total > 1 ? "active" : ""}" data-card="${c}">
         <header>
           <h3><i class="swatch-dot" style="background:${CARD_COLORS[c % CARD_COLORS.length]}"></i>${App.cardNameInput(card, c)}${placed < 10 ? ` <small class="muted num">${placed}/10</small>` : ""}${heldPicksHTML(card)}</h3>
-          <div class="cstats">${tracking ? trackingStatsHTML(c) : cardStatsHTML(c)}</div>
+          <div class="cstats">${tracking ? trackingStatsHTML(c, true) : cardStatsHTML(c)}</div>
           <div class="toolbar">${!App.modelReady() || S.isCardValid(card.slots) ? "" : maximizeHTML(card, c)}
           ${cardButtonsHTML(card, total)}</div>
         </header>
+        ${tracking || card === hypothesisCard ? `<section class="hypothesis-ticket" id="ticketHypothesis-${c}" aria-labelledby="ticketHypothesisHeading-${c}" hidden>
+          <h4 id="ticketHypothesisHeading-${c}" tabindex="-1"></h4><p role="status"></p><div class="hypothesis-ticket-details"></div>
+          <div class="hypothesis-actions"><button type="button" class="btn small" data-hypothesis-close></button></div></section>` : ""}
         <div class="zones">${zones}</div></article>`;
     }).join("");
-    if (!tracking) { $("cards").innerHTML = markup(); return; }
+    if (!tracking) {
+      $("cards").innerHTML = markup();
+      const index = state.cards.indexOf(hypothesisCard);
+      const el = $("cards").querySelector(`.pcard[data-card="${index}"]`);
+      if (el) App.hypothesis?.updateTicket(el, hypothesisCard);
+      return;
+    }
     const run = runForView(tracking.destinationRun);
     const probabilities = run ? S.slotProbabilities(run.counts, run.count) : null;
     updateTrackingCards(tracking, markup, (el, card) => updateSwissCard(el, card, tracking, probabilities));
@@ -552,10 +563,13 @@
     else paint();
   }
 
-  function trackingStatsHTML(c) {
+  function trackingStatsHTML(c, swiss = false) {
     const clinchedLabel = esc(t("clinched.label"));
-    return `<div class="bigstat lead tracking-headline"><div class="tracking-number"><b class="num tracking-value"></b><b class="busted-badge" hidden>${t("busted.badge")}</b><b class="clinched-badge" role="img" aria-label="${clinchedLabel}" title="${clinchedLabel}" hidden>✓</b><span class="tracking-metric"></span></div>
+    return `<div class="bigstat lead tracking-headline"><div class="tracking-forecast">
+        <div class="tracking-number"><b class="num tracking-value"></b><b class="busted-badge" hidden>${t("busted.badge")}</b><b class="clinched-badge" role="img" aria-label="${clinchedLabel}" title="${clinchedLabel}" hidden>✓</b><span class="tracking-metric"></span></div>
         <div class="tracking-change" hidden><span class="tracking-delta" hidden></span><span class="tracking-updating" hidden></span></div></div>
+        ${swiss ? `<div class="tracking-shortcut"><div><button type="button" class="btn small hypothesis-trigger" aria-expanded="false"
+          aria-controls="ticketHypothesis-${c}" hidden></button></div></div>` : ""}</div>
       <div class="trend" data-card="${c}" hidden></div>
       <div class="tracking-extra" style="display:contents"></div><div class="tracking-progress" style="display:contents"></div>`;
   }
@@ -712,6 +726,7 @@
       extra: !valid ? swissIncompleteHTML(card, placed, probabilities) : rated ? swissAverageHTML(forecast) + swissDistributionHTML(forecast) : "",
       progress: context.destination.size ? swissProgressHTML(prog) : "",
     });
+    App.hypothesis?.updateTicket(el, card, forecast?.pAtLeast);
   }
 
   function cardStatsHTML(c) {

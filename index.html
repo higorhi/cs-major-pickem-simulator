@@ -198,8 +198,9 @@
 
   <!-- ===================================================== BRACKET -->
   <section class="tab" id="tab-bracket" role="tabpanel" hidden>
+    <div id="bracketHypothesis" hidden></div>
     <div class="panel">
-      <div class="panel-head">
+      <div class="panel-head bracket-head">
         <div class="titles">
           <h2 id="scenarioTitle"></h2>
           <p class="lede" id="scenarioLede"></p>
@@ -207,42 +208,47 @@
         <div class="whatif" id="whatifScores" data-i18n-aria-label="bracket.whatifLabel"></div>
       </div>
       <div class="toolbar bracket-toolbar">
-        <label class="bracket-project-toggle">
-          <input type="checkbox" id="showProjected">
-          <span data-i18n="bracket.projected"></span>
-        </label>
-        <button type="button" class="btn" id="clearPins" data-i18n="bracket.clearPins"></button>
-        <button type="button" class="btn" id="undoPins" data-i18n="bracket.undoPins" hidden></button>
-        <button type="button" class="btn" id="bracketNext" hidden></button>
-        <label class="field inline-field bracket-model-only" data-i18n-title="bracket.weightTitle"><span data-i18n="header.model"></span>
-          <input type="range" id="scenarioWeight" min="0" max="100" step="5" data-i18n-aria-label="bracket.weightLabel">
-          <span class="num readout-sm" id="scenarioWeightReadout"></span>
-        </label>
-
-      </div>
-      <div class="toolbar results-bar">
         <div class="seg" id="entryMode" role="group" data-i18n-aria-label="bracket.entryLabel">
-          <button data-entry="pin" aria-pressed="true" data-i18n="bracket.entryPin" data-i18n-title="bracket.entryPinTitle"></button>
-          <button data-entry="real" aria-pressed="false" data-i18n="bracket.entryReal" data-i18n-title="bracket.entryRealTitle"></button>
+          <button type="button" data-entry="pin" aria-pressed="true" data-i18n="bracket.entryPin" data-i18n-title="bracket.entryPinTitle"></button>
+          <button type="button" data-entry="real" aria-pressed="false" data-i18n="bracket.entryReal" data-i18n-title="bracket.entryRealTitle"></button>
         </div>
-        <span class="status" id="resultsNote" role="status"></span>
-        <button class="btn small" id="clearReal" data-i18n="bracket.clearReal" hidden></button>
+        <div class="bracket-edit-actions" role="group" data-i18n-aria-label="bracket.actions">
+          <label class="bracket-project-toggle">
+            <input type="checkbox" id="showProjected">
+            <span data-i18n="bracket.projected"></span>
+          </label>
+          <button type="button" class="btn small" id="clearPins" data-i18n="bracket.clearPins"></button>
+          <button type="button" class="btn small" id="undoPins" data-i18n="bracket.undoPins" hidden></button>
+          <button type="button" class="btn small" id="clearReal" data-i18n="bracket.clearReal" hidden></button>
+        </div>
+        <div class="bracket-view-actions">
+          <button type="button" class="btn small" id="bracketNext" hidden></button>
+          <details class="bracket-model bracket-model-only">
+            <summary class="btn small"><span data-i18n="header.model"></span> <span class="num readout-sm" id="scenarioWeightReadout"></span></summary>
+            <div class="bracket-model-options glass" data-i18n-title="bracket.weightTitle">
+              <label class="field" for="scenarioWeight" data-i18n="bracket.weightLabel"></label>
+              <input type="range" id="scenarioWeight" min="0" max="100" step="5">
+            </div>
+          </details>
+        </div>
       </div>
+      <div class="results-bar" hidden><span class="status" id="resultsNote" role="status"></span></div>
       <div class="data-warnings" id="dataWarnings" role="alert" hidden></div>
       <p class="data-warnings" id="draftWarning" role="status" data-i18n="bracket.draftUnavailable" hidden></p>
-      <ul class="bracket-legend">
-        <li class="winner-pin"><span class="bracket-winner-icon" aria-hidden="true"></span><span data-i18n="bracket.pickMarker"></span></li>
-        <li class="winner-projected"><span class="bracket-winner-icon" aria-hidden="true"></span><span data-i18n="bracket.projectionMarker"></span></li>
-        <li class="winner-real"><span class="bracket-winner-icon" aria-hidden="true"></span><span data-i18n="bracket.realMarker"></span></li>
-      </ul>
-      <div class="legend">
-        <span><i class="swatch win"></i><span data-i18n="legend.winners"></span></span>
-        <span><i class="swatch loss"></i><span data-i18n="legend.losers"></span></span>
-        <span data-i18n="legend.width"></span>
-
-        <span class="bracket-model-only">↯ <span data-i18n="legend.upset"></span></span>
-        <span data-i18n="legend.badges"></span>
-        <span data-i18n="legend.trace"></span>
+      <div class="bracket-legends">
+        <ul class="bracket-legend">
+          <li class="winner-pin"><span class="bracket-winner-icon" aria-hidden="true"></span><span data-i18n="bracket.pickMarker"></span></li>
+          <li class="winner-projected"><span class="bracket-winner-icon" aria-hidden="true"></span><span data-i18n="bracket.projectionMarker"></span></li>
+          <li class="winner-real"><span class="bracket-winner-icon" aria-hidden="true"></span><span data-i18n="bracket.realMarker"></span></li>
+        </ul>
+        <div class="legend">
+          <span><i class="swatch win"></i><span data-i18n="legend.winners"></span></span>
+          <span><i class="swatch loss"></i><span data-i18n="legend.losers"></span></span>
+          <span data-i18n="legend.width"></span>
+          <span class="bracket-model-only">↯ <span data-i18n="legend.upset"></span></span>
+          <span data-i18n="legend.badges"></span>
+          <span data-i18n="legend.trace"></span>
+        </div>
       </div>
       <div class="bracket-scroll" tabindex="0" data-i18n-aria-label="bracket.scrollLabel">
         <div class="board" id="board"><canvas class="flow" id="flow" aria-hidden="true"></canvas><div class="rounds" id="bracket"></div></div>
@@ -426,12 +432,14 @@
 <script src="js/backtest.js"></script>
 <script src="js/playoffs.js"></script>
 <script src="js/tracking.js"></script>
+<script src="js/hypothesis.js"></script>
 <script src="js/i18n.js"></script>
 <script src="js/i18n/en.js"></script>
 <script src="js/i18n/pt-BR.js"></script>
 <!-- Event modules: add new ones here (see README.md) -->
 <script src="events/singapore-2026.js"></script>
 <script src="js/app/core.js"></script>
+<script src="js/app/hypothesis.js"></script>
 <script src="js/app/glass.js"></script>
 <script src="js/app/pickem.js"></script>
 <script src="js/app/pickem-playoffs.js"></script>

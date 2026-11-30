@@ -125,6 +125,19 @@
     return pairs;
   }
 
+  /** Apply a Swiss result, or undo the most recently applied result for these teams. */
+  function recordSwissMatch(wins, losses, opponents, a, b, winner, delta = 1) {
+    wins[winner] += delta;
+    losses[winner === a ? b : a] += delta;
+    if (delta === 1) {
+      opponents[a].push(b);
+      opponents[b].push(a);
+    } else {
+      opponents[a].pop();
+      opponents[b].pop();
+    }
+  }
+
   function swissFinish(wins, losses) {
     const finish = new Uint8Array(wins.length);
     for (let i = 0; i < wins.length; i++) finish[i] = wins[i] === 3 ? losses[i] : 5 - wins[i];
@@ -161,11 +174,7 @@
         if (isFixed) winner = fixed.get(key);
         else if (forced && forced.has(key)) winner = forced.get(key);
         if (trace) trace.push({ round, key, a, b, winner, chance, bo, bo3: bo > 1, fixed: isFixed, record: wins[a] + "–" + losses[a] });
-        const loser = winner === a ? b : a;
-        wins[winner]++;
-        losses[loser]++;
-        opponents[a].push(b);
-        opponents[b].push(a);
+        recordSwissMatch(wins, losses, opponents, a, b, winner);
       }
     }
     return { wins, losses, finish: swissFinish(wins, losses) };
@@ -196,10 +205,7 @@
           unresolved = true;
           continue;
         }
-        wins[winner]++;
-        losses[winner === a ? b : a]++;
-        opponents[a].push(b);
-        opponents[b].push(a);
+        recordSwissMatch(wins, losses, opponents, a, b, winner);
       }
       if (unresolved) return { trace, wins, losses, finish: null, openRound: round };
     }
@@ -261,5 +267,5 @@
     return { trace, ...result };
   }
 
-  return { FINISHES, QUALIFY_CODES, PRIORITY, SERIES_RULES, mulberry32, hashUnit, seriesProb, matchKey, pairHighLow, pairGroup, playSwiss, settleFixed, simulateBatch, tally, runScenario, runPartialScenario };
+  return { FINISHES, QUALIFY_CODES, PRIORITY, SERIES_RULES, mulberry32, hashUnit, seriesProb, matchKey, pairHighLow, pairGroup, swissRoundPairs, recordSwissMatch, swissFinish, playSwiss, settleFixed, simulateBatch, tally, runScenario, runPartialScenario };
 });
