@@ -32,11 +32,29 @@ The app SHALL show its version and build date, and the data it ships with: ratin
 - **THEN** it shows the version, build date and the results-through note for each stage
 
 ### Requirement: What’s new
-The first time a given version is opened, the app SHALL show a dismissible note summarising what changed in that version; it SHALL not reappear for the same version.
+The app SHALL provide a permanent What’s new page in the app menu. Hosted and offline builds SHALL embed Git history reachable from the exact build commit and show original non-merge commit subjects. The app SHALL show a dismissible update notice once per newer build, keyed by commit ID.
 
-#### Scenario: New version opened
-- **WHEN** a friend opens a newer release for the first time
-- **THEN** a What’s new note appears once, and is not shown again after dismissal
+#### Scenario: Publish a commit
+- **WHEN** a build containing a new non-merge commit is published
+- **THEN** its commit subject appears automatically in What’s new
+
+#### Scenario: Read a commit with more detail
+- **WHEN** a commit on the What’s new page has a non-empty body
+- **THEN** its subject, date and short SHA appear in one row with a chevron, and expanding the row reveals the body with its line breaks preserved
+- **AND** commits without a body have no disclosure
+
+#### Scenario: Skip builds
+- **WHEN** a user opens a newer build after missing one or more updates
+- **THEN** the notice shows the commits added since the browser’s last seen build, including changes brought in by merges
+- **AND** reopening the same build or a known older build does not repeat the notice
+
+#### Scenario: Open the app without a recognized build marker
+- **WHEN** the browser has no recognized earlier build
+- **THEN** the notice shows the newest non-merge commit and links to the full history
+
+#### Scenario: Revisit the history
+- **WHEN** a user opens What’s new from the menu after dismissing the notice
+- **THEN** they can read the full commit history with interface labels in the selected language
 
 ### Requirement: Saved picks survive restarts and updates
 A friend’s cards, entered results and settings SHALL persist across browser restarts and when the release file is replaced by a newer one at the same location, in current Chrome, Safari and Firefox.

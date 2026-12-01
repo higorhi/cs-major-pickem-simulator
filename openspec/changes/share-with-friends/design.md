@@ -16,7 +16,7 @@ See proposal.md for motivation and `specs/app-distribution/spec.md` for requirem
 - No network dependency at runtime.
 
 **Non-Goals:**
-- Export/import, online hosting, auto-update checks, installers or desktop wrappers.
+- Export/import, hosting changes, auto-update checks, installers or desktop wrappers.
 
 ## Decisions
 
@@ -25,15 +25,19 @@ Release output is always `CS2-Pickem-Simulator.html`. Friends replace the file i
 - Alternative: versioned file names — rejected; in browsers that key storage by path, each new name would look like a fresh install.
 
 ### 2. `npm run release` wraps the bundler
-Runs `npm test`, then the bundler in release mode: stamps `package.json` version and build date, computes the results-through note from event data, embeds logos, and writes to `release/`. The existing `npm run bundle` stays as the quick dev build.
+Runs `npm test`, then the bundler in release mode: stamps `package.json` version and build date, computes the results-through note from event data, embeds logos, and writes to `release/`. The existing `npm run bundle` stays as the quick dev build and embeds the same Git history for GitHub Pages.
 
 ### 3. Logos cached in the repo, embedded at release
 A one-time script downloads each team logo into `assets/logos/<team-key>.<ext>` (committed). Event files reference the cached file; the release bundler inlines them as data URIs. If an automated download is blocked, the logo is saved manually once; missing logos fall back to the existing monogram.
 - Alternative: fetch from HLTV at every release — rejected; fragile (Cloudflare) and slow.
 - Alternative: keep hot-linking — rejected; breaks offline use and depends on HLTV allowing it.
 
-### 4. What’s new from a changelog
-`CHANGELOG.md` holds short per-version notes; the release bundler embeds the current version’s section. The app stores the last-seen version and shows the note once per new version.
+### 4. What’s new from Git history
+At build time, read all commits reachable from the exact checkout’s HEAD, including commits brought in through merges. Embed each commit’s full ID, parents, commit date, subject, and optional body in newest-first history order in both bundles. Configure GitHub Pages checkout to fetch full history so publications can include earlier updates. Use HEAD’s full SHA as the build identity for update notices, with a short SHA for display. Keep the package version and build date as separate metadata.
+
+Show each non-merge commit on one row with its subject on the left and the localized date and short SHA on the right. For non-blank bodies, make the row a collapsed native disclosure with a chevron. Keep merge nodes in the embedded graph to find new commits, and omit them from the page and notice. Preserve paragraphs, line breaks, and list markers, and wrap long lines on small screens. Render both fields as text and keep the upgrade notice focused on subjects. The page remains usable offline. No duplicate entry, version bump, tag, or translation is required to make a commit appear once a build containing it is published.
+
+Add a permanent What’s new page to the app menu. Remember the previously seen build SHA and enough history to recognize an older build. When a newer build opens, show one dismissible notice covering commits reachable from its HEAD that were absent from the previous build, including commits brought in by skipped updates. Link to the full page. On first visit or with an unrecognized history, show the newest visible commit and link to older entries. Reloads and known rollbacks do not repeat the notice or move the marker backward. If storage is unavailable, deduplicate within the app session.
 
 ### 5. Storage check at startup
 At boot the app writes and removes a test key; on failure it shows the persistent warning and skips save attempts.

@@ -524,6 +524,7 @@
   let barEvent;
   function renderStageBar() {
     const bar = $("stageBar"), { event, stage } = state;
+    $("picksHome").href = `#${event.id}/${stage.id}/picks`;
     if (barEvent !== event) {
       bar.innerHTML = event.stages.map((st) => `<button class="stage-btn" data-stage="${esc(st.id)}">
         <span class="stage-name"></span><span class="stage-badge"></span></button>`).join("");
@@ -597,6 +598,11 @@
   }
   /** Parses #event/stage/page (or a legacy #page) and opens that view, correcting unknown parts. */
   function openRoute() {
+    if (location.hash === "#whats-new") {
+      if (!state.stage) loadStage(events[0].id);
+      App.showReleaseHistory?.(true);
+      return;
+    }
     const parts = location.hash.slice(1).split("/").filter(Boolean);
     let eventId, stageId, page;
     if (parts.length === 1 && (PAGES.includes(parts[0]) || parts[0] in LEGACY_PAGES)) page = parts[0];
@@ -610,6 +616,7 @@
   }
   let pageRevision = 0;
   function showPage(name) {
+    App.showReleaseHistory?.(false);
     const changed = currentPage() !== name;
     if (changed) {
       pageRevision++;
@@ -996,6 +1003,7 @@
 
   /** Redraws every view in the current language from the current state; simulations are not re-run. */
   function relocalize() {
+    if (!$("newsPage").hidden) App.renderReleaseHistory?.();
     renderRunProgress();
     renderOddsOptions();
     $("rankChipLabel").textContent = state.many.view === "avg" ? t("common.blendAll") : weightLabel(SWEEP[state.many.view]);
@@ -1052,6 +1060,7 @@
 
   function bindTabs() {
     bindBackgroundPicker();
+    bindChipMenu($("appMenu"));
     App.bindTabGlass?.();
     const bar = $("pageTabs");
     const tabs = [...bar.querySelectorAll('[role="tab"]')];
@@ -1075,7 +1084,6 @@
       writeRoute();
     });
     window.addEventListener("hashchange", openRoute);
-    $("modelShortcut").addEventListener("click", () => { showPage("model"); scrollTo({ top: 0, behavior: "smooth" }); });
     bindChipMenu($("rankChip"));   // a small menu around the "Odds from" select
     const closeLang = bindChipMenu($("langChip"));
     $("langChip").addEventListener("click", (e) => {
@@ -1108,6 +1116,7 @@
     App.bindPicksImage();
     App.bindTeams();
     openRoute();
+    App.bindReleaseHistory?.();
     if (events.length > 1) select.value = state.event.id;
   }
 
