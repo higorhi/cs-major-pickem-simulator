@@ -454,7 +454,6 @@
         <li>${chip("fix", "fixed")}${t("about.check2")}</li>
         <li>${chip("fix", "fixed")}${t("about.check3")}</li>
         <li>${chip("assume", "assumption")}${t("about.check4")}</li>
-        <li>${chip("assume", "assumption")}${t("about.check5")}</li>
       </ul>
       <p class="note">${th("about.ratings", { vrs: asOf.vrs ? App.fmtDate(asOf.vrs) : t("common.na"), hltv: asOf.hltv ? App.fmtDate(asOf.hltv) : t("common.na") })} ${t("about.sources")} ${sources}</p>`;
   }
