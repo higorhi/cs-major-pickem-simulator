@@ -183,14 +183,19 @@
   const activeResults = () => (state.replay == null ? state.results
     : new Map([...state.results].filter(([key]) => Number(key.split(":")[0]) <= state.replay)));
 
+  let sharedUpsets = state.settings.vrsScale;
+
   function save() {
     if (!state.stage || !state.stage.teams) return;
     const keys = state.stage.keys;
-    store.writeShared({ settings: state.settings, count: state.many.count, seed: state.many.seed });
+    if (state.stageUpsets == null) sharedUpsets = state.settings.vrsScale;
+    else state.stageUpsets = state.settings.vrsScale;
+    store.writeShared({ settings: { ...state.settings, vrsScale: sharedUpsets }, count: state.many.count, seed: state.many.seed });
     store.writeEvent(state.event.id, { adjusts: state.eventAdjusts });
     writeStageSave(state.event.id, state.stage.id, {
       cards: S.mergeStageCards(state.cards, state.heldCards, keys), target: state.target, view: state.many.view,
       results: S.mergeStageResults(S.resultsToKeys(ownResults(), keys), state.heldResults), overrides: state.overrides,
+      majorForm: !!state.majorForm, stageUpsets: state.stageUpsets,
     });
     if (!store.available) state.single.draftUnavailable = true;
     renderInactive();
@@ -198,7 +203,10 @@
 
   /** Effective manual adjustment per team in the current stage: stage override, else event-wide value, else event file default. */
   function computeAdjusts() {
-    state.adjusts = S.effectiveAdjusts(state.teams, state.eventAdjusts, state.overrides);
+    state.manualAdjusts = S.effectiveAdjusts(state.teams, state.eventAdjusts, state.overrides);
+    state.adjusts = state.majorForm
+      ? S.effectiveAdjusts(state.teams, state.eventAdjusts, state.overrides, state.formRows)
+      : state.manualAdjusts;
   }
 
   // ------------------------------------------------------------ event and stage loading
@@ -223,8 +231,53 @@
   }
 
   const resolvedEvents = new WeakMap();
+  const officialViews = new WeakMap();
+
+  function verifiedStages(event) {
+    if (!officialViews.has(event)) {
+      const views = new Map(event.stages.filter((stage) => stage.officialResults)
+        .map(({ id }) => [id, S.officialStageView(event, id)]));
+      officialViews.set(event, views);
+    }
+    return officialViews.get(event);
+  }
+
+  function writeRecordedResults(event, id, saved, results) {
+    const status = store.writeStageResults(event.id, id, saved, results);
+    if (status !== "protected") {
+      stageSaves.set(scopeFor(event.id, id), { data: { ...saved, results }, pending: status === "session" });
+    }
+    return status;
+  }
+
+  function setPresetResults(restore) {
+    const { event, stage } = state;
+    if (!verifiedStages(event).get(stage.id)) return;
+    const preset = event.stages.find(({ id }) => id === stage.id).officialResults;
+    const saved = readStageSave(event.id, stage.id);
+    if ((saved.results?.length || state.results.size) && !window.confirm(t(restore ? "drawer.restoreConfirm" : "drawer.clearConfirm"))) return;
+    if (writeRecordedResults(event, stage.id, saved, restore ? preset : []) === "protected") return;
+    refreshResolvedEvent();
+    App.renderTimeline();
+    App.renderScenario();
+    App.renderPickem();
+    App.renderResultsDrawer();
+    if (modelReady()) requestMany(0);
+  }
+
+  function undoFittedUpsets() {
+    state.stageUpsets = null;
+    state.settings.vrsScale = sharedUpsets;
+  }
+
   function resolveEvent(event) {
-    const views = S.resolveEvent(event, (id) => readStageSave(event.id, id).results);
+    const presets = verifiedStages(event);
+    const views = S.resolveEvent(event, (id) => {
+      const saved = readStageSave(event.id, id);
+      if (Array.isArray(saved.results) || !presets.get(id)) return saved.results;
+      const results = event.stages.find((stage) => stage.id === id).officialResults;
+      return writeRecordedResults(event, id, saved, results) === "protected" ? undefined : results;
+    });
     resolvedEvents.set(event, views);
     return views;
   }
@@ -299,10 +352,9 @@
     let applied = false;
     for (const [id, results] of plan.updates) {
       const saved = plan.records.get(id);
-      const status = store.writeStageResults(event.id, id, saved, results);
+      const status = writeRecordedResults(event, id, saved, results);
       outcomes.set(id, status);
       if (status === "protected") continue;
-      stageSaves.set(scopeFor(event.id, id), { data: { ...saved, results }, pending: status === "session" });
       applied = true;
     }
     if (applied) {
@@ -390,6 +442,19 @@
     document.body.classList.toggle("stage-no-odds", simulatable(view) && !modelReady(view));
 
     const saved = readStageSave(event.id, stageId);
+    state.stageUpsets = Number.isFinite(saved.stageUpsets) ? saved.stageUpsets : null;
+    state.settings.vrsScale = state.stageUpsets ?? sharedUpsets;
+    const earlier = event.stages.slice(0, event.stages.findIndex(({ id }) => id === stageId));
+    const official = verifiedStages(event);
+    state.fitEvidence = earlier.map(({ id }) => official.get(id)).filter(Boolean).map(S.officialModelEvidence).filter(Boolean);
+    const previous = earlier.at(-1);
+    const prior = state.fitEvidence.find(({ id }) => id === previous?.id);
+    const qualifiers = previous && official.get(previous.id)?.qualifiers;
+    const fieldMatches = qualifiers?.every((key) => view.keys?.includes(key));
+    state.formRows = stageId === "stage-3" && prior && fieldMatches
+      ? Object.fromEntries(Object.entries(S.fitMajorForm(prior)).filter(([key]) => qualifiers.includes(key))) : null;
+    state.majorForm = !!(saved.majorForm && state.formRows);
+    state.upsetsSuggestion = null;
     const draft = readDraft(event.id, stageId);
     state.single = newSingle(new Map(), draft.unavailable);
     state.overrides = { ...(saved.overrides || {}) };
@@ -1028,6 +1093,7 @@
     events.forEach(store.migrate);
     const shared = store.readShared() || {};
     Object.assign(state.settings, shared.settings || {});
+    sharedUpsets = state.settings.vrsScale;
     state.many.count = Math.min(MAX_PER_WEIGHT, shared.count || state.many.count);
     state.many.seed = shared.seed ?? state.many.seed;
     const select = $("eventSelect");
@@ -1046,6 +1112,7 @@
   }
 
   Object.assign(App, { I18N, t, th, fmtNum, fmtInt, fmtDate, noticeText, stageName, defaultCardName, renderStageTexts, renderStatus, renderOddsOptions, applyStatic, setLanguage, relocalize, MAX_CARDS, cardTag, cardNameInput, cardComplete, isEditing, simulateSweep, getRun, cachedRun, trackingContext, lockData, lockViewData, stageLocked, cardModeNow, todayISO, reducedMotion, animateHeight, durationFor, countTo, S, N, DEFAULT_SEED, $, esc, pct, signed, events, SWEEP, MAX_PER_WEIGHT, CARD_COLORS, state, scoresHTML, ratingRanks, teamChip, teamLogo, store, save, saveBracketDraft, computeAdjusts, ownResults, activeResults, defaultCards, defaultStageId, stageStatusOf, loadStage, renderStageBar, writeRoute, openRoute, showPage, simulatable, modelReady, resolveStage, refreshResolvedEvent, heldCardPicks, clearHeldCardPicks, canonicalStageCards, installStageCards, recompute, sweepKey, requestMany, viewData, weightLabel, viewLabel, setView, runMany, applyViewMode, bindViewMode, bindTabs, boot });
-  Object.assign(App, { currentPage, exportSavedMatchResults, previewMatchResults, importMatchResults });
+  Object.assign(App, { currentPage, exportSavedMatchResults, previewMatchResults, importMatchResults, setPresetResults, undoFittedUpsets,
+    hasOfficialPreset: () => !!verifiedStages(state.event).get(state.stage.id) });
   document.addEventListener("DOMContentLoaded", boot);
 })();

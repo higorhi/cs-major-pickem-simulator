@@ -12,6 +12,8 @@ const context = { self: {} };
 runInNewContext(readFileSync(require.resolve("../events/singapore-2026.js"), "utf8"), context);
 const singapore = structuredClone(context.self.MajorEvents[0]);
 const [stage1, stage2] = singapore.stages;
+// Explicitly exercise the existing authoritative-result overlay using the Stage 1 fixture.
+stage1.results = stage1.officialResults;
 const expected = ["flyquest", "nip", "liquid", "eternal-fire", "parivision", "imperial", "lynn-vision", "100-thieves"];
 const invites = stage2.seeds.slice(0, 8);
 const target = { id: "next", type: "swiss", series: "all-bo3", qualification: { from: stage1.id, invites }, seeds: null };

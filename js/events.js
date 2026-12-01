@@ -181,6 +181,14 @@
     return { ...base, teams, cards, ...settled };
   }
 
+  /** Validate a complete official preset without applying it to the user's timeline. */
+  function officialStageView(event, stageId) {
+    const stage = event.stages.find((s) => s.id === stageId);
+    if (stage?.type !== "swiss" || !stage.seeds || !stage.officialResults?.length) return null;
+    const view = buildStageView(event, { ...stage, results: [] }, stage.seeds, null, stage.officialResults);
+    return view.results.size === view.totalMatches && !view.warnings.length && !view.inactiveResults.length ? view : null;
+  }
+
   /** Static compatibility path: only this stage's explicit field and bundled results are used. */
   function stageView(event, stageId) {
     const stage = event.stages.find((s) => s.id === stageId);
@@ -212,11 +220,10 @@
   }
 
   /**
-   * Manual Elo adjustment in effect per team of a stage: the stage override if any, else the event-wide value set by
-   * the user, else the event file's default for that team.
+   * Effective Elo per team: explicit stage override, then stage suggestion, then event-wide adjustment, then team default.
    */
-  const effectiveAdjusts = (teams, eventAdjusts, overrides) => teams.map((t) =>
-    t.key in overrides ? overrides[t.key] : t.key in eventAdjusts ? eventAdjusts[t.key] : t.adjust || 0);
+  const effectiveAdjusts = (teams, eventAdjusts, overrides, formRows) => teams.map((t) =>
+    t.key in overrides ? overrides[t.key] : formRows?.[t.key]?.elo ?? (t.key in eventAdjusts ? eventAdjusts[t.key] : t.adjust || 0));
 
   /** Picks lock once a stage has any real result or its first day has passed (today as YYYY-MM-DD, local). */
   const isLocked = (view, resultCount, today) => resultCount > 0 || (!!view.startDate && today > view.startDate);
@@ -329,5 +336,5 @@
   // The playoff engine loads after this module in the browser; resolve it when needed.
   const bracketEngine = () => (typeof module === "object" && module.exports ? require("./playoffs.js") : engine);
 
-  return { STAGE_SIZE, STAGE_MATCHES, validateEvent, stageView, resolveEvent, majorTeamDirectory, effectiveAdjusts, isLocked, cardMode, editsByDefault, resultsUpTo, trendPointKey, planTrend, stageStatus, checkShippedResults };
+  return { STAGE_SIZE, STAGE_MATCHES, validateEvent, stageView, officialStageView, resolveEvent, majorTeamDirectory, effectiveAdjusts, isLocked, cardMode, editsByDefault, resultsUpTo, trendPointKey, planTrend, stageStatus, checkShippedResults };
 });

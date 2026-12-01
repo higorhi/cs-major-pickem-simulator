@@ -308,82 +308,115 @@
   <section class="tab" id="tab-model" role="tabpanel" aria-labelledby="page-tab-model" hidden>
     <div class="model-cols">
       <div class="model-col">
-      <div class="panel controls">
-        <div>
-          <div class="eyebrow" data-i18n="model.eyebrow"></div>
-          <h2 data-i18n="model.title"></h2>
-          <p class="note"><span data-i18n="model.note"></span> <span class="tip" tabindex="0"><span class="tipicon">?</span><span class="tipbox" role="tooltip" data-i18n="model.noteTip"></span></span></p>
-        </div>
-        <div class="sim-settings">
-          <div class="sim-count">
-            <div class="field"><span data-i18n="model.perWeight"></span>
-              <div class="seg" role="group" data-i18n-aria-label="model.perWeight" id="countPresets">
-                <button data-count="10000">10k</button><button data-count="50000">50k</button><button data-count="100000">100k</button><button data-count="200000">200k</button>
+        <div class="panel controls">
+          <div>
+            <div class="eyebrow" data-i18n="model.eyebrow"></div>
+            <h2 data-i18n="model.title"></h2>
+            <p class="note"><span data-i18n="model.note"></span> <span class="tip" tabindex="0"><span class="tipicon">?</span><span class="tipbox" role="tooltip" data-i18n="model.noteTip"></span></span></p>
+          </div>
+          <div class="sim-settings">
+            <div class="sim-count">
+              <div class="field"><span data-i18n="model.perWeight"></span>
+                <div class="seg" role="group" data-i18n-aria-label="model.perWeight" id="countPresets">
+                  <button data-count="10000">10k</button><button data-count="50000">50k</button><button data-count="100000">100k</button><button data-count="200000">200k</button>
+                </div>
               </div>
+              <label class="field"><span data-i18n="model.custom"></span><input id="count" type="number" min="100" max="200000" step="100"></label>
             </div>
-            <label class="field"><span data-i18n="model.custom"></span><input id="count" type="number" min="100" max="200000" step="100"></label>
+            <div class="sim-seed">
+              <label class="field"><span data-i18n="model.seed"></span><input id="seed" type="number" min="0" max="4294967295" step="1"></label>
+              <button class="btn primary" id="run" data-i18n="model.run"></button>
+            </div>
+            <label class="field sim-odds"><span data-i18n="model.oddsFrom"></span><select id="oddsViewLab" data-i18n-aria-label="common.oddsFrom"></select></label>
+            <div class="runline"><span class="status" id="status" role="status"></span><div class="progress" aria-hidden="true"><i id="progress"></i></div></div>
           </div>
-          <div class="sim-seed">
-            <label class="field"><span data-i18n="model.seed"></span><input id="seed" type="number" min="0" max="4294967295" step="1"></label>
-            <button class="btn primary" id="run" data-i18n="model.run"></button>
-          </div>
-          <label class="field sim-odds"><span data-i18n="model.oddsFrom"></span><select id="oddsViewLab" data-i18n-aria-label="common.oddsFrom"></select></label>
-          <div class="runline"><span class="status" id="status" role="status"></span><div class="progress" aria-hidden="true"><i id="progress"></i></div></div>
         </div>
-        <hr class="sep">
-        <div class="field upsets"><span data-i18n="model.upsets"></span>
-          <div class="labels"><span data-i18n="model.chalk"></span><span class="readout-md num" id="upsetsReadout"></span><span data-i18n="model.chaos"></span></div>
-          <input type="range" id="upsets" min="250" max="900" step="10" list="upsetTicks" data-i18n-aria-label="model.upsets" aria-describedby="upsetPreviewIntro">
-          <datalist id="upsetTicks"></datalist>
-          <div id="upsetPreview" hidden>
-            <p class="note" id="upsetPreviewIntro" data-i18n="upsets.previewIntro"></p>
-            <p role="status" aria-atomic="true"><span id="upsetCurrentSymbol" aria-hidden="true"></span> <span id="upsetCurrent"></span></p>
-            <p class="note" id="upsetDelta"></p>
-            <p class="note" id="upsetChartGuide"></p>
-            <svg class="upset-chart" viewBox="0 0 320 112" aria-hidden="true" focusable="false">
-              <g id="upsetCurve"></g><g id="upsetMarker"></g>
-            </svg>
-            <p class="note upset-legend" id="upsetLegend"></p>
-            <p class="note upset-reference"><span aria-hidden="true">◇</span> <span id="upsetDefault"></span></p>
-            <details class="upset-samples">
-              <summary data-i18n="upsets.previewSamples"></summary>
-              <table class="data" id="upsetSamples"></table>
+        <section class="panel controls ranking-confidence" aria-labelledby="majorLearningTitle">
+          <div class="major-learning">
+            <h2 id="majorLearningTitle" data-i18n="learn.title"></h2>
+            <div class="field upsets"><span data-i18n="model.upsets"></span>
+              <div class="labels"><span data-i18n="model.chalk"></span><span class="readout-md num" id="upsetsReadout"></span><span data-i18n="model.chaos"></span></div>
+              <input type="range" id="upsets" min="250" max="900" step="10" list="upsetTicks" data-i18n-aria-label="model.upsets" aria-describedby="upsetPreviewIntro">
+              <datalist id="upsetTicks"></datalist>
+            </div>
+            <div class="toolbar">
+              <button type="button" class="btn small" id="fitUpsets" data-i18n="learn.fit"></button>
+              <button type="button" class="btn small" id="applyUpsets" data-i18n="learn.apply" hidden></button>
+              <button type="button" class="btn small" id="undoUpsets" data-i18n="learn.undo" hidden></button>
+            </div>
+            <p class="note" id="fitStatus" role="status"></p>
+            <details class="upset-curve-detail">
+              <summary data-i18n="learn.curve"></summary>
+              <div id="upsetPreview" hidden>
+                <p class="note" id="upsetPreviewIntro" data-i18n="upsets.previewIntro"></p>
+                <p role="status" aria-atomic="true"><span id="upsetCurrentSymbol" aria-hidden="true"></span> <span id="upsetCurrent"></span></p>
+                <p class="note" id="upsetDelta"></p>
+                <p class="note" id="upsetChartGuide"></p>
+                <svg class="upset-chart" viewBox="0 0 320 112" aria-hidden="true" focusable="false">
+                  <g id="upsetCurve"></g><g id="upsetMarker"></g>
+                </svg>
+                <p class="note upset-legend" id="upsetLegend"></p>
+                <p class="note upset-reference"><span aria-hidden="true">◇</span> <span id="upsetDefault"></span></p>
+                <details class="upset-samples">
+                  <summary data-i18n="upsets.previewSamples"></summary>
+                  <table class="data" id="upsetSamples"></table>
+                </details>
+                <button type="button" class="linkbtn" id="upsetHeadToHead" data-i18n="upsets.previewHeadToHead"></button>
+              </div>
             </details>
-            <button type="button" class="linkbtn" id="upsetHeadToHead" data-i18n="upsets.previewHeadToHead"></button>
           </div>
-        </div>
-        <details class="advanced">
-          <summary data-i18n="model.advanced"></summary>
-          <p class="note" data-i18n="model.advancedNote"></p>
-          <div class="scales">
-          <div class="field"><span data-i18n="model.vrsScale"></span>
-            <input id="vrsScale" type="number" min="100" max="1500" step="10">
-            <span class="note"><span data-i18n="model.vrsScaleNote"></span> <code id="gValue"></code>.</span>
-          </div>
-          <div class="field"><span data-i18n="model.hltvScale"></span>
-            <div class="scale-row">
-              <div class="seg" role="group" data-i18n-aria-label="model.hltvMode" id="hltvMode"><button data-mode="auto" data-i18n="model.auto"></button><button data-mode="manual" data-i18n="model.manual"></button></div>
-              <input id="hltvManual" type="number" min="0.1" max="2" step="0.01">
+          <details class="advanced">
+            <summary data-i18n="model.advanced"></summary>
+            <p class="note" data-i18n="model.advancedNote"></p>
+            <div class="scales">
+            <div class="field"><span data-i18n="model.vrsScale"></span>
+              <input id="vrsScale" type="number" min="100" max="1500" step="10">
+              <span class="note"><span data-i18n="model.vrsScaleNote"></span> <code id="gValue"></code>.</span>
             </div>
-            <span class="note" id="hltvNote"></span>
+            <div class="field"><span data-i18n="model.hltvScale"></span>
+              <div class="scale-row">
+                <div class="seg" role="group" data-i18n-aria-label="model.hltvMode" id="hltvMode"><button data-mode="auto" data-i18n="model.auto"></button><button data-mode="manual" data-i18n="model.manual"></button></div>
+                <input id="hltvManual" type="number" min="0.1" max="2" step="0.01">
+              </div>
+              <span class="note" id="hltvNote"></span>
+            </div>
           </div>
-        </div>
-        </details>
-        <div class="toolbar">
-          <button class="btn small" data-scroll="adjustPanel" data-i18n="model.toAdjust"></button>
-          <button class="btn small" id="resetModel" data-i18n="model.reset"></button>
-        </div>
-      </div>
+          </details>
+          <div class="toolbar">
+            <button class="btn small" id="resetModel" data-i18n="model.reset"></button>
+          </div>
+        </section>
 
       </div>
       <div class="model-col">
-      <div class="panel" id="adjustPanel">
-        <div class="panel-head"><div class="titles">
-          <h2 data-i18n="model.adjust"></h2>
-          <p class="lede" data-i18n-html="model.adjustLede"></p>
-        </div></div>
-        <div class="table-wrap"><table class="data" id="adjustTable"></table></div>
-      </div>
+        <section class="panel team-adjustments-panel" id="adjustPanel" aria-labelledby="teamAdjustmentsTitle">
+          <div class="adjust-header">
+            <h2 id="teamAdjustmentsTitle" data-i18n="model.adjust"></h2>
+            <p class="note" data-i18n="learn.adjustIntro"></p>
+          </div>
+          <div class="adjust-form-controls" id="formControls" hidden>
+            <label class="major-form-control">
+              <input type="checkbox" role="switch" id="majorForm" aria-describedby="formStatus">
+              <span data-i18n="learn.form"></span>
+            </label>
+            <p class="note" id="formStatus"></p>
+          </div>
+          <div class="adjust-table-tools">
+            <div class="seg adjust-scope" id="adjustScope" role="group" data-i18n-aria-label="learn.adjustScope" hidden>
+              <button type="button" data-scope="form" aria-controls="adjustTable" data-i18n="learn.qualifiers"></button>
+              <button type="button" data-scope="all" aria-controls="adjustTable" data-i18n="learn.allTeams"></button>
+            </div>
+            <details class="adjust-elo-guide">
+              <summary data-i18n="learn.eloHelp"></summary>
+              <div>
+                <p class="note" data-i18n="learn.scopeHelp"></p>
+                <p class="note" data-i18n="learn.eloGuide"></p>
+              </div>
+            </details>
+          </div>
+          <div class="table-wrap"><table class="data" id="adjustTable"></table></div>
+          <button type="button" class="linkbtn adjust-matchup-link" data-scroll="matchupPanel" data-i18n="learn.checkMatchup"></button>
+        </section>
       </div>
     </div>
     <div class="panel h2h">
@@ -411,13 +444,21 @@
         </div>
       </div>
 
-      <h3 class="subhead" data-i18n="h2h.matchup"></h3>
+      <h3 class="subhead" id="matchupPanel" tabindex="-1" data-i18n="h2h.matchup"></h3>
       <p class="note" data-i18n="h2h.matchupNote"></p>
       <div class="matchup-body">
         <div class="mpick"><div class="mlabel a" data-i18n="h2h.teamA"></div><div class="logogrid" id="gridA" role="group" data-i18n-aria-label="h2h.pickA"></div></div>
         <div class="mresult">
           <div class="mhead" id="matchupHead"></div>
           <div class="prob-rows" id="matchupRows"></div>
+          <div class="matchup-adjustments">
+            <label class="field"><span data-i18n="learn.compare"></span><select id="formPreviewFormat">
+              <option value="1" data-i18n="common.bo1"></option>
+              <option value="3" data-i18n="common.bo3" selected></option>
+            </select></label>
+            <p class="note" id="formPreviewTeams"></p>
+            <dl id="formPreview"></dl>
+          </div>
         </div>
         <div class="mpick"><div class="mlabel b" data-i18n="h2h.teamB"></div><div class="logogrid" id="gridB" role="group" data-i18n-aria-label="h2h.pickB"></div></div>
       </div>
@@ -461,6 +502,10 @@
 <aside class="drawer glass" id="resultsDrawer" data-i18n-aria-label="drawer.label" aria-hidden="true">
   <div class="drawer-head"><h2 id="drawerTitle"></h2><button class="btn small" id="drawerClose" data-i18n="common.done"></button></div>
   <p class="note" id="drawerNote"></p>
+  <div class="toolbar" id="officialResultActions" hidden>
+    <button type="button" class="btn small" id="loadOfficialResults" data-i18n="drawer.restoreOfficial"></button>
+    <button type="button" class="btn small" id="clearRecordedResults" data-i18n="drawer.clearRecorded"></button>
+  </div>
   <div id="drawerBody"></div>
 </aside>
 <div class="scrim" id="scrim" hidden></div>

@@ -167,12 +167,21 @@ test("manual adjustments: event-wide values reach every stage, overrides stay in
   assert.equal(events.effectiveAdjusts(s1, { t3: 0 }, {})[3], 0, "an explicit 0 replaces the file default");
 });
 
+test("enabled form supplies a stage default that manual Elo can replace or clear", () => {
+  const team = [{ key: "fut", adjust: 5 }];
+  const form = { fut: { elo: 39 } };
+  assert.deepEqual(events.effectiveAdjusts(team, { fut: 10 }, {}, form), [39]);
+  assert.deepEqual(events.effectiveAdjusts(team, { fut: 10 }, { fut: 30 }, form), [30]);
+  assert.deepEqual(events.effectiveAdjusts(team, { fut: 10 }, { fut: 0 }, form), [0]);
+  assert.deepEqual(events.effectiveAdjusts(team, { fut: 10 }, {}), [10]);
+});
+
 test("Singapore Stage 1: every real pairing matches our pairing rules, round by round", () => {
   global.self = global;
   self.MajorEvents = [];
   delete require.cache[require.resolve("../events/singapore-2026.js")];
   require("../events/singapore-2026.js");
-  const view = events.stageView(events.validateEvent(self.MajorEvents[0]), "stage-1");
+  const view = events.officialStageView(events.validateEvent(self.MajorEvents[0]), "stage-1");
   assert.equal(view.results.size, 33);
   // Play the stage with every real result fixed; the engine pairs each round from the real results so far.
   const trace = [];

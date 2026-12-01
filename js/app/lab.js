@@ -25,8 +25,10 @@
     $("hltvManual").disabled = s.hltvScaleMode !== "manual";
     document.querySelectorAll("#countPresets button").forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.count === state.many.count)));
     const valveScale = S.DEFAULT_SETTINGS.vrsScale;
-    $("upsetsReadout").textContent = t(s.vrsScale === valveScale ? "upsets.valve" : s.vrsScale < valveScale ? "upsets.fewer" : "upsets.more");
+    const scaleLabel = t(s.vrsScale === valveScale ? "upsets.valve" : s.vrsScale < valveScale ? "upsets.fewer" : "upsets.more");
+    $("upsetsReadout").textContent = `${scaleLabel} · ${fmtNum(s.vrsScale, 0)}`;
     renderUpsetPreview();
+    renderMajorLearning();
     if (!App.modelReady()) return;
     const auto = S.calibrateHltvScale(state.teams, s);
     const r = S.vrsHltvCorrelation(state.teams);
@@ -114,13 +116,64 @@
     preview.hidden = false;
   }
 
+  const fitSignature = () => JSON.stringify([state.settings.vrsWeight, state.settings.hltvScaleMode, state.settings.hltvScaleManual]);
+
+  function renderMajorLearning() {
+    const evidence = state.fitEvidence || [];
+    const suggestion = state.upsetsSuggestion?.signature === fitSignature() ? state.upsetsSuggestion : null;
+    const count = evidence.reduce((total, source) => total + source.matches.length, 0);
+    const stages = evidence.map(({ label }) => App.I18N.pick(label)).join(" · ");
+    $("fitUpsets").disabled = !count;
+    $("applyUpsets").hidden = suggestion?.scale == null;
+    $("undoUpsets").hidden = state.stageUpsets == null;
+    $("fitStatus").textContent = suggestion
+      ? suggestion.scale == null ? t("learn.fitUnavailable") : t("learn.suggestion", { scale: suggestion.scale, count, stages })
+      : count ? t("learn.sources", { count, stages }) : t("learn.noEvidence");
+
+  }
+
   function bindModelControls() {
+    $("fitUpsets").addEventListener("click", () => {
+      const slider = $("upsets");
+      state.upsetsSuggestion = { signature: fitSignature(), scale: S.fitUpsets(state.fitEvidence, state.settings,
+        { min: +slider.min, max: +slider.max, step: +slider.step }) };
+      renderMajorLearning();
+    });
+    $("applyUpsets").addEventListener("click", () => {
+      const suggestion = state.upsetsSuggestion;
+      if (suggestion?.scale == null || suggestion.signature !== fitSignature()) return;
+      state.stageUpsets = state.settings.vrsScale = suggestion.scale;
+      state.upsetsSuggestion = null;
+      syncControls();
+      recompute();
+      $("upsets").focus();
+    });
+    $("undoUpsets").addEventListener("click", () => {
+      App.undoFittedUpsets();
+      syncControls();
+      recompute();
+      $("upsets").focus();
+    });
+    $("adjustScope").addEventListener("click", (e) => {
+      const button = e.target.closest("button[data-scope]");
+      if (!button) return;
+      adjustScope = button.dataset.scope;
+      updateAdjustScope();
+    });
+    $("majorForm").addEventListener("change", () => {
+      state.majorForm = !!state.formRows && $("majorForm").checked;
+      computeAdjusts();
+      renderAdjustTable();
+      recompute();
+    });
+    $("formPreviewFormat").addEventListener("change", renderMatchup);
     $("upsetTicks").append(new Option("", S.DEFAULT_SETTINGS.vrsScale));
-    $("upsetHeadToHead").addEventListener("click", () => {
+    const jumpToMatchup = () => {
       const target = $("gridA").querySelector(".sel");
       target?.focus({ preventScroll: true });
       $("gridA").scrollIntoView({ behavior: App.reducedMotion() ? "instant" : "smooth", block: "center" });
-    });
+    };
+    $("upsetHeadToHead").addEventListener("click", jumpToMatchup);
 
     const bindModelRange = (id, field, divisor = 1) => {
       const update = (e) => {
@@ -152,6 +205,9 @@
     });
     $("resetModel").addEventListener("click", () => {
       state.settings = { ...S.DEFAULT_SETTINGS };
+      state.stageUpsets = null;
+      state.upsetsSuggestion = null;
+      state.majorForm = false;
       state.eventAdjusts = {};
       state.overrides = {};
       computeAdjusts();
@@ -182,7 +238,11 @@
     bindRankingPopover();
     document.addEventListener("click", (e) => {
       const sc = e.target.closest("[data-scroll]");
-      if (sc) $(sc.dataset.scroll).scrollIntoView({ behavior: "smooth", block: "start" });
+      if (sc) {
+        const target = $(sc.dataset.scroll);
+        if (target.hasAttribute("tabindex")) target.focus({ preventScroll: true });
+        target.scrollIntoView({ behavior: App.reducedMotion() ? "instant" : "smooth", block: "start" });
+      }
     });
     $("tab-model").addEventListener("click", (e) => {
       const btn = e.target.closest(".logobtn"); if (!btn) return;
@@ -264,19 +324,59 @@
   // ------------------------------------------------------------ model tab views
 
 
+  let adjustScopeKey, adjustScope = "all";
+
+  function updateAdjustScope() {
+    const control = $("adjustScope");
+    control.hidden = !state.formRows;
+    for (const button of control.querySelectorAll("button")) {
+      button.setAttribute("aria-pressed", String(button.dataset.scope === adjustScope));
+    }
+    for (const row of $("adjustTable").tBodies[0].rows) {
+      row.hidden = adjustScope === "form" && !state.formRows?.[row.dataset.teamKey];
+    }
+  }
+
   function renderAdjustTable() {
+    const table = $("adjustTable");
+    const scopeKey = `${state.event.id}/${state.stage.id}`;
+    if (scopeKey !== adjustScopeKey) {
+      adjustScopeKey = scopeKey;
+      adjustScope = state.formRows ? "form" : "all";
+    }
+    const openPaths = new Set([...table.querySelectorAll("details[open]")].map(({ dataset }) => dataset.key));
+    $("formControls").hidden = state.stage.id !== "stage-3";
+    $("majorForm").checked = !!state.majorForm;
+    $("majorForm").disabled = !state.formRows;
+    $("formStatus").textContent = t(state.formRows ? "learn.formSource" : "learn.formUnavailable");
     const stage = state.stage.label;
-    $("adjustTable").innerHTML = `<thead><tr><th>${t("common.team")}</th><th title="${t("adjust.eventTitle")}">${t("adjust.event")}</th>
+    table.innerHTML = `<thead><tr><th>${t("common.team")}</th><th title="${t("adjust.eventTitle")}">${t("adjust.event")}</th>
       <th title="${th("adjust.stageTitle", { stage })}">${th("adjust.stageOnly", { stage })}</th><th>${t("adjust.inEffect")}</th></tr></thead><tbody>` +
       state.teams.map((tm, i) => {
         const eventWide = tm.key in state.eventAdjusts ? state.eventAdjusts[tm.key] : tm.adjust || 0;
         const hasOverride = tm.key in state.overrides;
-        return `<tr class="${hasOverride ? "has-override" : ""}"><td>${teamChip(i)}</td>
+        const form = state.formRows?.[tm.key];
+        const formLabel = form && t("learn.suggestedElo", { elo: signed(form.elo) });
+        const path = form ? `<details class="adjust-form-path" data-key="${esc(tm.key)}" ${openPaths.has(tm.key) ? "open" : ""}>
+          <summary><span class="num">${form.wins}–${form.path.length - form.wins}</span><span class="num">${esc(formLabel)}</span></summary>
+          <div class="adjust-form-detail">
+            <span class="note">${th("learn.expected", { expected: fmtNum(form.expected, 1) })}</span>
+            <ul>${form.path.map(({ won, opponent, probability, bo, round }) => `<li>
+              <span class="adjust-form-result ${won ? "win" : "loss"}" aria-label="${th(won ? "learn.win" : "learn.loss")}">${th(won ? "learn.winShort" : "learn.lossShort")}</span>
+              <span title="${th("round.n", { n: round })} · ${th("common.bo", { n: bo })}">${esc(opponent)}</span>
+              <span class="num" title="${th("learn.winChance")}">${pct(probability, 0)}</span></li>`).join("")}</ul>
+          </div></details>` : "";
+        const usesForm = state.majorForm && form && !hasOverride;
+        const stageValue = hasOverride ? state.overrides[tm.key] : usesForm ? form.elo : "";
+        const applied = usesForm
+          ? `<small class="adjust-form-applied">${th("learn.formTag")}</small>` : "";
+        return `<tr class="${hasOverride || usesForm ? "has-override" : ""}" data-team-key="${esc(tm.key)}"><td>${teamChip(i)}${path}</td>
           <td><input class="adj num" data-scope="event" data-team="${i}" type="number" min="-600" max="600" step="1" value="${eventWide}" aria-label="${th("adjust.eventLabel", { team: tm.name })}"></td>
-          <td class="override-cell"><input class="adj num" data-scope="stage" data-team="${i}" type="number" min="-600" max="600" step="1" value="${hasOverride ? state.overrides[tm.key] : ""}" placeholder="—" aria-label="${th("adjust.stageLabel", { stage, team: tm.name })}">
+          <td class="override-cell"><input class="adj num" data-scope="stage" data-team="${i}" type="number" min="-600" max="600" step="1" value="${stageValue}" placeholder="—" aria-label="${th("adjust.stageLabel", { stage, team: tm.name })}">
             ${hasOverride ? `<button class="iconbtn clear-override" data-team="${i}" title="${th("adjust.clearTitle", { stage })}" aria-label="${th("adjust.clearLabel", { stage, team: tm.name })}">×</button>` : ""}</td>
-          <td class="num"><b>${signed(state.adjusts[i])}</b></td></tr>`;
+          <td class="num"><b>${signed(state.adjusts[i])}</b>${applied}</td></tr>`;
       }).join("") + "</tbody>";
+    updateAdjustScope();
   }
 
 
@@ -298,6 +398,24 @@
       [t("h2h.blend", { bo: bo1 }), m.prob[a][b]],
       [t("h2h.blend", { bo: bo3 }), S.seriesProb(m.prob[a][b])],
     ];
+    $("formPreviewTeams").textContent = t("learn.previewTeams", { team: ta.name, opponent: tb.name });
+    const format = +$("formPreviewFormat").value;
+    const zero = state.teams.map(() => 0);
+    const chance = (settings, adjusts) => S.seriesProb(S.buildModel(state.teams, settings, adjusts).prob[a][b], format);
+    const defaultChance = chance({ ...state.settings, vrsScale: S.DEFAULT_SETTINGS.vrsScale }, zero);
+    const selectedChance = chance(state.settings, zero);
+    const manualChance = chance(state.settings, state.manualAdjusts);
+    const finalChance = S.seriesProb(m.prob[a][b], format);
+    const comparison = [
+      ["learn.defaultOdds", defaultChance, defaultChance],
+      ["learn.selectedOdds", selectedChance, defaultChance],
+      ["learn.manualOdds", manualChance, selectedChance],
+      ...(state.majorForm ? [["learn.formOdds", finalChance, manualChance]] : []),
+    ];
+    $("formPreview").innerHTML = comparison.map(([label, probability, prior], index) =>
+      `<div><dt>${th(label)}</dt><dd class="num">${pct(probability, 1)}${index ? ` <small>${esc(t("learn.delta", {
+        value: `${probability - prior >= 0.0005 ? "+" : ""}${fmtNum(Math.round((probability - prior) * 1000) / 10, 1)}`,
+      }))}</small>` : ""}</dd></div>`).join("");
     $("matchupRows").innerHTML = rows.map(([label, p]) => `<div class="prob-row"><span class="lbl">${label}</span>
       <div class="probbar" role="img" aria-label="${esc(ta.name)} ${pct(p, 0)}, ${esc(tb.name)} ${pct(1 - p, 0)}">
       <span class="a num" style="width:${(p * 100).toFixed(1)}%">${pct(p, 0)}</span><span class="b num">${pct(1 - p, 0)}</span></div></div>`).join("");

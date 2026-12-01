@@ -14,10 +14,11 @@
  *  Manual adjustment is in Elo points on the usual 400 scale.
  */
 (function (root, factory) {
-  const api = factory();
+  const engine = typeof module === "object" && module.exports ? require("./engine.js") : root.MajorSim;
+  const api = factory(engine);
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.MajorSim = Object.assign(root.MajorSim || {}, api);
-})(typeof self !== "undefined" ? self : this, function () {
+})(typeof self !== "undefined" ? self : this, function (engine) {
   "use strict";
 
   const RD = 75;
@@ -110,9 +111,72 @@
     return samples;
   }
 
+  function officialModelEvidence(view) {
+    if (!view?.ratingReady) return null;
+    const flat = view.teams.map(() => view.teams.map(() => 0.5));
+    const { trace } = engine.runPartialScenario(flat, { fixed: view.results, series: view.series });
+    if (trace.length !== view.totalMatches || trace.some((match) => match.winner == null)) return null;
+    return { id: view.id, label: view.label, teams: view.teams, matches: trace };
+  }
+
+  function fitMajorForm(evidence) {
+    const { teams, matches } = evidence;
+    const baseline = buildModel(teams, DEFAULT_SETTINGS, teams.map(() => 0));
+    const offsets = teams.map(() => 0);
+    const outcomes = teams.map(() => []);
+    const strengthGap = (a, b) => baseline.strength[a] - baseline.strength[b];
+    for (const { round, a, b, winner, bo } of matches) {
+      const probability = engine.seriesProb(logistic(strengthGap(a, b)), bo);
+      outcomes[a].push({ round, opponent: teams[b].name, probability, won: winner === a, bo });
+      outcomes[b].push({ round, opponent: teams[a].name, probability: 1 - probability, won: winner === b, bo });
+    }
+
+    // Gaussian prior with precision 2 in log-odds space. Fit both sides of every series.
+    for (let step = 0; step < 160; step++) {
+      const gradient = offsets.map((offset) => 2 * offset);
+      for (const { a, b, winner, bo } of matches) {
+        const win = winner, loss = winner === a ? b : a;
+        const map = logistic(strengthGap(win, loss) + offsets[win] - offsets[loss]);
+        const series = engine.seriesProb(map, bo);
+        const derivative = bo === 1 ? map * (1 - map) : 6 * map ** 2 * (1 - map) ** 2;
+        const slope = -derivative / Math.max(series, Number.EPSILON);
+        gradient[win] += slope;
+        gradient[loss] -= slope;
+      }
+      for (let i = 0; i < offsets.length; i++) offsets[i] -= 0.08 * gradient[i];
+    }
+
+    return Object.fromEntries(teams.map(({ key }, i) => {
+      const path = outcomes[i];
+      const elo = Math.max(-50, Math.min(50, Math.round(natsToElo(offsets[i]) * 0.5)));
+      return [key, { path, elo, wins: path.filter(({ won }) => won).length,
+        expected: path.reduce((total, match) => total + match.probability, 0) }];
+    }));
+  }
+
+  function fitUpsets(evidence, settings, { min, max, step }) {
+    const count = evidence.reduce((total, { matches }) => total + matches.length, 0);
+    if (count < 20) return null;
+    const candidates = [];
+    for (let scale = min; scale <= max; scale += step) {
+      let loss = 0;
+      for (const { teams, matches } of evidence) {
+        const { prob } = buildModel(teams, { ...settings, vrsScale: scale }, teams.map(() => 0));
+        for (const { a, b, winner, bo } of matches) {
+          loss -= Math.log(Math.max(Number.EPSILON, engine.seriesProb(prob[winner][winner === a ? b : a], bo)));
+        }
+      }
+      const penalty = ((scale - DEFAULT_SETTINGS.vrsScale) / 200) ** 2 / 2;
+      candidates.push({ scale, loss, score: loss + penalty });
+    }
+    const losses = candidates.map(({ loss }) => loss);
+    if (!losses.length || Math.max(...losses) - Math.min(...losses) < 1e-8) return null;
+    return candidates.reduce((best, candidate) => candidate.score < best.score ? candidate : best).scale;
+  }
+
   return {
     GLICKO_G, DEFAULT_SETTINGS, rankRatingScores, upsetPreviewPair, upsetPreviewCurve,
-    eloToNats, natsToElo, logistic,
+    eloToNats, natsToElo, logistic, officialModelEvidence, fitMajorForm, fitUpsets,
     calibrateHltvScale, vrsHltvCorrelation, buildModel, pairProb,
   };
 });

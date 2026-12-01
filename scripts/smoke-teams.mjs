@@ -259,6 +259,7 @@ try {
   });
   await evaluate(() => {
     q('#page-tab-model').click();
+    q('.upset-curve-detail').open = true;
     check(q('#upsetPreview').checkVisibility() && q('#upsetPreview').textContent.includes('MD1'), 'localized mobile Bo1 preview');
     check(document.documentElement.scrollWidth === document.documentElement.clientWidth, 'preview fits the phone');
     const counts = q('.sim-count').getBoundingClientRect(), seed = q('.sim-seed').getBoundingClientRect();
@@ -295,6 +296,7 @@ try {
       'desktop bracket presets, seed and run button align, with room to read the seed');
     change('#upsets', '400');
     const current = q('#upsetCurrent'), curve = q('#upsetCurve');
+    q('.upset-curve-detail').open = true;
     check(q('#upsetPreview').checkVisibility() && current.textContent.includes('PARIVISION') && current.textContent.includes('Liquid'), 'desktop preview uses top VRS pair');
     check(q('#upsetSamples tbody').rows.length === 66 && curve.querySelector('.upset-reference'), 'all slider values and Valve marker');
     check(q('#upsetMarker circle') && q('#upsetDefault').textContent.includes('400'), 'coincident markers both represented');

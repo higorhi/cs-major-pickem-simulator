@@ -32,6 +32,8 @@
 
   function renderResultsDrawer() {
     if (!App.simulatable(state.stage)) return;
+    $("officialResultActions").hidden = !App.hasOfficialPreset();
+    $("clearRecordedResults").disabled = !state.results.size && !state.heldResults.length;
     const body = $("drawerBody"), focused = body.contains(document.activeElement) ? document.activeElement : null;
     const expanded = new Set([...body.querySelectorAll("details[open]")].map((el) => el.dataset.round));
     const currentRound = body.querySelector(".rs-round.current")?.dataset.round;
@@ -100,6 +102,8 @@
   }
 
   function bindResults() {
+    $("loadOfficialResults").addEventListener("click", () => App.setPresetResults(true));
+    $("clearRecordedResults").addEventListener("click", () => App.setPresetResults(false));
     $("drawerClose").addEventListener("click", closeResults);
     $("scrim").addEventListener("click", closeResults);
     document.addEventListener("keydown", (e) => { if (e.key === "Escape" && isOpen()) closeResults(); });
