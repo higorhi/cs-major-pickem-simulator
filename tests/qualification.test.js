@@ -137,7 +137,7 @@ test("directory metadata does not participate in field resolution, fixtures or q
   const view = resolveEvent(event).get(target.id);
   assert.equal(view.ratingReady, false);
   const { rows } = require("../js/events.js").majorTeamDirectory(event, view.keys);
-  assert.ok(rows.every(({ roster, vrs }) => roster?.players.length === 5 && vrs.rank != null));
+  assert.ok(rows.every(({ roster }) => roster?.players.length === 5));
 });
 
 test("Singapore Stage 1 reproduces Stage 2 seeds 9–16 by record, final Buchholz and initial seed", () => {
@@ -199,26 +199,23 @@ test("an invite collision locks derivation; explicit fields remain authoritative
   assert.equal(stageView(withStages(stage1, target), target.id).keys, null, "legacy views do not derive fields");
 });
 
-test("Singapore's declared Stage 2 to Stage 3 to playoffs handoffs resolve without ratings or written winners", () => {
+test("Singapore's published Stage 3 matchups feed the derived playoffs", () => {
   const [,, stage3, playoffs] = singapore.stages;
-  assert.equal(stage3.seeds, null);
   assert.equal(playoffs.seeds, null);
   const matrix = (n) => Array.from({ length: n }, (_, a) => Array.from({ length: n }, (_, b) => a < b ? 0.6 : 0.4));
-  // Generate deterministic fixture data for this test, then pass it as recorded results.
   const fixture = (stage) => runScenario(matrix(16), { mode: "chalk", series: stage.series }).trace.map(({ round, a, b, winner }) =>
     ({ round, a: stage.keys[a], b: stage.keys[b], winner: stage.keys[winner] }));
-  const stage2Results = fixture(stageView(singapore, stage2.id));
-  const saved = { [stage2.id]: stage2Results.slice(0, -1) };
+  const saved = {};
   const resolve = () => resolveEvent(singapore, (id) => saved[id]);
-  assert.equal(resolve().get(stage3.id).keys, null);
-  saved[stage2.id] = stage2Results;
   const swiss = resolve().get(stage3.id);
   const expectedInvites = ["mouz", "vitality", "furia", "aurora", "spirit", "betboom", "falcons", "legacy"];
-  assert.deepEqual(swiss.keys, [...expectedInvites, "fut", "nemiga", "g2", "1win", "navi", "astralis", "the-mongolz", "mibr"]);
-  assert.equal(swiss.ratingReady, false);
+  assert.equal(swiss.ratingReady, true);
   assert.equal(swiss.results.size, 0);
   const opening = runPartialScenario(matrix(16), { series: swiss.series }).trace;
-  assert.equal(opening.length, 8);
+  assert.deepEqual(opening.map(({ a, b }) => [swiss.keys[a], swiss.keys[b]]), [
+    ["mouz", "fut"], ["vitality", "g2"], ["furia", "nip"], ["aurora", "1win"], ["spirit", "astralis"],
+    ["betboom", "nemiga"], ["falcons", "100-thieves"], ["legacy", "navi"],
+  ]);
   assert.ok(opening.every(({ bo, winner }) => bo === 3 && winner === null));
   assert.equal(resolve().get(playoffs.id).keys, null);
   saved[stage3.id] = fixture(swiss);
@@ -235,13 +232,13 @@ test("Singapore's declared Stage 2 to Stage 3 to playoffs handoffs resolve witho
 });
 
 test("qualifying without ratings works, and field-keyed pre-start snapshots enable odds without reseeding", () => {
-  const source = { ...stage1, ratings: undefined };
-  const destination = { ...target, startDate: stage2.startDate, ratings: stage2.ratings };
+  const source = { ...stage1, rankingDates: undefined };
+  const destination = { ...target, startDate: stage2.startDate, rankingDates: stage2.rankingDates };
   const resolved = resolveEvent(withStages(source, destination));
   assert.equal(resolved.get(source.id).ratingReady, false);
   assert.equal(resolved.get(destination.id).ratingReady, true);
   assert.deepEqual(resolved.get(destination.id).keys, [...invites, ...expected]);
-  assert.equal(resolved.get(destination.id).teams[0].vrs, stage2.ratings.values[invites[0]].vrs);
+  assert.equal(resolved.get(destination.id).teams[0].vrs, singapore.rankingEditions.vrs[stage2.rankingDates.vrs].entries[invites[0]].points);
   assert.equal(resolved.get(destination.id).results.size, 0);
 });
 

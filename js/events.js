@@ -5,6 +5,7 @@
  *   { id, name, sources?, teams: { key: { name, logo, adjust? } },
  *     stages: [ { id, label, startDate?, type: "swiss" | "playoffs", series?, rounds?, seeds: [key…] | null,
  *                 qualification?: { from, invites? },
+ *                 rankingDates?: { vrs, hltv },
  *                 ratings?: { asOf: { vrs, hltv }, values: { key: { vrs, hltv } } },
  *                 results?: [ { round, a, b, winner } ], cards?: [ { name, threeZero, advance, zeroThree } | { name, picks } ],
  *                 sources? } ] }
@@ -93,17 +94,42 @@
     })) };
   }
 
-  /** Display-only projection. Ranking editions do not follow stage model snapshots. */
-  function majorTeamDirectory(event, stageKeys, { all = false, sort = "vrs" } = {}) {
-    const systems = ["vrs", "hltv"];
-    const editions = {}, entries = {};
-    const opens = event.stages[0]?.startDate;
-    for (const system of systems) {
-      const edition = event.majorRankings?.[system], source = publishedSource(edition?.source);
-      editions[system] = source && isIsoDate(edition.asOf) && (!isIsoDate(opens) || edition.asOf < opens)
-        ? { source, asOf: edition.asOf } : null;
-      entries[system] = editions[system] ? edition.entries : null;
-    }
+  const rankingSystems = ["vrs", "hltv"];
+
+  function rankingEdition(edition, asOf, cutoff) {
+    const source = publishedSource(edition?.source);
+    if (!source || !isIsoDate(asOf) || !isIsoDate(cutoff) || asOf >= cutoff) return null;
+    return { asOf, source, entries: edition.entries };
+  }
+
+  function stageRankings(event, stage) {
+    return Object.fromEntries(rankingSystems.map((system) => {
+      const date = stage.rankingDates?.[system];
+      const edition = event.rankingEditions?.[system]?.[date];
+      return [system, rankingEdition(edition, date, stage.startDate)];
+    }));
+  }
+
+  function rankingEntry(edition, key) {
+    const entries = edition?.entries;
+    const { rank, points } = (entries && hasOwn(entries, key) ? entries[key] : null) ?? {};
+    return { rank: Number.isSafeInteger(rank) && rank > 0 ? rank : null,
+      points: Number.isFinite(points) && points >= 0 ? points : null };
+  }
+
+  function majorTeamDirectory(event, stageKeys, { all = false, sort = "vrs", stageId } = {}) {
+    const stage = event.stages.find(({ id }) => id === stageId);
+    const rankings = stage?.rankingDates ? stageRankings(event, stage) : Object.fromEntries(rankingSystems.map((system) => {
+      const edition = event.majorRankings?.[system];
+      const source = publishedSource(edition?.source);
+      const opens = event.stages[0]?.startDate;
+      return [system, source && isIsoDate(edition.asOf) && (!isIsoDate(opens) || edition.asOf < opens)
+        ? { source, asOf: edition.asOf, entries: edition.entries } : null];
+    }));
+    const editions = Object.fromEntries(rankingSystems.map((system) => {
+      const edition = rankings[system];
+      return [system, edition && { asOf: edition.asOf, source: edition.source }];
+    }));
     const rows = (all ? Object.keys(event.teams) : stageKeys || []).filter((key) => hasOwn(event.teams, key)).map((key) => {
       const { name, logo } = event.teams[key];
       const snapshot = event.majorRoster && hasOwn(event.majorRoster, key) ? event.majorRoster[key] : null;
@@ -114,12 +140,7 @@
         return [{ ...correction, ...(item.stage != null ? { stage: item.stage } : {}) }];
       }).sort((a, b) => a.asOf.localeCompare(b.asOf));
       const row = { key, name, logo, roster };
-      for (const system of systems) {
-        const map = entries[system];
-        const { rank, points } = (map && hasOwn(map, key) ? map[key] : null) ?? {};
-        row[system] = { rank: Number.isSafeInteger(rank) && rank > 0 ? rank : null,
-          points: Number.isFinite(points) && points >= 0 ? points : null };
-      }
+      for (const system of rankingSystems) row[system] = rankingEntry(rankings[system], key);
       return row;
     });
     const by = sort === "hltv" ? "hltv" : "vrs";
@@ -129,21 +150,28 @@
   }
 
   function buildStageView(event, stage, keys, qualification, savedResults) {
-    const ratingsAsOf = stage.ratings?.asOf || {};
-    const ratings = stage.ratings?.values;
-    const ratingReady = Boolean(keys && ratings && isIsoDate(stage.startDate) &&
-      ["vrs", "hltv"].every((source) => isIsoDate(ratingsAsOf[source]) && ratingsAsOf[source] < stage.startDate) &&
-      keys.every((key) => hasOwn(ratings, key) && Number.isFinite(ratings[key]?.vrs) && Number.isFinite(ratings[key]?.hltv)));
+    const rankings = stage.rankingDates ? stageRankings(event, stage) : null;
+    const ratingsAsOf = rankings
+      ? Object.fromEntries(rankingSystems.map((system) => [system, rankings[system]?.asOf ?? null]))
+      : stage.ratings?.asOf || {};
+    const legacyRatings = stage.ratings?.values;
+    const score = (key, system) => rankings ? rankingEntry(rankings[system], key).points
+      : legacyRatings && hasOwn(legacyRatings, key) ? legacyRatings[key]?.[system] : null;
+    const ratingReady = Boolean(keys && isIsoDate(stage.startDate) &&
+      rankingSystems.every((system) => isIsoDate(ratingsAsOf[system]) && ratingsAsOf[system] < stage.startDate &&
+        keys.every((key) => Number.isFinite(score(key, system)))));
+    const rankingSources = rankings ? Object.values(rankings).flatMap((edition) => edition ? [edition.source] : []) : [];
     const index = new Map((keys || []).map((key, i) => [key, i]));
     const base = {
       eventId: event.id, eventName: event.name, id: stage.id, label: stage.label, type: stage.type, startDate: stage.startDate || null,
       series: stage.series || "deciders-bo3", rounds: stage.rounds || [3, 3, 5],
-      ratingsAsOf, ratingReady, sources: [...(event.sources || []), ...(stage.sources || [])],
+      ratingsAsOf, ratingReady, sources: [...(event.sources || []), ...(stage.sources || []), ...rankingSources],
       totalMatches: STAGE_MATCHES[stage.type], qualification, keys,
     };
     const teams = keys && keys.map((key) => {
-      const t = event.teams[key], r = ratingReady ? ratings[key] : null;
-      return { key, name: t.name, logo: t.logo, vrs: r?.vrs ?? null, hltv: r?.hltv ?? null, adjust: t.adjust || 0 };
+      const t = event.teams[key];
+      return { key, name: t.name, logo: t.logo, vrs: ratingReady ? score(key, "vrs") : null,
+        hltv: ratingReady ? score(key, "hltv") : null, adjust: t.adjust || 0 };
     });
     const toIndex = (key) => index.get(key) ?? -1;
     const cards = !keys ? [] : (stage.cards || []).map((c) => (stage.type === "playoffs"

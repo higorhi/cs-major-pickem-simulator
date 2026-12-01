@@ -69,7 +69,7 @@
 
   // ------------------------------------------------------------ teams
   "teams.title": "Times do Major",
-  "teams.lede": "Posições e pontos publicados em edições fixas dos rankings mundiais anteriores ao Major. Esses rankings são independentes do modelo e dos seeds da fase.",
+  "teams.lede": "Posições e pontos publicados nos rankings mundiais antes da fase selecionada. O modelo usa esses mesmos pontos quando as duas edições incluem todos os times da fase.",
   "teams.scope": "Mostrar times de",
   "teams.stage": "Fase selecionada",
   "teams.all": "Todos os times do Major",

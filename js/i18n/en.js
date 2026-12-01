@@ -69,7 +69,7 @@
 
   // ------------------------------------------------------------ teams
   "teams.title": "Major team directory",
-  "teams.lede": "Published global ranks and points from fixed pre-Major editions. These rankings are separate from the stage model and its seeds.",
+  "teams.lede": "Published global ranks and points before the selected stage. The model uses these same points when both editions cover the full stage field.",
   "teams.scope": "Show teams from",
   "teams.stage": "Selected stage",
   "teams.all": "All Major teams",

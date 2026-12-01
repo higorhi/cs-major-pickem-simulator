@@ -1,4 +1,4 @@
-/* Teams: published event editions and rosters, with a read-only join to the selected stage model. */
+/* Teams: published stage rankings and event rosters. */
 (() => {
   "use strict";
 
@@ -93,8 +93,8 @@
     }
     $("teamsScope").value = all ? "all" : "stage";
     $("teamsSort").value = sort;
-    const { keys, label: stage } = state.stage;
-    const { editions, rows, pending } = S.majorTeamDirectory(event, keys, { all, sort });
+    const { id: stageId, keys, label: stage } = state.stage;
+    const { editions, rows, pending } = S.majorTeamDirectory(event, keys, { all, sort, stageId });
     const dateFormat = new Intl.DateTimeFormat(I18N.getLocale(), { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
     const date = (iso) => dateFormat.format(new Date(iso + "T12:00:00Z"));
     const points = new Intl.NumberFormat(I18N.getLocale(), { maximumFractionDigits: 20 }).format;

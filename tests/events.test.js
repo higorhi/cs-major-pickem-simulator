@@ -133,7 +133,7 @@ test("the Singapore event file is valid and Stage 2 keeps its seeds, ratings and
     "all Singapore teams start with zero Elo adjustment when no saved adjustments apply");
   assert.equal(s2.cards.length, 2);
   assert.ok(s2.cards.every((c) => c.slots.flat().every((t) => t >= 0)));
-  assert.equal(events.stageStatus(events.stageView(event, "stage-3"), 0), "unset");
+  assert.equal(events.stageStatus(events.stageView(event, "stage-3"), 0), "upcoming");
 });
 
 test("the README example event passes the loader", () => {
@@ -225,30 +225,43 @@ test("unusable rating snapshots disable only the model, for static and resolved 
   }
 });
 
-test("Singapore Stage 1 and 2 retain their documented rating snapshots", () => {
+test("Singapore Teams and the model share published stage editions", () => {
 
   global.self = global;
   self.MajorEvents = [];
   delete require.cache[require.resolve("../events/singapore-2026.js")];
   require("../events/singapore-2026.js");
   const sg = events.validateEvent(self.MajorEvents[0]);
-  const s1 = events.stageView(sg, "stage-1"), s2 = events.stageView(sg, "stage-2");
-  assert.deepEqual(s1.ratingsAsOf, { vrs: "2026-11-23", hltv: "2026-11-23" });
-  assert.deepEqual(s2.ratingsAsOf, { vrs: "2026-11-27", hltv: "2026-11-23" });
-  const all = events.majorTeamDirectory(sg, null, { all: true });
-  assert.equal(all.rows.length, 32);
-  assert.equal(all.editions.vrs.asOf, "2026-11-02");
-  assert.equal(all.editions.hltv.asOf, "2026-11-02");
-  assert.deepEqual(all.rows.slice(0, 3).map(({ key }) => key), ["mouz", "vitality", "furia"]);
-  assert.equal(events.majorTeamDirectory(sg, null, { all: true, sort: "hltv" }).rows[0].key, "furia");
-  assert.equal(all.rows.find(({ key }) => key === "furia").vrs.points, 1912);
-  assert.ok(all.rows.every(({ vrs, hltv, roster }) => vrs.rank && hltv.rank && roster?.players.length === 5));
-  assert.equal(all.rows.flatMap(({ roster }) => roster.players).filter(({ standIn }) => standIn).length, 5);
-  for (const stage of [s1, s2]) {
-    const directory = events.majorTeamDirectory(sg, stage.keys);
+  const expectedDates = {
+    "stage-1": { vrs: "2026-11-23", hltv: "2026-11-23" },
+    "stage-2": { vrs: "2026-11-27", hltv: "2026-11-23" },
+    "stage-3": { vrs: "2026-12-01", hltv: "2026-11-30" },
+  };
+  for (const [stageId, dates] of Object.entries(expectedDates)) {
+    const stage = events.resolveEvent(sg).get(stageId);
+    assert.equal(stage.ratingReady, true);
+    assert.deepEqual(stage.ratingsAsOf, dates);
+    const directory = events.majorTeamDirectory(sg, stage.keys, { stageId });
+    const all = events.majorTeamDirectory(sg, stage.keys, { stageId, all: true });
     assert.deepEqual(directory.editions, all.editions);
     assert.deepEqual(directory.rows, all.rows.filter(({ key }) => stage.keys.includes(key)));
+    assert.equal(all.rows.length, 32);
+    assert.ok(all.rows.every(({ roster }) => roster?.players.length === 5));
+    assert.equal(all.rows.flatMap(({ roster }) => roster.players).filter(({ standIn }) => standIn).length, 5);
+    for (const team of stage.teams) {
+      const row = directory.rows.find(({ key }) => key === team.key);
+      assert.equal(row.vrs.points, team.vrs);
+      assert.equal(row.hltv.points, team.hltv);
+    }
   }
+  const stage = events.resolveEvent(sg).get("stage-3");
+  const furia = stage.teams.find(({ key }) => key === "furia");
+  assert.equal(furia.vrs, 1938);
+  assert.equal(furia.hltv, 1000);
+  const { buildModel } = require("../js/model.js");
+  const { trace } = engine.runScenario(buildModel(stage.teams).prob, { series: stage.series });
+  assert.equal(trace.length, 33);
+  assert.ok(trace.every(({ bo }) => bo === 3));
 });
 
 test("picks lock at the first result or once the start day has passed; card modes follow", () => {

@@ -34,19 +34,19 @@ An event file describes one Major and all its stages. Create `events/<your-event
 `<script src="events/<your-event>.js"></script>` line in `index.html` after `js/events.js` and before `js/app.js`.
 
 - `teams`: every team in the event, by short key, with `name`, `logo` and an optional `adjust` (manual Elo tweak for the whole event).
-- `majorRankings` (optional, display-only): `vrs` and `hltv` each provide `{ asOf, source: { label, url }, entries: { [teamKey]: { rank?, points? } } }`. Use the global VRS invite edition and the closest global HLTV edition before the Major opens (earlier if tied). These same editions apply to both Teams scopes and never replace stage model points. Omit values the edition does not verify.
+- `rankingEditions` (optional): store each published global snapshot once, keyed first by `vrs` or `hltv`, then by publication date. Each edition provides `{ source: { label, url }, entries: { [teamKey]: { rank?, points? } } }`. Omit values the edition does not verify. Older events can still use display-only `majorRankings`.
 - `majorRoster` (optional, display-only): by team key, `{ asOf, sources: [{ label, url }], players: [{ name, standIn?, replaces? }], corrections? }`. Bundle a dated, sourced playing five per team. An optional correction has its own date, sources and playing five, and can specify a `stage` ID. Use ISO dates and HTTP(S) source links; leave unverified lineups out rather than filling them with current rosters.
 - `stages[]`: in play order. Each has an `id`, a `label`, a `startDate` (first match, `YYYY-MM-DD`) and a `type` (`swiss` or `playoffs`).
   - `seeds`: team keys, best seed first (16 for Swiss, 8 for playoffs), or `null`. A valid explicit list always wins over qualification; without either source the stage stays unset.
   - `qualification` (optional): `{ from: "stage-2", invites: [/* eight team keys in seed order */] }` for a Swiss destination, or `{ from: "stage-3" }` for playoffs. The source must be an earlier Swiss stage. Once its 33 real fixtures settle, the eight qualifiers follow the invites (if any), ordered by record, then final Buchholz (opponents’ final wins minus losses), then initial seed. A team cannot appear as both an invite and a qualifier.
   - `series` (Swiss): `deciders-bo3` (Bo3 only for advancement / elimination matches) or `all-bo3`. `rounds` (playoffs): best-of per round. Declare the organizer’s actual format; the legacy defaults are not evidence of it.
-  - `ratings` (optional): `asOf: { vrs, hltv }` publication dates and `values: { [teamKey]: { vrs, hltv } }` with finite points for every resolved team. Cite the latest pre-stage editions in `sources`. Both dates must be valid `YYYY-MM-DD` dates strictly before `startDate`. Missing, incomplete, or late snapshots disable odds, not fixtures. An invite list is not a rating snapshot.
+  - `rankingDates` (optional): select the stage's latest pre-stage editions with `{ vrs, hltv }`. Teams displays those editions in both scopes. The model uses the same points when both dates precede `startDate` and every team in the resolved field has points from both editions. Missing or late editions leave odds unavailable. Existing events can still supply stage model points using `ratings: { asOf: { vrs, hltv }, values: { [teamKey]: { vrs, hltv } } }`.
   - `results` (optional): real results, each `{ round, a, b, winner }` by team key. Only actual pairings with eligible winners count. Valid bundled results take precedence over saved winners for the same fixture. Replays, what-if picks and projections do not affect qualification.
   - `cards` (optional): default Pick’Em cards by team key.
 
 Invalid field definitions fail validation; invalid bundled result entries are ignored with a warning.
 
-Singapore’s Teams data covers all 32 teams in both November 2 global editions. Its November 30 lineup snapshot uses the [HLTV Major coverage hub](https://www.hltv.org/major), its stage lineup pages, and dated substitution reporting. The published playing fives include five confirmed stand-ins, not unused reserves or coaches.
+Singapore’s Teams directory covers all 32 teams and shows the selected stage’s published ranking editions. Its November 30 lineup snapshot uses the [HLTV Major coverage hub](https://www.hltv.org/major), its stage lineup pages, and dated substitution reporting. The published playing fives include five confirmed stand-ins, not unused reserves or coaches.
 
 `MajorSim.resolveEvent(event, savedResultsForStage)` returns a `Map` by stage ID. Pass the full saved team-key results for each stage, not a replay subset. Each view has settled `results` and its valid bundled subset `shippedResults` (both maps from match key to winner index), `warnings` for rejected entries, and `replaced` match keys for saved winners overridden by bundled winners. `inactiveResults` contains the original, well-formed saved rows whose field or fixture is unavailable; the resolver does not write or discard saved data. `qualifiers` is the final ordered list of team keys for a completed Swiss stage, otherwise `null`. `qualification` is `null` without a dependency; otherwise `{ from, settled, reason? }` describes whether the destination field can open (an explicit list bypasses the dependency). A view with teams but `ratingReady: false` has `null` for both ratings on every team. `stageView(event, stageId)` remains a static, bundled-only lookup.
 
@@ -149,7 +149,7 @@ Open the picture icon in the header to choose Classic, Classic · Crossfire, or 
 
 ## Assets
 
-- `assets/logos/`: team logos from Liquipedia (CC-BY-SA 3.0), fetched with `npm run logos`.
+- `assets/logos/`: team logos fetched from Liquipedia (CC-BY-SA 3.0) with `npm run logos`. The symbol-only icons for Falcons, FURIA, Legacy, Nemiga, and Vitality are from the [HLTV Singapore Major event page](https://www.hltv.org/events/8302/pgl-major-singapore-2026).
 - `assets/brand/cs2-logo.svg`: Counter-Strike 2 wordmark (Wikimedia Commons, public domain).
 - `assets/brand/background.jpg`: original Classic backdrop.
 - `assets/brand/classic-crossfire.png`: blue-and-orange Classic variant.

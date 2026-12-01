@@ -54,8 +54,10 @@ async function evaluate(fn, ...args) {
 function installFixture() {
   const S = window.MajorSim;
   const resolve = S.resolveEvent;
-  S.resolveEvent = (...args) => {
-    const views = resolve(...args);
+  S.resolveEvent = (event, savedResultsForStage) => {
+    const stages = event.stages.map((stage) => stage.id === 'stage-3'
+      ? { ...stage, seeds: null, rankingDates: undefined } : stage);
+    const views = resolve({ ...event, stages }, savedResultsForStage);
     const stage = views.get('stage-2');
     stage.ratingReady = false;
     stage.teams = stage.teams.map((team) => ({ ...team, vrs: null, hltv: null }));
@@ -130,20 +132,21 @@ try {
   await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   const navigation = await cdp('Page.navigate', { url: app.href + '#singapore-2026/stage-3/teams' });
   assert.equal(navigation.errorText, undefined);
-  await until(() => evaluate(() => document.readyState === 'complete' && window.App?.state.stage?.id === 'stage-3'), 'pending stage boot');
+  await until(() => evaluate(() => document.readyState === 'complete' && window.App?.state.stage?.id === 'stage-3'), 'Stage 3 boot');
   assert.deepEqual(errors, [], 'errors during app boot');
   await evaluate(() => {
     const q = (selector) => document.querySelector(selector);
+    assertBrowser(App.modelReady() && App.state.model?.prob.length === 16, 'shipped Stage 3 prediction model is ready');
     const scope = q('#teamsScope');
     scope.value = 'all';
     scope.dispatchEvent(new Event('change', { bubbles: true }));
-    assertBrowser(q('#teamGrid').children.length === 32, 'all shipped teams are available before qualification');
+    assertBrowser(q('#teamGrid').children.length === 32, 'all shipped teams are available in the all-team scope');
     assertBrowser([...q('#teamsEditions').querySelectorAll('a')].length === 2 && q('#teamsEditions').textContent.includes('2026'), 'both shipped sources available offline');
     const furia = q('[data-team-key="furia"]'), nineZ = q('[data-team-key="9z"]');
-    assertBrowser([...furia.querySelectorAll('.team-rank')].map((cell) => cell.textContent).join(',') === '#3,#1', 'shipped global FURIA ranks');
+    assertBrowser([...furia.querySelectorAll('.team-rank')].map((cell) => cell.textContent).join(',') === '#2,#1', 'published pre-Stage 3 FURIA ranks');
     nineZ.querySelector('button').click();
-    assertBrowser(nineZ.querySelector('.team-details').checkVisibility() && /history/i.test(nineZ.textContent), 'shipped Major lineup opens on pending stage');
-    assertBrowser(!nineZ.querySelector('.team-strength').checkVisibility(), 'pending stage has no model strength');
+    assertBrowser(nineZ.querySelector('.team-details').checkVisibility() && /history/i.test(nineZ.textContent), 'shipped Major lineup opens for a team outside Stage 3');
+    assertBrowser(!nineZ.querySelector('.team-strength').checkVisibility(), 'a team outside Stage 3 has no model strength');
     nineZ.querySelector('button').click();
     scope.value = 'stage';
     scope.dispatchEvent(new Event('change', { bubbles: true }));

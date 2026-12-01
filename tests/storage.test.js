@@ -511,7 +511,8 @@ test("USCG3 packs rounds and names and selects compression only when it saves by
 
 test("events without a team codebook entry can still export portable USCG2 codes", async () => {
   const extraTeam = "future-team";
-  const changed = { ...event, teams: { ...event.teams, [extraTeam]: { name: "Future" } } };
+  const changed = { ...event, teams: { ...event.teams, [extraTeam]: { name: "Future" } },
+    stages: event.stages.map((stage) => stage.id === "stage-3" ? { ...stage, seeds: [extraTeam, ...stage.seeds.slice(1)] } : stage) };
   const data = storage.exportCards(changed, { "stage-3": [{ name: "Card A", slots: [[extraTeam], [], []] }] });
   const code = await storage.toShareCode(data, changed);
   assert.match(code, /^USCG2:/);
