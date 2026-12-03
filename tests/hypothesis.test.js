@@ -282,3 +282,15 @@ test("reject fixed winners or fixtures that do not belong to the settled snapsho
   assert.throws(() => run({ fixed: new Map([[r1[0][0], team("NAVI")]]) }), /Invalid fixed winner/);
   assert.throws(() => run({ fixed: new Map([r4[0]]) }), /settled fixtures/);
 });
+
+test("a watched winner constrains miss examples and can rule out a miss", () => {
+  const assume = (winner) => new Map([...afterR3, [navKey, team(winner)]]);
+  const withNip = assume("NIP");
+  const possible = run({ fixed: withNip, directions: ["miss"] });
+  assert.equal(possible.statuses.miss, "found");
+  assert.equal(possible.counts.miss, 19);
+  assert.equal(replay(possible.examples.miss, withNip, "deciders-bo3").find(({ key }) => key === navKey).winner, team("NIP"));
+  assert.equal(run({ fixed: assume("NAVI"), directions: ["miss"] }).statuses.miss, "ruled-out");
+  assert.equal(run({ fixed: withNip, directions: ["miss"], limit: 0 }).statuses.miss, "not-found");
+  assert.equal(afterR3.has(navKey), false);
+});

@@ -1143,32 +1143,14 @@ body:not(.stage-playoffs) #pickemPanel.mode-tracking .cards { container: swiss-c
 .whatif-card b { margin-left: 6px; }
 
 /* ---------------------------------------------------------------- Swiss hypotheses */
-.hypothesis-panel, .hypothesis-ticket { display: grid; gap: 10px; min-inline-size: 0; overflow-wrap: anywhere; }
+.hypothesis-panel { display: grid; gap: 10px; min-inline-size: 0; overflow-wrap: anywhere; }
 .hypothesis-panel { margin-block-end: 12px; }
-.hypothesis-ticket { border-block: 1px solid var(--line); padding-block: 10px; }
-.hypothesis-ticket h4 { color: var(--muted); font-size: .85rem; }
-.hypothesis-ticket [role="status"]:empty, .hypothesis-ticket-details:not(:has(p, .hypothesis-condition)), .hypothesis-score:empty { display: none; }
-.hypothesis-ticket-details { display: grid; gap: 6px; }
-.hypothesis-ticket .hypothesis-score, .hypothesis-score .muted { font-size: .88rem; font-weight: 400; }
+.hypothesis-score:empty { display: none; }
+.hypothesis-score .muted { font-size: .88rem; font-weight: 400; }
 .hypothesis-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-inline-size: 0; }
 .hypothesis-actions > *, .hypothesis-direction .btn, .hypothesis-trigger { max-inline-size: 100%; }
 .hypothesis-actions .btn, .hypothesis-direction .btn, .hypothesis-trigger { white-space: normal; overflow-wrap: anywhere; }
 .hypothesis-trigger, .hypothesis-direction .btn[aria-pressed="true"] { border-color: var(--accent-2); color: var(--accent-2); }
-.tracking-shortcut { display: grid; grid-template-rows: 1fr; }
-.tracking-shortcut > div { display: grid; min-block-size: 0; overflow: clip; }
-.tracking-shortcut .hypothesis-trigger { margin: 4px 3px 3px; }
-.tracking-shortcut:not(:has(.hypothesis-trigger:not([hidden]))), .picks-image-layout .tracking-shortcut { display: none; }
-@media (hover: hover) and (pointer: fine) {
-  /* Keep the button tabbable, but don't let its size move the resting headline. */
-  .tracking-shortcut { contain: inline-size; transition: grid-template-rows 150ms ease; }
-  .tracking-shortcut .hypothesis-trigger { translate: 0 0; transition: opacity 150ms ease, translate 150ms ease; }
-  .pcard:not(:hover):not(:focus-within) .tracking-shortcut:has(.hypothesis-trigger[aria-expanded="false"]) { grid-template-rows: 0fr; }
-  .pcard:not(:hover):not(:focus-within) .tracking-shortcut .hypothesis-trigger[aria-expanded="false"] {
-    opacity: 0;
-    translate: 0 -5px;
-    pointer-events: none;
-  }
-}
 .hypothesis-proof, .hypothesis-score { color: var(--text); }
 .hypothesis-proof { display: grid; gap: 6px; }
 .hypothesis-proof:empty { display: none; }
@@ -1224,7 +1206,7 @@ body:not(.stage-playoffs) #whatifScores { display: none; }
 }
 .hypothesis-direction.hit { --outcome: var(--good); }
 .hypothesis-direction.miss { --outcome: var(--bad); }
-.hypothesis-direction :is(h3, h5) { color: var(--outcome); font-size: .9rem; margin: 0; }
+.hypothesis-direction :is(h3, h4) { color: var(--outcome); font-size: .9rem; margin: 0; }
 .hypothesis-direction p, .hypothesis-pin-list, .hypothesis-requirements, .hypothesis-alternatives { font-size: .85rem; }
 .hypothesis-pin-list { margin-block-start: 5px; font-weight: 400; }
 :is(.hypothesis-pin-list, .hypothesis-alternatives) summary { cursor: pointer; }
@@ -1586,4 +1568,50 @@ details[open] > summary.news-commit-row::after { transform: translateY(1px) rota
 @media (max-width: 420px) {
   .news-commit-row { gap: .4rem; }
   .news-commit-meta { gap: .35rem; font-size: .75rem; }
+}
+
+/* Next round impact is a single disclosure under each tracking card. */
+.watch-details { min-inline-size: 0; border-block-start: 1px solid var(--line); }
+.watch-details summary { display: flex; align-items: center; gap: 8px; min-block-size: 27px; width: fit-content;
+  padding-block-start: 4px; cursor: pointer; font-size: .82rem; font-weight: 650; color: var(--accent-2); }
+.watch-details summary::-webkit-details-marker { display: none; }
+.watch-details summary::before { content: ""; inline-size: 6px; block-size: 6px; margin-inline-start: 2px;
+  border-inline-end: 1.5px solid currentColor; border-block-end: 1.5px solid currentColor; rotate: -45deg; }
+.watch-details[open] summary::before { rotate: 45deg; }
+.picks-image-layout [data-picks-image-exclude] { display: none !important; }
+.watch-body { display: grid; gap: 8px; margin-block-start: 8px; }
+.watch-status { margin: 0; color: var(--muted); font-size: .82rem; }
+.watch-rows, .watch-proof { display: grid; gap: 6px; }
+.watch-rows:empty, .watch-proof:empty { display: none; }
+
+.watch-fixture { display: grid; grid-template-columns: minmax(0, 1fr) minmax(52px, auto) minmax(0, 1fr);
+  align-items: start; padding: 4px 8px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel-2); }
+.watch-outcome { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 8px; align-items: center;
+  min-inline-size: 0; min-block-size: 44px; padding: 4px; color: var(--text); font: inherit; cursor: pointer;
+  border: 1px solid transparent; border-radius: 5px; background: transparent; text-align: start; }
+.watch-outcome:hover { background: var(--panel-2); }
+.watch-outcome:focus-visible { outline: 2px solid var(--accent-2); outline-offset: -2px; }
+.watch-condition { color: var(--muted); font-size: .8rem; line-height: 1.45; }
+.watch-outcome .team { display: inline-flex; vertical-align: middle; min-inline-size: 0; max-inline-size: 100%;
+  gap: 5px; color: var(--text); font-size: .85rem; font-weight: 650; }
+.watch-outcome .team .name { white-space: normal; overflow-wrap: anywhere; }
+.watch-outcome .team :is(.logo, .mono) { inline-size: 22px; block-size: 22px; }
+.watch-card-chance { display: grid; justify-items: end; text-align: end; font-size: .75rem; color: var(--muted); }
+.watch-value { color: var(--text); font-size: 1.05rem; }
+.watch-favored .watch-value { color: var(--good); }
+.watch-meter { grid-column: 1 / -1; display: block; height: 4px; border-radius: 4px; background: var(--line-2); overflow: clip; }
+.watch-meter::before { content: ""; display: block; inline-size: var(--chance); block-size: 100%; border-radius: inherit; background: var(--accent-2); }
+.watch-favored .watch-meter::before { background: var(--good); }
+.watch-verdict { grid-column: 1 / -1; font-size: .75rem; }
+.watch-verdict.hit { color: var(--good); }
+.watch-verdict.miss { color: var(--bad); }
+.watch-meta { display: grid; justify-items: center; gap: 2px; color: var(--muted);
+  font-size: .75rem; white-space: nowrap; padding: 4px 5px; }
+.watch-meta b { font-size: .72rem; text-transform: uppercase; }
+#bracketHypothesis .hypothesis-directions:has(.hit[hidden]) { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 600px) {
+  .watch-details summary { min-block-size: 36px; }
+  .watch-outcome { grid-template-columns: minmax(0, 1fr); }
+  .watch-card-chance { justify-items: start; text-align: start; }
+  .watch-fixture { padding-inline: 4px; }
 }

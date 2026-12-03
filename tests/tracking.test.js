@@ -3,11 +3,11 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { readFileSync } = require("node:fs");
 const { runInNewContext } = require("node:vm");
-const { matchKey } = require("../js/engine.js");
+const { matchKey, runScenario, seriesProb } = require("../js/engine.js");
 const picks = require("../js/picks.js");
 const playoffs = require("../js/playoffs.js");
 const events = require("../js/events.js");
-const { trackingEndpoints, pickDecisions } = require("../js/tracking.js");
+const { trackingEndpoints, pickDecisions, swissWatchForecast } = require("../js/tracking.js");
 
 test("Swiss consensus counts complete cards separately and omission is not a split", () => {
   const slots = [[0, 1], [2, 3, 4, 5, 6, 7], [8, 9]];
@@ -613,4 +613,56 @@ test("runMany does not apply an old result during the next run's debounce", asyn
   await drain();
   assert.deepEqual(applied, [App.sweepKey()]);
   assert.equal(nodes.get("bannerSimulation").hidden, true);
+});
+
+function collectWatch(options) {
+  const steps = swissWatchForecast(options);
+  let next;
+  do { next = steps.next(); } while (!next.done);
+  return next.value;
+}
+
+test("watch forecasts condition the pooled blends on the winner and exclude recorded fixtures", () => {
+  const makeModel = () => Array.from({ length: 16 }, () => Array(16).fill(0.5));
+  const models = [makeModel(), makeModel()];
+  const { trace } = runScenario(models[0], { seed: 42 });
+  const [first, second] = trace.slice(-2);
+  const fixed = new Map(trace.slice(0, -2).map(({ key, winner }) => [key, winner]));
+  const slots = [[], [second.a], []];
+  const setChance = (model, { a, b }, p) => { model[a][b] = p; model[b][a] = 1 - p; };
+  setChance(models[0], first, 0.25);
+  setChance(models[1], first, 0.75);
+  setChance(models[0], second, 0.3);
+  setChance(models[1], second, 0.7);
+  const rows = collectWatch({ fixed, slots, target: 1, models, count: 4096, seed: 5 });
+  assert.deepEqual(rows.map(({ key }) => key), [second.key, first.key]);
+  assert.deepEqual(rows[0].chances, [1, 0]);
+  const weights = [0.25, 0.75].map((p) => seriesProb(p, first.bo));
+  const winnerChances = [0.3, 0.7].map((p) => seriesProb(p, second.bo));
+  for (const [index, chance] of rows[1].chances.entries()) {
+    const [w0, w1] = index === 0 ? weights : weights.map((weight) => 1 - weight);
+    const expected = (w0 * winnerChances[0] + w1 * winnerChances[1]) / (w0 + w1);
+    assert.ok(Math.abs(chance - expected) < 0.025, `expected ${expected}, got ${chance}`);
+  }
+  assert.equal(fixed.size, 31);
+});
+
+test("watch forecasts stay in the known round and distinguish unsupported sides from zero card chance", () => {
+  const model = Array.from({ length: 16 }, () => Array(16).fill(0.5));
+  const fixed = new Map([[matchKey(1, 0, 8), 0]]);
+  const options = { models: [model], fixed, slots: [[], [], []], target: 1, count: 3, seed: 7 };
+  const rows = collectWatch(options);
+  assert.equal(rows.length, 3);
+  assert.ok(rows.every(({ round, key }) => round === 1 && !fixed.has(key)));
+  assert.deepEqual(rows.map(({ key }) => key), [...rows.map(({ key }) => key)].sort());
+  assert.deepEqual(rows[0].chances, [0, 0]);
+
+  const { trace } = runScenario(model, { seed: 42 });
+  const last = trace.at(-1);
+  model[last.a][last.b] = 1;
+  model[last.b][last.a] = 0;
+  const partial = new Map(trace.slice(0, -1).map(({ key, winner }) => [key, winner]));
+  const [row] = collectWatch({ ...options, fixed: partial });
+  assert.deepEqual(row.chances, [0, null]);
+  assert.equal(row.gap, null);
 });

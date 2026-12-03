@@ -1,12 +1,12 @@
 /* Pure comparison endpoints and first deciding rounds for tracking tickets. */
 (function (root, factory) {
   if (typeof module === "object" && module.exports) {
-    module.exports = factory(require("./events.js"), require("./picks.js"), require("./playoffs.js"));
+    module.exports = factory(require("./events.js"), require("./picks.js"), require("./playoffs.js"), require("./engine.js"));
   } else {
     const S = root.MajorSim;
-    Object.assign(S, factory(S, S, S));
+    Object.assign(S, factory(S, S, S, S));
   }
-})(typeof self !== "undefined" ? self : this, function (events, picks, playoffs) {
+})(typeof self !== "undefined" ? self : this, function (events, picks, playoffs, engine) {
   "use strict";
 
   const { resultsUpTo } = events, { pickStatus } = picks, { playoffPickStatus } = playoffs;
@@ -66,5 +66,40 @@
     return card.picks ? decisions[0] : decisions;
   }
 
-  return { trackingEndpoints, pickDecisions };
+  /** One yield per completion, with paired random draws across winners and blends. */
+  function* swissWatchForecast({ fixed, series, slots, target, models, count, seed }) {
+    const { playSwiss, runPartialScenario, mulberry32, seriesProb } = engine;
+    const { trace, openRound } = runPartialScenario(models[0], { fixed, series });
+    const picksForCard = picks.flattenCard(slots), rows = [];
+    for (const match of trace) {
+      const { a, b, key, round, bo, winner } = match;
+      if (round !== openRound || winner != null) continue;
+      const chances = [];
+      for (const side of [a, b]) {
+        let support = 0, weighted = 0;
+        const options = { fixed, series, forced: new Map([[key, side]]) };
+        for (const model of models) {
+          const chanceA = seriesProb(model[a][b], bo);
+          const weight = side === a ? chanceA : 1 - chanceA;
+          if (!weight) continue;
+          const rng = mulberry32(seed);
+          let hits = 0;
+          for (let i = 0; i < count; i++) {
+            const { finish } = playSwiss(model, rng, options);
+            if (picks.hitsFor(finish, picksForCard) >= target) hits++;
+            yield;
+          }
+          support += weight;
+          weighted += weight * hits / count;
+        }
+        chances.push(support ? weighted / support : null);
+      }
+      const gap = chances.includes(null) ? null : Math.abs(chances[0] - chances[1]);
+      rows.push({ ...match, chances, gap });
+    }
+    return rows.sort((a, b) => (b.gap ?? -1) - (a.gap ?? -1) || a.round - b.round ||
+      (a.key < b.key ? -1 : Number(a.key > b.key))).slice(0, 3);
+  }
+
+  return { trackingEndpoints, pickDecisions, swissWatchForecast };
 });

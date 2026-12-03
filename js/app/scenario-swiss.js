@@ -462,6 +462,7 @@
       if (!button || !bracketHypothesis()) return;
       const { hypothesisAction: action, direction } = button.dataset;
       if (action === "example") App.hypothesis.openExample(direction);
+      if (action === "from-winner") App.hypothesis.findMissFromWinner();
       if (action === "find") App.hypothesis.findOther(direction);
       if (action === "back") App.hypothesis.backToDraft();
       if (action === "ticket") App.hypothesis.toTicket();
@@ -480,7 +481,8 @@
     if (!host || !panel) return;
     const enabled = state.stage?.type === "swiss" && App.simulatable(state.stage);
     const session = bracketHypothesis();
-    const trace = session?.preview && session.result?.examples?.[session.direction]?.trace || null;
+    const trace = session?.preview
+      ? session.result?.examples?.[session.direction]?.trace ?? session.assumptionTrace ?? null : null;
     const priorPreview = preview;
     const opening = !!trace && !priorPreview;
     const changingExample = !!trace && trace !== priorPreview?.trace;
@@ -497,7 +499,7 @@
     if (changingExample) {
       preview.trace = trace;
       preview.pins = new Map(trace.filter((m) => !m.fixed).map((m) => [m.key, m.winner]));
-      preview.layout.round = pickPreviewRound(session, trace);
+      preview.layout.round = session.assumption?.round ?? pickPreviewRound(session, trace);
     }
     if (!trace) {
       preview = null;
@@ -509,7 +511,13 @@
 
     if (preview) {
       if (changingExample || refresh) renderPreviewSwiss(session, opening);
-      if (opening) scroll.scrollLeft = 0;
+      if (opening) {
+        scroll.scrollLeft = 0;
+        if (session.assumption && !roundList()) {
+          const column = $("bracket").querySelector(`[data-round-column="${session.assumption.round}"]`);
+          if (column) scroll.scrollLeft = Math.max(0, column.getBoundingClientRect().right - scroll.getBoundingClientRect().right + 8);
+        }
+      }
     } else {
       if (enabled && (refresh || priorPreview)) renderDraftSwiss(animate && !priorPreview, !!priorPreview);
       if (priorPreview) scroll.scrollLeft = priorPreview.draftScroll;
@@ -531,12 +539,14 @@
     const title = $("bracketHypothesisHeading");
     title.textContent = heading(session);
     const previewLabel = $("bracketPreviewLabel");
-    previewLabel.textContent = copy("preview");
+    previewLabel.textContent = session.assumption
+      ? t("watch.assumed", { team: state.teams[session.assumption.winner].name }) : copy("preview");
     previewLabel.hidden = !trace;
     if (trace) title.setAttribute("aria-describedby", previewLabel.id);
     else title.removeAttribute("aria-describedby");
     for (const direction of outcomeDirections) {
       const selected = !!trace && session.direction === direction;
+      $(`bracketOutcome-${direction}`).parentElement.hidden = !!session.assumption && direction === "hit";
       $(`bracketOutcome-${direction}`).textContent = sectionLabel(direction);
       paintHypothesis($(`bracketProof-${direction}`), proofHTML(session, direction));
       paintHypothesis($(`bracketRequirements-${direction}`), requirementsHTML(session, direction));
@@ -545,19 +555,22 @@
       paintHypothesis(score, selected ? exampleHTML(session, direction) : "");
       const status = $(`bracketStatus-${direction}`);
       const found = !!session.result?.examples?.[direction];
-      const canFind = !session.pending && session.result?.statuses?.[direction] === "not-requested";
+      const canFind = !session.assumption && !session.pending && session.result?.statuses?.[direction] === "not-requested";
       const label = outcomeLabel(direction);
       const message = found ? label : statusText(session, direction);
       status.classList.toggle("hypothesis-found", found);
       if (status.textContent !== (message || "")) status.textContent = message || "";
       paintHypothesis($(`bracketAction-${direction}`), found
         ? hypothesisButton("example", label, direction, trace ? session.direction === direction : null)
-        : canFind ? hypothesisButton("find", copy(direction === "hit" ? "findHit" : "findMiss"), direction) : "");
+        : session.assumption && direction === "miss" && !!trace && !session.pending && !session.result
+          ? hypothesisButton("from-winner", t("watch.findMiss"), direction)
+          : canFind ? hypothesisButton("find", copy(direction === "hit" ? "findHit" : "findMiss"), direction) : "");
     }
     paintHypothesis($("bracketHypothesisNav"),
       (trace ? hypothesisButton("back", copy("backDraft")) : "") +
-      (session.result && !session.pending ? hypothesisButton("ticket", copy("ticket")) : "") +
-      hypothesisButton("close", copy("close")));
+      (session.assumption || (session.result && !session.pending)
+        ? hypothesisButton("ticket", session.assumption || session.fromWatch ? t("watch.return") : t("hypothesis.ticket")) : "") +
+      hypothesisButton("close", t("hypothesis.close")));
 
 
     if (tab.hidden) return;

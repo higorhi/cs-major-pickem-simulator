@@ -105,7 +105,7 @@ const DYNAMIC_KEYS = [
     .map((code) => "resultsShare." + code),
   ...["card", "allCards", "explore", "draftScore", "draftIncomplete", "ticket", "backDraft", "preview", "recorded",
     "hypothetical", "findHit", "findMiss", "hit", "miss"].map((key) => "hypothesis." + key),
-  ...["shortcut", "not-found", "ruled-out", "guaranteed"].flatMap((base) => ["hit", "miss"].map((outcome) => `hypothesis.${base}-${outcome}`)),
+  ...["not-found", "ruled-out", "guaranteed"].flatMap((base) => ["hit", "miss"].map((outcome) => `hypothesis.${base}-${outcome}`)),
   ...["timeline.enter", "timeline.enterFirst", "timeline.showAfter", "bracket.realHint", "drawer.title"]
     .flatMap((base) => ["swiss", "po1", "po2", "po3"].map((x) => `${base}.${x}`)),
 ];

@@ -2,7 +2,7 @@
 (() => {
   "use strict";
   const App = window.App;
-  const { S, state, $, t, th, esc, pct, fmtInt } = App;
+  const { S, state, $, t, th, esc, fmtInt } = App;
   const directions = ["hit", "miss"];
   let session = null;
   const ticketResults = new WeakMap(), ticketChecks = new Map();
@@ -28,7 +28,7 @@
   const extremeForecast = (probability) => Number.isFinite(probability) && (probability > 0.8 || probability < 0.2);
 
   function checkTicket(card, probability) {
-    const inputs = extremeForecast(probability) ? snapshot(card) : null;
+    const inputs = App.currentPage() === "picks" && extremeForecast(probability) ? snapshot(card) : null;
     if (!inputs) { ticketChecks.delete(card); return null; }
     const cached = ticketResults.get(card);
     if (cached?.key === inputs.key) return cached.result;
@@ -71,7 +71,9 @@
 
   function current(page) {
     if (session?.page !== page || App.currentPage() !== page) return null;
-    if (snapshot(session.card)?.key !== session.key || (page === "picks" && App.cardModeNow() !== session.ticketMode)) {
+    if (snapshot(session.card)?.key !== session.key
+        || (page === "picks" && App.cardModeNow() !== session.ticketMode)
+        || (session.assumption && session.modelKey !== watchModelKey(session.fixed))) {
       session = null;
     }
     return session;
@@ -103,11 +105,17 @@
     const slice = () => {
       if (current(job.page) !== job || revision !== job.revision) { if (!session) paint(job.page); return; }
       try {
-        search ??= S.createSwissHypothesis({ ...job, directions: requested });
+        if (!search) {
+          const fixed = job.assumption ? new Map([...job.fixed, [job.assumption.key, job.assumption.winner]]) : job.fixed;
+          search = S.createSwissHypothesis({ ...job, fixed, directions: requested });
+        }
         const deadline = performance.now() + 8;
         do {
           if (search.step()) {
             const result = search.result, previous = job.result;
+            if (job.assumption) for (const example of Object.values(result.examples)) {
+              example.trace = example.trace.map((match) => match.key === job.assumption.key ? { ...match, fixed: false } : match);
+            }
             if (previous) {
               Object.assign(result.examples, previous.examples);
               Object.assign(result.proofs, previous.proofs);
@@ -140,22 +148,11 @@
     requestAnimationFrame(() => setTimeout(slice, 0));
   }
 
-  function start(card, page, probability) {
+  function start(card, page) {
     const inputs = snapshot(card);
     if (!inputs || App.currentPage() !== page) return;
-    const ticket = page === "picks", cached = ticketResults.get(card);
-    if (ticket && (!extremeForecast(probability) || App.cardModeNow() !== "tracking" ||
-        cached?.key !== inputs.key || !shortcut(cached.result))) return;
-    session = { ...inputs, card, page, direction: null, preview: false, result: ticket ? cached.result : null,
-      ticketMode: ticket ? "tracking" : null };
-    if (ticket) paint(page);
-    else run(session, directions);
-  }
-
-  function shortcut(result) {
-    if (!result || result.guaranteed) return null;
-    const { hit, miss } = result.proofs;
-    return hit && miss ? "hypothesis.shortcutBoth" : hit ? "hypothesis.shortcut-miss" : miss ? "hypothesis.shortcut-hit" : null;
+    session = { ...inputs, card, page, direction: null, preview: false };
+    run(session, directions);
   }
 
   function close() {
@@ -181,13 +178,22 @@
   function backToDraft() {
     const job = current("bracket");
     if (!job) return;
-    job.preview = false;
+    if (job.assumption) session = null;
+    else job.preview = false;
     paint("bracket");
   }
 
   function toTicket() {
     const job = current("bracket");
-    if (!job?.result || job.pending) return;
+    if (!job || (!job.assumption && (job.pending || !job.result))) return;
+    const { card } = job;
+    if (job.assumption) {
+      session = null;
+      paint("bracket");
+      App.showPage("picks");
+      App.watch.open(card, { restore: true });
+      return;
+    }
     job.direction ??= directions.find((outcome) => job.result.examples[outcome]) ?? null;
     job.preview = false;
     job.page = "picks";
@@ -197,8 +203,7 @@
     paint("bracket");
     App.showPage("picks");
     paint("picks");
-    const index = state.cards.indexOf(job.card);
-    $(`ticketHypothesisHeading-${index}`)?.focus();
+    App.watch.open(card, { direction: job.direction || "both", restore: job.fromWatch });
   }
 
   function findOther(direction) {
@@ -272,59 +277,33 @@
     return "";
   }
 
-  function updateTicket(el, card, probability) {
-    const index = +el.dataset.card;
-    const trigger = el.querySelector(".hypothesis-trigger"), panel = el.querySelector(".hypothesis-ticket");
-    if (!panel) return;
-    const job = current("picks"), open = job?.card === card;
-    const label = trigger && App.currentPage() === "picks" ? shortcut(checkTicket(card, probability)) : null;
-    const focus = document.activeElement;
-    const focused = panel.contains(focus) || focus === trigger;
-    if (trigger) {
-      trigger.hidden = !label;
-      trigger.textContent = label ? t(label) : "";
-      trigger.setAttribute("aria-expanded", String(!!open));
-      trigger.onclick = label ? () => open ? close() : start(card, "picks", probability) : null;
-    }
-    panel.hidden = !open;
-    if (!open) {
-      if (focused && (focus !== trigger || trigger?.hidden)) (label ? trigger : el.querySelector(".card-name"))?.focus({ preventScroll: true });
-      return;
-    }
-    const selected = job.direction;
-    const hasExample = directions.some((direction) => job.result?.examples[direction]);
-    const headingEl = $(`ticketHypothesisHeading-${index}`);
-    const title = heading(job);
-    if (headingEl.textContent !== title) headingEl.textContent = title;
-    const statusEl = panel.querySelector("[role=status]");
-    statusEl.classList.add("hypothesis-found");
-    const announcement = hasExample ? t("hypothesis.ready") : "";
-    if (statusEl.textContent !== announcement) statusEl.textContent = announcement;
-    const endpoint = Number.isFinite(probability) && [pct(0), pct(1)].includes(pct(probability));
-    const details = panel.querySelector(".hypothesis-ticket-details");
-    const html = `<div class="hypothesis-directions">${directions.map((direction) => {
-      const proof = proofHTML(job, direction);
-      const show = job.result?.examples[direction] && (!proof || direction === selected);
-      return `<section class="hypothesis-direction ${direction}"><h5>${esc(sectionLabel(direction))}</h5>
-        <div class="hypothesis-proof">${proof}</div>
-        ${requirementsHTML(job, direction)}
-        ${show ? `<div class="hypothesis-score">${exampleHTML(job, direction)}</div>
-          <button type="button" class="btn small" data-hypothesis-show="${direction}">${esc(t("hypothesis.show"))}</button>`
-          : proof ? "" : `<p>${esc(statusText(job, direction) || t("hypothesis.noCondition"))}</p>`}</section>`;
-    }).join("")}</div>${endpoint ? `<p class="muted">${esc(t("hypothesis.estimate"))}</p>` : ""}`;
-    if (details.dataset.html !== html) { details.innerHTML = html; details.dataset.html = html; }
-    details.onclick = (event) => {
-      const button = event.target.closest("button[data-hypothesis-show]");
-      if (button) openExample(button.dataset.hypothesisShow);
-    };
-    const dismiss = panel.querySelector("[data-hypothesis-close]");
-    dismiss.textContent = t("hypothesis.close");
-    dismiss.onclick = () => {
-      close();
-      if (!trigger) document.querySelector(`#cards .pcard[data-card="${index}"] .card-name`)?.focus({ preventScroll: true });
-    };
+  function ticketResult(card) {
+    const cached = ticketResults.get(card);
+    return cached && cached.key === snapshot(card)?.key ? cached.result : null;
+  }
+
+  const watchModelKey = (fixed) => JSON.stringify([App.sweepKey(fixed), state.many.view]);
+
+  function openWinner(card, assumption, expectedKey) {
+    const inputs = snapshot(card);
+    if (!inputs || inputs.key !== expectedKey || App.currentPage() !== "picks") return;
+    session = { ...inputs, card, page: "bracket", preview: true, assumption, assumptionTrace: [assumption],
+      modelKey: watchModelKey(inputs.fixed) };
+    App.showPage("bracket");
+  }
+
+  function findMissFromWinner() {
+    const job = current("bracket");
+    if (job?.preview && job.assumption && !job.pending && !job.result) run(job, ["miss"]);
+  }
+
+  function openTicketExample(card, direction, result) {
+    const inputs = snapshot(card);
+    if (!inputs || !result?.examples[direction]) return;
+    session = { ...inputs, card, page: "picks", ticketMode: App.cardModeNow(), result, fromWatch: true };
+    openExample(direction);
   }
 
   App.hypothesis = { current, canExplore, start, close, openExample, backToDraft, toTicket, findOther,
-    heading, proofHTML, requirementsHTML, statusText, exampleHTML, outcomeLabel, sectionLabel, updateTicket, navigate };
+    heading, proofHTML, requirementsHTML, statusText, exampleHTML, outcomeLabel, sectionLabel, checkTicket, navigate, snapshot, ticketResult, openWinner, findMissFromWinner, openTicketExample };
 })();

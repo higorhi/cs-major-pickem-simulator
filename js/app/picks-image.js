@@ -21,7 +21,7 @@
 
   function snapshot() {
     const cards = $("cards");
-    // Measure the export layout without the interactive shortcut, then restore before yielding.
+    // Measure the export layout without interactive sections marked for exclusion, then restore before yielding.
     cards.classList.add("picks-image-layout");
     try {
       return snapshotLayout(cards);
@@ -48,7 +48,7 @@
       return styles.get(key);
     }
     function clone(el, layout) {
-      if (el.matches(".team-art-lens")) return null;
+      if (el.matches(".team-art-lens, [data-picks-image-exclude]")) return null;
       const style = getComputedStyle(el);
       if (style.display === "none" && !el.matches(".mono")) return null;
       const input = el instanceof HTMLInputElement;

@@ -635,6 +635,7 @@
     renderNoOdds(name);
     App.renderTimeline();
     App.hypothesis?.navigate(name);
+    App.watch?.render();
     App.positionTabGlass?.(changed);
     if (name === "bracket") requestAnimationFrame(App.drawFlow);
     if (name === "picks" && changed && modelReady() && cardModeNow() === "tracking") {
