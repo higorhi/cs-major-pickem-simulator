@@ -241,6 +241,7 @@
 
   function renderScenario(animate = false) {
     renderBracketHypothesis({ refresh: true, animate });
+    App.namedDrafts?.render();
     if (App.simulatable(state.stage) && isPlayoffs()) App.renderPlayoffScenario(animate);
   }
 
@@ -477,8 +478,8 @@
 
   function renderBracketHypothesis({ refresh = false, animate = false } = {}) {
     const host = $("bracketHypothesis"), tab = $("tab-bracket");
-    const panel = tab?.querySelector(":scope > .panel");
-    if (!host || !panel) return;
+    const panel = $("bracketMain");
+    if (!host || !tab || !panel) return;
     const enabled = state.stage?.type === "swiss" && App.simulatable(state.stage);
     const session = bracketHypothesis();
     const trace = session?.preview
@@ -506,6 +507,7 @@
       previewNeedsFocus = false;
     }
     tab.classList.toggle("is-hypothesis-preview", !!preview);
+    $("namedDraftActions").hidden = !enabled || !!preview;
     host.hidden = !session;
     if (preview || priorPreview) renderPreviewLegend(panel, !!preview);
 

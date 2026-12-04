@@ -228,7 +228,22 @@
   <!-- ===================================================== BRACKET -->
   <section class="tab" id="tab-bracket" role="tabpanel" aria-labelledby="page-tab-bracket" hidden>
     <div id="bracketHypothesis" hidden></div>
-    <div class="panel">
+    <section class="panel draft-compare" id="draftCompare" aria-labelledby="draftCompareTitle" hidden>
+      <div class="draft-compare-head">
+        <h2 id="draftCompareTitle" tabindex="-1" data-i18n="draft.compare"></h2>
+        <div class="draft-actions">
+          <button type="button" class="btn small" id="draftSwap" data-i18n="draft.swap" hidden></button>
+          <button type="button" class="btn small" id="draftClose" data-i18n="draft.back"></button>
+        </div>
+      </div>
+      <p class="note" id="draftChoiceHint" hidden></p>
+      <div class="draft-actions" id="draftChooser" role="group" data-i18n-aria-label="draft.choose" aria-describedby="draftChoiceHint" hidden></div>
+      <p class="note" id="draftContext"></p>
+      <div id="draftDifferences"></div>
+      <div id="draftCards"></div>
+      <div id="draftDetails"></div>
+    </section>
+    <div class="panel" id="bracketMain">
       <div class="panel-head bracket-head">
         <div class="titles">
           <h2 id="scenarioTitle"></h2>
@@ -237,9 +252,20 @@
         <div class="whatif" id="whatifScores" data-i18n-aria-label="bracket.whatifLabel"></div>
       </div>
       <div class="toolbar bracket-toolbar">
-        <div class="seg" id="entryMode" role="group" data-i18n-aria-label="bracket.entryLabel">
-          <button type="button" data-entry="pin" aria-pressed="true" data-i18n="bracket.entryPin" data-i18n-title="bracket.entryPinTitle"></button>
-          <button type="button" data-entry="real" aria-pressed="false" data-i18n="bracket.entryReal" data-i18n-title="bracket.entryRealTitle"></button>
+        <div class="bracket-draft-side">
+          <div class="seg" id="entryMode" role="group" data-i18n-aria-label="bracket.entryLabel">
+            <button type="button" data-entry="pin" aria-pressed="true" data-i18n="bracket.entryPin" data-i18n-title="bracket.entryPinTitle"></button>
+            <button type="button" data-entry="real" aria-pressed="false" data-i18n="bracket.entryReal" data-i18n-title="bracket.entryRealTitle"></button>
+          </div>
+          <div id="namedDraftActions" hidden>
+            <div class="draft-action-grid">
+              <button type="button" class="btn small" id="draftSaveNew" data-i18n="draft.saveNew"></button>
+              <button type="button" class="btn small" id="draftSave" data-i18n="draft.saveTo" disabled></button>
+              <button type="button" class="btn small" id="draftOpen" data-i18n="draft.compare"></button>
+            </div>
+            <div class="draft-actions" id="draftLibrary" role="group" data-i18n-aria-label="draft.library" hidden></div>
+            <span class="note" id="draftStatus" role="status"></span>
+          </div>
         </div>
         <div class="bracket-edit-actions" role="group" data-i18n-aria-label="bracket.actions">
           <label class="bracket-project-toggle">
@@ -534,6 +560,35 @@
   <div id="drawerBody"></div>
 </aside>
 <div class="scrim" id="scrim" hidden></div>
+<template id="draftPillActions">
+  <button type="button" class="btn small" data-draft-action="rename" data-i18n-aria-label="draft.rename" data-i18n-title="draft.rename">
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14 5 5 5M4 20l4.5-1 12-12a2.5 2.5 0 0 0-3.5-3.5l-12 12L4 20Z"/></svg>
+  </button>
+  <button type="button" class="btn small" data-draft-action="delete" data-i18n-aria-label="draft.delete" data-i18n-title="draft.delete">
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7m4-7v7"/></svg>
+  </button>
+</template>
+<dialog class="cards-dialog" id="draftOverwriteDialog" aria-labelledby="draftOverwriteTitle">
+  <form id="draftOverwriteForm" class="draft-name-form">
+    <h2 id="draftOverwriteTitle" data-i18n="draft.saveTo"></h2>
+    <label class="field"><span data-i18n="draft.choose"></span><select id="draftOverwriteTarget" required></select></label>
+    <div class="draft-actions">
+      <button type="submit" class="btn primary" data-i18n="draft.replace"></button>
+      <button type="button" class="btn" id="draftOverwriteCancel" data-i18n="common.cancel"></button>
+    </div>
+  </form>
+</dialog>
+<dialog class="cards-dialog" id="draftNameDialog" aria-labelledby="draftNameTitle">
+  <form id="draftNameForm" class="draft-name-form">
+    <h2 id="draftNameTitle"></h2>
+    <label class="field"><span data-i18n="draft.name"></span><input id="draftName" required maxlength="48" autocomplete="off"></label>
+    <div class="draft-actions">
+      <button type="submit" class="btn primary" value="save" data-i18n="draft.saveName"></button>
+      <button type="submit" class="btn" id="draftSaveCompare" value="compare" data-i18n="draft.saveCompare"></button>
+      <button type="button" class="btn" id="draftCancel" data-i18n="common.cancel"></button>
+    </div>
+  </form>
+</dialog>
 <dialog class="cards-dialog glass" id="cardsDialog" data-i18n-aria-label="share.dialogLabel"><div id="cardsDialogBody"></div></dialog>
 <dialog class="cards-dialog glass" id="resultsShareDialog" aria-labelledby="resultsShareTitle"><div id="resultsShareBody"></div></dialog>
 
@@ -545,6 +600,7 @@
 <script src="js/backtest.js"></script>
 <script src="js/playoffs.js"></script>
 <script src="js/tracking.js"></script>
+<script src="js/drafts.js"></script>
 <script src="js/hypothesis.js"></script>
 <script src="js/i18n.js"></script>
 <script src="js/i18n/en.js"></script>
@@ -560,6 +616,7 @@
 <script src="js/app/pickem.js"></script>
 <script src="js/app/pickem-playoffs.js"></script>
 <script src="js/app/scenario-swiss.js"></script>
+<script src="js/app/drafts.js"></script>
 <script src="js/app/scenario-playoffs.js"></script>
 <script src="js/app/timeline.js"></script>
 <script src="js/app/trend.js"></script>

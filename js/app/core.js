@@ -636,6 +636,7 @@
     App.renderTimeline();
     App.hypothesis?.navigate(name);
     App.watch?.render();
+    App.namedDrafts?.render();
     App.positionTabGlass?.(changed);
     if (name === "bracket") requestAnimationFrame(App.drawFlow);
     if (name === "picks" && changed && modelReady() && cardModeNow() === "tracking") {
@@ -859,6 +860,7 @@
     $("rankChipLabel").textContent = view === "avg" ? t("common.blendAll") : weightLabel(SWEEP[view]);
     if (modelReady()) App.renderMany();
     if (simulatable(state.stage)) App.renderPickem();
+    App.namedDrafts?.render();
     save();
   }
 
@@ -1121,7 +1123,7 @@
     if (events.length > 1) select.value = state.event.id;
   }
 
-  Object.assign(App, { I18N, t, th, fmtNum, fmtInt, fmtDate, noticeText, stageName, defaultCardName, renderStageTexts, renderStatus, renderOddsOptions, applyStatic, setLanguage, relocalize, MAX_CARDS, cardTag, cardNameInput, cardComplete, isEditing, simulateSweep, getRun, cachedRun, trackingContext, lockData, lockViewData, stageLocked, cardModeNow, todayISO, reducedMotion, animateHeight, durationFor, countTo, S, N, DEFAULT_SEED, $, esc, pct, signed, events, SWEEP, MAX_PER_WEIGHT, CARD_COLORS, state, scoresHTML, ratingRanks, teamChip, teamLogo, store, save, saveBracketDraft, computeAdjusts, ownResults, activeResults, defaultCards, defaultStageId, stageStatusOf, loadStage, renderStageBar, writeRoute, openRoute, showPage, simulatable, modelReady, resolveStage, refreshResolvedEvent, heldCardPicks, clearHeldCardPicks, canonicalStageCards, installStageCards, recompute, sweepKey, requestMany, viewData, weightLabel, viewLabel, setView, runMany, applyViewMode, bindViewMode, bindTabs, boot });
+  Object.assign(App, { I18N, t, th, fmtNum, fmtInt, fmtDate, noticeText, stageName, defaultCardName, renderStageTexts, renderStatus, renderOddsOptions, applyStatic, setLanguage, relocalize, MAX_CARDS, cardTag, cardNameInput, cardComplete, isEditing, simulateSweep, getRun, cachedRun, trackingContext, lockData, lockViewData, stageLocked, cardModeNow, todayISO, reducedMotion, animateHeight, durationFor, countTo, S, N, DEFAULT_SEED, $, esc, pct, signed, events, SWEEP, MAX_PER_WEIGHT, CARD_COLORS, state, scoresHTML, ratingRanks, teamChip, teamLogo, store, save, saveBracketDraft, canonicalPins, installPins, computeAdjusts, ownResults, activeResults, defaultCards, defaultStageId, stageStatusOf, loadStage, renderStageBar, writeRoute, openRoute, showPage, simulatable, modelReady, resolveStage, refreshResolvedEvent, heldCardPicks, clearHeldCardPicks, canonicalStageCards, installStageCards, recompute, sweepKey, requestMany, viewData, weightLabel, viewLabel, setView, runMany, applyViewMode, bindViewMode, bindTabs, boot });
   Object.assign(App, { currentPage, exportSavedMatchResults, previewMatchResults, importMatchResults, setPresetResults, undoFittedUpsets,
     hasOfficialPreset: () => !!verifiedStages(state.event).get(state.stage.id) });
   document.addEventListener("DOMContentLoaded", boot);

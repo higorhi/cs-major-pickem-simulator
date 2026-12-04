@@ -7,6 +7,7 @@
  *   major-sim:<event>:<stage>     stage    { v, cards: [{ name, slots: [[teamKey|null]] }], target, view,
  *                                            results: [{ round, a, b, winner }], overrides: { teamKey: elo } }
  *   major-sim:<event>:<stage>:bracket-draft   { v, pins: [{ round, a, b, winner }] } by team key
+ *   major-sim:<event>:<stage>:bracket-draft:named   { v, drafts: [{ id, name, pins }] }
  * Version 1 (no `v`) is the single-stage format: one object per stage with settings, adjusts (by seed index),
  * cards (by seed index), target, count, seed and results (by match key).
  */
@@ -320,6 +321,23 @@
       const key = bracketDraftKey(eventId, stageId);
       return !unreadDrafts.has(key) && write(key, { pins: pins.filter(isKeyedResult) });
     };
+
+    const namedDraftKey = (eventId, stageId) => `${bracketDraftKey(eventId, stageId)}:named`;
+    const unreadableLibrary = Symbol();
+    const namedDrafts = (drafts) => {
+      const seen = new Set();
+      return (Array.isArray(drafts) ? drafts : []).flatMap((draft) => {
+        if (!draft || typeof draft.id !== "string" || !draft.id || seen.has(draft.id) ||
+            typeof draft.name !== "string" || !draft.name.trim() || !Array.isArray(draft.pins)) return [];
+        seen.add(draft.id);
+        return [{ id: draft.id, name: draft.name.trim().slice(0, 48), pins: draft.pins.filter(isKeyedResult) }];
+      });
+    };
+    store.readNamedDrafts = (eventId, stageId) => {
+      const value = read(namedDraftKey(eventId, stageId), unreadableLibrary);
+      return value === unreadableLibrary ? null : namedDrafts(value?.drafts);
+    };
+    store.writeNamedDrafts = (eventId, stageId, drafts) => writeStatus(namedDraftKey(eventId, stageId), { drafts: namedDrafts(drafts) });
 
     /** Restores explicit what-if pins as a Map(matchKey -> winner index), empty if no draft can be read. */
     store.readBracketDraft = (eventId, stageId, keys) =>
