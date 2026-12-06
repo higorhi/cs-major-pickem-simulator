@@ -490,7 +490,7 @@ test("Swiss storage and codes ignore slot permutations while playoff positions s
 
 test("USCG3 packs rounds and names and selects compression only when it saves bytes", async () => {
   const swiss = { name: "Card A", slots: [keys.slice(0, 2), keys.slice(2, 8), keys.slice(8, 10)] };
-  const playoff = { name: "João ✓", picks: ["fut", null, "mouz", null, "fut", "mouz", "fut"] };
+  const playoff = { name: "João ✓", picks: ["furia", null, "fut", null, "furia", "fut", "fut"] };
   const single = storage.exportCards(event, { "stage-2": [swiss] });
   const small = await storage.toShareCode(single, event);
   assert.match(small, /^USCG3:[\w-]+$/);

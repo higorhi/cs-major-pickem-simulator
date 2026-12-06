@@ -245,6 +245,7 @@ test("Singapore Teams and the model share published stage editions", () => {
     "stage-1": { vrs: "2026-11-23", hltv: "2026-11-23" },
     "stage-2": { vrs: "2026-11-27", hltv: "2026-11-23" },
     "stage-3": { vrs: "2026-12-01", hltv: "2026-11-30" },
+    "playoffs": { vrs: "2026-12-06", hltv: "2026-11-30" },
   };
   for (const [stageId, dates] of Object.entries(expectedDates)) {
     const stage = events.resolveEvent(sg).get(stageId);

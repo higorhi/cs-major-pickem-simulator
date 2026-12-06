@@ -87,6 +87,22 @@
           "furia": { rank: 2, points: 1938 }, "legacy": { rank: 15, points: 1563 },
         },
       },
+      "2026-12-06": {
+        source: { label: "Valve live global ranking (HLTV archive)", url: "https://www.hltv.org/valve-ranking/teams/2026/december/6" },
+        entries: {
+          "fut": { rank: 5, points: 1832 }, "nemiga": { rank: 14, points: 1631 }, "g2": { rank: 9, points: 1749 },
+          "1win": { rank: 10, points: 1734 }, "navi": { rank: 6, points: 1802 }, "astralis": { rank: 17, points: 1525 },
+          "the-mongolz": { rank: 12, points: 1701 }, "mibr": { rank: 21, points: 1460 }, "flyquest": { rank: 26, points: 1422 },
+          "nip": { rank: 13, points: 1638 }, "liquid": { rank: 18, points: 1515 }, "eternal-fire": { rank: 25, points: 1424 },
+          "parivision": { rank: 16, points: 1551 }, "imperial": { rank: 35, points: 1330 }, "lynn-vision": { rank: 44, points: 1280 },
+          "100-thieves": { rank: 19, points: 1508 }, "heroic": { rank: 24, points: 1428 }, "faze": { rank: 31, points: 1364 },
+          "9z": { rank: 41, points: 1285 }, "m80": { rank: 28, points: 1384 }, "dendele": { rank: 34, points: 1343 },
+          "wildcard": { rank: 42, points: 1285 }, "bc-game": { rank: 51, points: 1204 }, "chinggis-warriors": { rank: 285, points: 569 },
+          "mouz": { rank: 2, points: 1920 }, "vitality": { rank: 3, points: 1890 }, "aurora": { rank: 8, points: 1778 },
+          "spirit": { rank: 4, points: 1885 }, "betboom": { rank: 7, points: 1787 }, "falcons": { rank: 11, points: 1721 },
+          "furia": { rank: 1, points: 1970 }, "legacy": { rank: 15, points: 1610 },
+        },
+      },
     },
     hltv: {
       "2026-11-23": {
@@ -464,8 +480,9 @@
     {
       // Championship bracket only; PGL also schedules a separate Bo3 third-place match.
       id: "playoffs", startDate: "2026-12-10", label: "Playoffs", type: "playoffs", rounds: [3, 3, 5],
-      seeds: null,
-      qualification: { from: "stage-3" },
+      // Published quarterfinals and semifinal paths, independent of local Stage 3 results.
+      seeds: ["furia", "fut", "g2", "vitality", "1win", "nip", "navi", "spirit"],
+      rankingDates: { vrs: "2026-12-06", hltv: "2026-11-30" },
       sources: [
         { label: "PGL playoff format and seeding", url: "https://www.pglesports.com/cs2/pgl-major-singapore-2026/#stages" },
       ],

@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const { runInNewContext } = require("node:vm");
 const { readFileSync } = require("node:fs");
 const { resolveEvent, stageView, validateEvent } = require("../js/events.js");
-const { matchKey, runPartialScenario, runScenario } = require("../js/engine.js");
+const { matchKey, runPartialScenario } = require("../js/engine.js");
 const { runPartialBracketScenario } = require("../js/playoffs.js");
 const { planMatchResults } = require("../js/storage.js");
 
@@ -201,16 +201,11 @@ test("an invite collision locks derivation; explicit fields remain authoritative
   assert.equal(stageView(withStages(stage1, target), target.id).keys, null, "legacy views do not derive fields");
 });
 
-test("Singapore's published Stage 3 matchups feed the derived playoffs", () => {
+test("Singapore's published Stage 3 and playoff fixtures are available on a fresh visit", () => {
   const [,, stage3, playoffs] = singapore.stages;
-  assert.equal(playoffs.seeds, null);
   const matrix = (n) => Array.from({ length: n }, (_, a) => Array.from({ length: n }, (_, b) => a < b ? 0.6 : 0.4));
-  const fixture = (stage) => runScenario(matrix(16), { mode: "chalk", series: stage.series }).trace.map(({ round, a, b, winner }) =>
-    ({ round, a: stage.keys[a], b: stage.keys[b], winner: stage.keys[winner] }));
-  const saved = {};
-  const resolve = () => resolveEvent(singapore, (id) => saved[id]);
-  const swiss = resolve().get(stage3.id);
-  const expectedInvites = ["mouz", "vitality", "furia", "aurora", "spirit", "betboom", "falcons", "legacy"];
+  const resolved = resolveEvent(singapore);
+  const swiss = resolved.get(stage3.id);
   assert.equal(swiss.ratingReady, true);
   assert.equal(swiss.results.size, 0);
   const opening = runPartialScenario(matrix(16), { series: swiss.series }).trace;
@@ -219,16 +214,13 @@ test("Singapore's published Stage 3 matchups feed the derived playoffs", () => {
     ["betboom", "nemiga"], ["falcons", "100-thieves"], ["legacy", "navi"],
   ]);
   assert.ok(opening.every(({ bo, winner }) => bo === 3 && winner === null));
-  assert.equal(resolve().get(playoffs.id).keys, null);
-  saved[stage3.id] = fixture(swiss);
-  const bracket = resolve().get(playoffs.id);
-  assert.deepEqual(bracket.keys, expectedInvites);
-  assert.equal(bracket.ratingReady, false);
+  const bracket = resolved.get(playoffs.id);
+  assert.equal(bracket.ratingReady, true);
   assert.equal(bracket.results.size, 0);
   const matches = runPartialBracketScenario(matrix(8), { rounds: bracket.rounds }).trace;
   assert.deepEqual(matches.map(({ bo }) => bo), [3, 3, 3, 3, 3, 3, 5]);
   assert.deepEqual(matches.slice(0, 4).map(({ a, b }) => [bracket.keys[a], bracket.keys[b]]), [
-    ["mouz", "legacy"], ["aurora", "spirit"], ["vitality", "falcons"], ["furia", "betboom"],
+    ["furia", "spirit"], ["vitality", "1win"], ["fut", "navi"], ["g2", "nip"],
   ]);
   assert.ok(matches.every(({ winner }) => winner === null));
 });
