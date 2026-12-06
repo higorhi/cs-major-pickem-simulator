@@ -411,6 +411,7 @@
   "round.po1": "Quartas",
   "round.po2": "Semi",
   "round.po3": "Grande final",
+  "po.emptyPick": "Sem palpite",
   "round.qfs": "Quartas",
   "round.sfs": "Semis",
   "round.final": "Grande final",

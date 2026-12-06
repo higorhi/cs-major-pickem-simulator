@@ -25,17 +25,26 @@
 
   const chanceLabel = (slot, chance) => t("po.chanceTo" + ROUND_OF_SLOT[slot], { chance: pct(chance, 1) });
 
-  function optionTile(c, slot, team, picked, status, odds, tracking, compact) {
+  function optionTile(c, slot, team, picked, status, odds, tracking) {
     const name = esc(state.teams[team].name);
     const p = odds ? odds[team][ROUND_OF_SLOT[slot] - 1] : null;
     const mark = tracking ? App.trackingTicket.decisionHTML : picked && status !== "open" ? `<span class="pickmark ${status}">${status === "correct" ? "✓" : "✗"}</span>` : "";
     const label = `${name}${p !== null ? ` · ${esc(chanceLabel(slot, p))}` : ""}`;
     return `<button type="button" class="potile ${picked ? "picked" : ""} ${picked && status !== "open" ? "pick-" + status : ""}" data-card="${c}" data-slot="${slot}" data-team="${team}"
-      style="--v:${(p ?? 0).toFixed(2)}" aria-pressed="${picked}" ${tracking ? 'aria-disabled="true"' : ""} ${compact ? `aria-label="${label}"` : ""} title="${label}">
-      <span class="tlogo" ${compact ? 'aria-hidden="true"' : ""}>${teamLogo(team)}</span>${compact ? `<span class="poteam-name">${name}</span>` : ""}${p !== null ? `<span class="tprob num">${pct(p, 0)}</span>` : compact ? "" : '<span class="tprob num">&nbsp;</span>'}${mark}</button>`;
+      style="--v:${(p ?? 0).toFixed(2)}" aria-pressed="${picked}" ${tracking ? 'aria-disabled="true"' : ""} aria-label="${label}" title="${label}">
+      <span class="tlogo" aria-hidden="true">${teamLogo(team)}</span><span class="poteam-name">${name}</span>${p !== null ? `<span class="tprob num">${pct(p, 0)}</span>` : '<span class="tprob num"></span>'}${mark}</button>`;
   }
 
-  function cardHTML(card, c, total, odds, hist, tracking = false, compact = false) {
+  const pickGroups = [["round.qfs", [0, 1, 2, 3]], ["round.sfs", [4, 5]], ["round.champion", [6]]];
+
+  function summaryHTML(picks, c, odds, status, tracking) {
+    return `<div class="po-summary">${pickGroups.map(([key, slots]) => `<div class="po-summary-round">
+      <h4>${t(key)}</h4><div class="po-summary-tiles">${slots.map((slot) => picks[slot] >= 0
+        ? optionTile(c, slot, picks[slot], true, status[slot] ?? "open", odds, tracking)
+        : `<span class="po-empty-pick" aria-label="${th("po.emptyPick")}">—</span>`).join("")}</div></div>`).join("")}</div>`;
+  }
+
+  function cardHTML(card, c, total, odds, hist, tracking = false, compact = false, summary = tracking) {
     const picks = card.picks;
     const status = tracking ? [] : S.playoffPickStatus(picks, activeResults());
     const slotOptions = (slot) => {
@@ -47,8 +56,8 @@
     const need = (slot) => (slot < 4 ? "" : t(slot < 6 ? "po.needQf" : "po.needSf"));
     const row = (slot) => {
       const opts = slotOptions(slot);
-      return `<div class="porow">${opts.length === 2 ? opts.map((tm) => optionTile(c, slot, tm, picks[slot] === tm, status[slot] ?? "open", odds, tracking, compact)).join(`<span class="povs">${t("common.vs")}</span>`)
-        : `<span class="poneed">${need(slot)}</span>`}</div>`;
+      return `<div class="poslot"><div class="porow${picks[slot] >= 0 ? " has-pick" : ""}">${opts.length === 2 ? opts.map((tm) => optionTile(c, slot, tm, picks[slot] === tm, status[slot] ?? "open", odds, tracking)).join("")
+        : `<span class="poneed">${need(slot)}</span>`}</div></div>`;
     };
     const col = (title, slots) => `<div class="pocol"><h4>${title}</h4>${slots.map(row).join("")}</div>`;
     const placed = picks.filter((tm) => tm >= 0).length;
@@ -65,7 +74,8 @@
           </div>`}
           ${App.cardButtonsHTML(card, total)}</div>
       </header>
-      <div class="pobracket">${col(t("round.qfs"), [0, 1, 2, 3])}${col(t("round.sfs"), [4, 5])}${col(t("round.champion"), [6])}</div>
+      ${summary ? summaryHTML(picks, c, odds, status, tracking)
+        : `<div class="pobracket">${pickGroups.map(([key, slots]) => col(t(key === "round.champion" ? "round.final" : key), slots)).join("")}</div>`}
     </article>`;
   }
 
@@ -119,6 +129,12 @@
       extra: !valid ? incompleteHTML(card.picks.filter((team) => team >= 0).length) : rated ? playoffForecastHTML(forecast) : "",
       progress: context.destination.size ? playoffProgressHTML(status) : "",
     });
+  }
+
+  function playoffImageCards() {
+    const odds = roundOdds(App.modelReady() && state.many.data?.type === "playoffs" ? viewData() : null);
+    const hist = currentHist();
+    return state.cards.map((card, c) => cardHTML(card, c, state.cards.length, odds, hist, false, false, true)).join("");
   }
 
   function renderPlayoffCards(tracking = null) {
@@ -212,5 +228,5 @@
     });
   }
 
-  Object.assign(App, { playoffForecast, emptyPlayoffCard: emptyCard, renderPlayoffCards, playoffSweepStats, playoffCardAction, bindPlayoffCards });
+  Object.assign(App, { playoffForecast, emptyPlayoffCard: emptyCard, playoffImageCards, renderPlayoffCards, playoffSweepStats, playoffCardAction, bindPlayoffCards });
 })();

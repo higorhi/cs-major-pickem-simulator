@@ -20,13 +20,25 @@
   }
 
   function snapshot() {
-    const cards = $("cards");
+    const live = $("cards");
+    const playoffs = state.stage.type === "playoffs";
+    const cards = playoffs ? live.cloneNode(!App.isEditing()) : live;
+    const staging = playoffs ? document.createElement("div") : null;
+    if (staging) {
+      cards.removeAttribute("id");
+      if (App.isEditing()) cards.innerHTML = App.playoffImageCards();
+      cards.classList.add("playoff-image-cards");
+      staging.className = "playoff-image-staging";
+      staging.append(cards);
+      live.after(staging);
+    }
     // Measure the export layout without interactive sections marked for exclusion, then restore before yielding.
     cards.classList.add("picks-image-layout");
     try {
       return snapshotLayout(cards);
     } finally {
-      cards.classList.remove("picks-image-layout");
+      if (staging) staging.remove();
+      else cards.classList.remove("picks-image-layout");
     }
   }
 

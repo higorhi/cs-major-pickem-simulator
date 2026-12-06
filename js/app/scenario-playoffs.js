@@ -25,12 +25,11 @@
     function feederPlaceholder(round, slot) {
       const match = matchName(round, slot), wait = t("bracket.waitFeeder", { match });
       const candidates = possibleWinners(round, slot);
-      const showOptions = candidates.length >= 2 && candidates.length <= 4;
-      const names = showOptions ? list.format(candidates.map((i) => state.teams[i].name)) : "";
+      const names = list.format(candidates.map((i) => state.teams[i].name));
       return `<button type="button" class="bracket-placeholder bracket-empty-team" data-feeder-jump="${feederId(round, slot)}"
         aria-label="${esc([t("bracket.tbd"), wait, names].filter(Boolean).join(" · "))}"
-        title="${esc(t("bracket.goRound", { round: match }))}"><span class="bracket-feeder-wait">${esc(wait)}</span>${showOptions ?
-          `<span class="bracket-feeder-options" aria-hidden="true">${candidates.map((i) => `<span class="bracket-feeder-option">${teamLogo(i)}</span>`).join("")}</span>` : ""}</button>`;
+        title="${esc(t("bracket.goRound", { round: match }))}">${candidates.length ?
+          `<span class="bracket-feeder-options" data-candidates="${candidates.length}" aria-hidden="true">${candidates.map((i) => `<span class="bracket-feeder-option">${teamLogo(i)}</span>`).join("")}</span>` : ""}</button>`;
     }
     const matchHTML = (m) => {
       const { round, slot, key, a, b, bo, fixed } = m;
@@ -39,10 +38,9 @@
         <div class="pmeta" tabindex="-1" data-feeder-focus="${feederId(round, slot)}">${esc(matchName(round, slot))} · ${t("common.bo", { n: bo })}</div>
         ${[a, b].map((i, side) => {
           if (i === null) return feederPlaceholder(round - 1, slot * 2 + side);
-          const seed = `<span class="seedno num">#${i + 1}</span>`;
           const participant = `side:${round}:${slot}:${side}:${i}`;
-          if (key == null) return `<div class="bracket-placeholder bracket-known-team" data-bracket-reveal="${participant}">${seed}${teamChip(i)}${scenarioScores(i)}</div>`;
-          return App.scenarioSide(m, i, seed, participant);
+          if (key == null) return `<div class="bracket-placeholder bracket-known-team" data-bracket-reveal="${participant}" aria-label="${esc(state.teams[i].name)}" title="${esc(state.teams[i].name)}">${teamChip(i)}${scenarioScores(i)}</div>`;
+          return App.scenarioSide(m, i, "", participant);
         }).join("")}</div>`;
     };
 

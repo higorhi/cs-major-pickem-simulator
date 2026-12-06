@@ -411,6 +411,7 @@
   "round.po1": "Quarterfinal",
   "round.po2": "Semifinal",
   "round.po3": "Grand final",
+  "po.emptyPick": "No pick yet",
   "round.qfs": "Quarterfinals",
   "round.sfs": "Semifinals",
   "round.final": "Grand final",

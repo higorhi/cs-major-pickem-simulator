@@ -756,30 +756,34 @@ body.stage-playoffs .bracket-scroll, body.stage-playoffs .legend { display: none
 .pcol { display: flex; flex-direction: column; }
 .pcol h3 { font-size: .76rem; text-transform: uppercase; letter-spacing: .09em; color: var(--muted); margin-bottom: 10px; }
 .pmatches { flex: 1; display: flex; flex-direction: column; justify-content: space-around; gap: 14px; }
-.match.pmatch { position: relative; display: grid; gap: 6px; width: 100%; margin: 0; padding: 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-2); }
-.pmatch .pmeta { font-size: .64rem; font-weight: 700; color: var(--dim); letter-spacing: .08em; }
-.match.pmatch button { width: 100%; height: auto; min-height: 48px; display: grid; grid-template-columns: auto 1fr auto; grid-template-areas: "seed team odds" "seed scores scores"; align-items: center; gap: 2px 8px; padding: 6px 10px; text-align: left; }
-.pmatch button .seedno { grid-area: seed; color: var(--dim); font-size: .72rem; }
-.pmatch button .team { grid-area: team; }
-.pmatch button .name { display: inline !important; }
-.pmatch button .odds { grid-area: odds; }
-.pmatch button .scores { grid-area: scores; display: flex; gap: 10px; }
-.pmatch button:has(> .bracket-winner-icon) { grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-areas: "seed team odds marker" "seed scores scores scores"; }
-.pmatch button > .bracket-winner-icon { position: static; grid-area: marker; }
+.match.pmatch { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 84px)); justify-content: center; gap: 6px; width: 100%; margin: 0; padding: 6px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-2); }
+.pmatch .pmeta { grid-column: 1 / -1; font-size: .64rem; font-weight: 700; color: var(--dim); letter-spacing: .08em; }
+.match.pmatch > :is(button, .bracket-known-team) { inline-size: 100%; block-size: auto; aspect-ratio: 1; min-inline-size: 0; min-block-size: 0; padding: 4px 2px; }
+.pmatch .team .logo, .pmatch .team .mono { width: 34px; height: 34px; }
+#pbracket .scores { display: grid; grid-template-columns: 1fr auto auto; column-gap: 3px; line-height: 1; text-align: end; }
+#pbracket .scores > span { grid-template-columns: subgrid; grid-column: 1 / -1; }
+#pbracket .scores i { text-align: start; }
+.hide-scores #pbracket .scores { display: none; }
 .pcol:not(.champ) .pmatch::after { content: ""; position: absolute; right: -30px; top: 50%; width: 30px; border-top: 1px solid var(--line-2); }
 #tab-bracket:not(.is-round-list) #pbracket {
   grid-template-columns: repeat(3, minmax(188px, 1fr)) minmax(150px, .8fr); gap: 24px; min-inline-size: 800px;
 }
-#tab-bracket:not(.is-round-list) .pmatch { padding: 6px; }
-#tab-bracket:not(.is-round-list) .pmatch button { min-height: 44px; padding: 4px 8px; }
 #tab-bracket:not(.is-round-list) .pcol:not(.champ) .pmatch::after { right: -24px; width: 24px; }
-.champion { display: grid; justify-items: center; gap: 8px; padding: 18px 12px; border: 1px solid var(--good); border-radius: 12px; background: color-mix(in srgb, var(--good) 12%, var(--bg-2)); }
-.champion .team .name { display: inline; font-weight: 800; font-size: 1rem; }
-.champion .logo, .champion .mono { width: 52px; height: 52px; }
-#pbracket button.bracket-empty-team { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 48px; text-align: center; cursor: pointer; }
-.bracket-feeder-options { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 5px; }
-#pbracket .bracket-feeder-option .logo, #pbracket .bracket-feeder-option .mono { width: 20px; height: 20px; opacity: .78; }
-#pbracket .bracket-known-team { justify-items: start; text-align: left; }
+.champion { display: grid; place-items: center; align-content: center; gap: 3px; inline-size: 84px; aspect-ratio: 1; padding: 4px; border: 1px solid var(--good); border-radius: 12px; background: color-mix(in srgb, var(--good) 12%, var(--bg-2)); }
+.champion .team .name { font-size: .65rem; }
+.champion .logo, .champion .mono { width: 34px; height: 34px; }
+.champion .team { flex-direction: column; gap: 2px; }
+.champion .bracket-empty-team { inline-size: 100%; block-size: 100%; }
+#pbracket button.bracket-empty-team { display: grid; place-items: stretch; min-height: 0; padding: 3px; cursor: pointer; }
+.bracket-feeder-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 2px; }
+.bracket-feeder-options[data-candidates="1"] { grid-template: 1fr / 1fr; }
+.bracket-feeder-options[data-candidates="2"] > :last-child { grid-area: 2 / 2; }
+.bracket-feeder-options:has(> :nth-child(5)) { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(0, 1fr)); }
+.bracket-feeder-option { display: grid; place-items: center; min-inline-size: 0; min-block-size: 0; }
+#pbracket .bracket-feeder-option :is(.logo, .mono) { width: min(100%, 30px); height: auto; aspect-ratio: 1; object-fit: contain; opacity: .8; }
+#pbracket .bracket-feeder-options:has(> :nth-child(5)) :is(.logo, .mono) { width: min(100%, 20px); }
+#pbracket .bracket-known-team { justify-items: center; text-align: center; }
+#pbracket .bracket-known-team .name { display: none; }
 body.stage-playoffs #pickemPanel .pool, body.stage-playoffs #pickemPanel #pickemHelp, body.stage-playoffs #target,
 body.stage-playoffs #insights { display: none !important; }
 body.stage-playoffs #pickemPanel label.field:has(#target) { display: none; }
@@ -787,21 +791,68 @@ body.stage-playoffs .pickem-grid { grid-template-columns: minmax(0, 1fr); }
 #pickemPanel.collapsed .pobracket { display: none; }
 
 /* playoff cards */
-.pobracket { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, .75fr); gap: 14px; align-items: stretch; }
-@media (max-width: 850px) { .pobracket { grid-template-columns: minmax(0, 1fr); } }
-.pocol { display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--panel); }
-.pocol h4 { margin: 0 0 2px; font-size: .72rem; text-transform: uppercase; letter-spacing: .09em; color: var(--accent-2); }
-.pocol:nth-child(2) { justify-content: space-around; }
-.pocol:nth-child(3) { justify-content: center; }
-.porow { display: flex; align-items: center; gap: 8px; min-height: 64px; }
-.povs { font-size: .7rem; color: var(--dim); font-weight: 700; }
-.poneed { font-size: .76rem; color: var(--dim); }
-.potile { position: relative; width: 74px; height: 64px; display: grid; justify-items: center; align-content: center; gap: 2px; padding: 4px; border: 1px solid var(--line-2); border-radius: 9px;
+.pobracket { --link-gap: 20px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 var(--link-gap); }
+.pocol { display: grid; grid-template-rows: auto repeat(4, 1fr); min-inline-size: 0; }
+.pocol h4 { margin: 0 0 4px; font-size: .72rem; text-transform: uppercase; letter-spacing: .09em; color: var(--accent-2); }
+.poslot { position: relative; display: grid; align-items: center; padding-block: 4px; }
+.pocol:nth-child(2) .poslot { grid-row: span 2; }
+.pocol:nth-child(3) .poslot { grid-row: span 4; }
+.porow { display: grid; grid-template-columns: repeat(2, minmax(0, 88px)); justify-content: center; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-2); }
+.poneed { grid-column: 1 / -1; min-block-size: 56px; display: grid; place-items: center; padding: 6px; font-size: .76rem; color: var(--dim); text-align: center; }
+.potile { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-inline-size: 0; aspect-ratio: 1; padding: 3px; text-align: center; border: 1px solid var(--line-2); border-radius: 9px;
   background: color-mix(in srgb, var(--accent) calc(var(--pick-heat) * 42%), var(--panel-2)); color: var(--muted); cursor: pointer; }
-.potile .tlogo .logo, .potile .tlogo .mono { width: 32px; height: 32px; }
+.potile .tlogo :is(.logo, .mono) { width: clamp(22px, 4vw, 34px); height: clamp(22px, 4vw, 34px); }
+.potile .poteam-name { max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .7rem; }
 .potile .tprob { font-size: .8rem; font-weight: 700; }
+.potile .tracking-decision { position: absolute; inset-block-start: 1px; inset-inline-end: 1px; background: var(--panel-solid); }
+@media (min-width: 651px) {
+  .pobracket { grid-template-rows: auto repeat(4, 1fr); }
+  .pocol { grid-row: span 5; grid-template-rows: subgrid; }
+  .pocol:not(:last-child) .poslot::after, .pocol:not(:first-child) .poslot::before {
+    content: ""; position: absolute; pointer-events: none; inline-size: calc(var(--link-gap) / 2); border-color: var(--line-2); border-style: solid; border-width: 0;
+  }
+  .pocol:not(:last-child) .poslot::after { inset-inline-start: 100%; border-inline-end-width: 1px; }
+  .pocol:not(:last-child) .poslot:nth-of-type(odd)::after { inset-block: 50% 0; border-block-start-width: 1px; }
+  .pocol:not(:last-child) .poslot:nth-of-type(even)::after { inset-block: 0 50%; border-block-end-width: 1px; }
+  .pocol:not(:first-child) .poslot::before { inset-inline-end: 100%; inset-block-start: 50%; border-block-start-width: 1px; }
+}
+@media (max-width: 650px) {
+  .pobracket, .pocol { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
+  .pocol:nth-child(n) .poslot { grid-row: auto; }
+  .pocol + .pocol { margin-block-start: 8px; }
+  .potile { min-block-size: 44px; }
+}
 .potile:hover { border-color: var(--accent-2); }
 .potile.picked { border-color: var(--good); color: var(--text); }
+.porow.has-pick .potile:not(.picked):not(:hover):not(:focus-visible) { opacity: .4; filter: saturate(.55); }
+.porow .potile.picked { box-shadow: inset 0 0 0 1px var(--good); }
+.po-summary { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 2fr) minmax(0, 1fr); gap: 6px; }
+.po-summary-round { min-inline-size: 0; padding: 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-2); }
+.po-summary-round:last-child { border-color: color-mix(in srgb, var(--warn) 45%, var(--line)); }
+.po-summary-round h4 { margin: 0 0 4px; font-size: .65rem; color: var(--accent-2); }
+.po-summary-round:last-child h4 { color: var(--warn); }
+.po-summary-tiles { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: 3px; }
+.po-summary :is(.potile, .po-empty-pick) { border-radius: 6px; aspect-ratio: 1; }
+.po-summary .potile { cursor: default; }
+.po-summary .potile .tlogo { position: relative; inset-block-start: 3px; inline-size: 65%; max-inline-size: 64px; }
+.po-summary .potile .tlogo :is(.logo, .mono) { inline-size: 100%; block-size: auto; aspect-ratio: 1; object-fit: contain; }
+.po-summary .poteam-name { display: none; }
+.po-summary .tprob { font-size: .68rem; }
+.po-empty-pick { display: grid; place-items: center; border: 1px dashed var(--line-2); color: var(--muted); }
+@media (max-width: 450px) {
+  #pickemPanel .po-summary .potile { padding: 1px; gap: 0; }
+  #pickemPanel #cards .po-summary .potile .tlogo { inline-size: 58%; }
+}
+.playoff-image-staging { position: fixed; inset: 0 auto auto -2000px; }
+#pickemPanel .playoff-image-cards {
+  inline-size: 466px; max-inline-size: none;
+  grid-template-columns: minmax(0, 1fr);
+}
+#pickemPanel .playoff-image-cards:has(.pocard:nth-child(2)) { inline-size: 944px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#pickemPanel .playoff-image-cards .pocard { inline-size: 100%; min-inline-size: 0; }
+#pickemPanel .playoff-image-cards .toolbar { display: none; }
+body.stage-playoffs #copyPicksImage { order: -1; }
+body.stage-playoffs #pickemPanel .panel-head .titles { order: -2; }
 :is(.tile, .potile, .compact-pick-slot, .compact-pick-option) { --pick-heat: var(--v, 0); }
 :is(.tile, .potile, .compact-pick-slot).pick-correct { --pick-heat: 1; }
 :is(.tile, .potile, .compact-pick-slot).pick-wrong { --pick-heat: 0; }
@@ -1026,7 +1077,7 @@ body:not(.stage-playoffs) #pickemPanel.mode-tracking .cards { container: swiss-c
 }
 /* Leave the Swiss ticket its 52rem single-row layout before adding the sidebar. */
 @media (min-width: 79rem) {
-  #pickemPanel.mode-tracking:has(.pick-consensus:not([hidden])) {
+  body:not(.stage-playoffs) #pickemPanel.mode-tracking:has(.pick-consensus:not([hidden])) {
     container: picks-consensus / inline-size;
     inline-size: 100%;
     max-inline-size: min(100%, calc(var(--tracking-card-width) + 18rem + 18px + 2 * var(--tracking-panel-padding) + 2px));
@@ -1256,6 +1307,20 @@ body.simulating .sens-grid, body.simulating .insights, body.simulating #poolTile
 @property --played { syntax: "<number>"; inherits: true; initial-value: 0; }
 .tl-track { transition: --played var(--t-slow) var(--ease-out-log); }
 /* Mode changes: the pool slides in when editing starts. */
+body.stage-playoffs :is(#pickemPanel, #tab-bracket),
+body.stage-playoffs #pickemPanel.mode-tracking {
+  inline-size: 100%;
+  max-inline-size: min(100%, 58rem);
+  justify-self: center;
+}
+body.stage-playoffs #pickemPanel.mode-tracking .pocard { inline-size: 100%; }
+@media (min-width: 960px) {
+  body.stage-playoffs #pickemPanel.mode-tracking .pickem-grid:has(.pick-consensus:not([hidden])) {
+    grid-template-columns: minmax(0, 1fr) 13rem;
+    gap: 10px;
+  }
+  body.stage-playoffs #pickemPanel.mode-tracking #jumpToConsensus { display: none; }
+}
 #pickemPanel.mode-edit .pool, #pickemPanel.mode-build .pool { animation: page-in var(--t-slow) var(--ease-out-log); }
 .tab.entering .pcard, .tab.entering .panel { animation: page-in var(--t-slow) var(--ease-out-log) both; }
 .tab.entering .pcard:nth-child(2), .tab.entering .panel:nth-child(2) { animation-delay: 50ms; }
@@ -1459,10 +1524,6 @@ input.card-name:focus { outline: none; border-color: var(--accent); background: 
   .compact-pick-head { flex-wrap: wrap; }
   .compact-pick-options { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
   .compact-pick-dialog button { min-block-size: 44px; }
-  .compact-playoff .porow { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
-  .compact-playoff .poneed { grid-column: 1 / -1; }
-  .compact-playoff .potile { inline-size: 100%; min-inline-size: 0; block-size: auto; min-block-size: 64px; touch-action: auto; }
-  .compact-playoff .poteam-name { overflow-wrap: anywhere; }
   #pickemPanel.mode-tracking { --tracking-panel-padding: 10px; inline-size: 100%; }
   #pickemPanel.mode-tracking .pcard { inline-size: 100%; min-inline-size: 0; }
   .mode-tracking .tile { touch-action: auto; }
