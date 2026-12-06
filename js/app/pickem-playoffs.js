@@ -63,7 +63,7 @@
     const placed = picks.filter((tm) => tm >= 0).length;
     const valid = S.isPlayoffCardValid(picks);
     const stats = tracking ? App.trackingTicket.statsHTML(c) : builderStatsHTML(picks, status, hist, valid, placed);
-    const goalSelect = `<select class="pogoal" aria-label="${t("max.goalLabel")}">${GOALS.map((v) => `<option value="${v}" ${state.maxGoalPlayoff === v ? "selected" : ""}>${t("po.goal." + v)}</option>`).join("")}</select>`;
+    const goalSelect = `<select class="goal pogoal" aria-label="${t("max.goalLabel")}">${GOALS.map((v) => `<option value="${v}" ${state.maxGoalPlayoff === v ? "selected" : ""}>${t("po.goal." + v)}</option>`).join("")}</select>`;
     return `<article class="pcard pocard${compact ? " compact-playoff" : ""}" data-card="${c}">
       <header>
         <h3><i class="swatch-dot" style="background:${CARD_COLORS[c % CARD_COLORS.length]}"></i>${App.cardNameInput(card, c)}${placed < 7 ? ` <small class="muted num">${placed}/7</small>` : ""}${App.heldPicksHTML(card)}</h3>
